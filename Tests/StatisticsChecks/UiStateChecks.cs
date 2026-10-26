@@ -29,7 +29,7 @@ internal static class UiStateChecks
             "A fresh window reports neither a game nor a client, so the game-flow watcher stays idle"
         );
         Console.WriteLine(
-            "PASS: guarded cross-thread calls, the loading overlay's fade in and out, the client and waiting "
+            "PASS: guarded cross-thread calls, showing and hiding the loading card, the client and waiting "
                 + "status panels, tab polling and tab hover."
         );
     }
@@ -87,18 +87,15 @@ internal static class UiStateChecks
         var overlay = Overlay(state);
         Check(overlay != null && owner.Controls.Contains(overlay), "The loading indicator joins the window");
         Check(
-            overlay!.Controls.OfType<Label>().Any(label => label.Text == "正在加载，请稍候..."),
+            overlay!.Controls.OfType<Label>().Any(label => label.Text == "正在加载，请稍候…"),
             "The loading indicator says what it is waiting for"
         );
-        PumpUntil(() => overlay.BackColor.A == 160);
-        Check(overlay.BackColor.A == 160, "The loading indicator fades in and stops at its final transparency");
 
         state.ShowLoadingIndicator();
         Check(ReferenceEquals(Overlay(state), overlay), "Asking for the indicator while it shows changes nothing");
 
         state.HideLoadingIndicator();
-        PumpUntil(() => Overlay(state) == null);
-        Check(Overlay(state) == null, "The loading indicator fades out and is removed");
+        Check(Overlay(state) == null, "Hiding the loading indicator removes it");
         Check(!owner.Controls.Contains(overlay), "The removed indicator is no longer part of the window");
     }
 

@@ -23,7 +23,7 @@ public partial class FormMain
         }
 
         _openingPlayerProfile = true;
-        _uiManager!.ShowLoadingIndicator();
+        _uiManager!.ShowLoadingIndicator("正在打开玩家主页…");
         try
         {
             JObject? summoner = await Globals.lcuClient.GetGameNameBySummonerId(summonerId);

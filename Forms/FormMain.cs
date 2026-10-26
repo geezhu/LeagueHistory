@@ -590,7 +590,7 @@ namespace League
 
             _searchInProgress = true;
             txtGameName.Enabled = false;
-            _uiManager!.ShowLoadingIndicator();
+            _uiManager!.ShowLoadingIndicator("正在查询玩家…");
 
             try
             {

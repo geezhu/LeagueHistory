@@ -12,15 +12,11 @@ namespace League.UIState
     public class FormUiStateManager
     {
         private readonly FormMain _form;
-        private Panel? _loadingOverlay;
+        private LoadingCard? _loadingOverlay;
         private Panel? _waitingPanel;
         private ToolTip _toolTip = new ToolTip();
         private int _lastIndex = -1;
         private readonly HashSet<Control> _tooltipOwners = new();
-
-        // 加载动画相关
-        private System.Windows.Forms.Timer? _currentLoadingTimer;
-        private bool _isShowingLoading = false;
 
         public bool IsGame { get; set; }
         public bool LcuReady { get; set; }
@@ -39,105 +35,32 @@ namespace League.UIState
             _toolTip.ShowAlways = true;
         }
 
-        #region 加载提示管理（核心优化）
+        #region 加载提示
 
         /// <summary>
-        /// 显示轻柔半透明加载提示
+        /// 在窗口中央显示一张加载卡片；已在显示时只更新文案。
         /// </summary>
-        public void ShowLoadingIndicator()
+        public void ShowLoadingIndicator(string message = "正在加载，请稍候…")
         {
             SafeInvoke(
                 _form,
                 () =>
                 {
-                    // 已经在显示中则跳过
-                    if (_isShowingLoading && _loadingOverlay != null && !_loadingOverlay.IsDisposed)
+                    if (_loadingOverlay != null && !_loadingOverlay.IsDisposed && _loadingOverlay.Message == message)
                     {
                         return;
                     }
 
-                    // 清理旧的（防止竞态）
                     CleanupCurrentLoadingOverlay();
-
-                    _isShowingLoading = true;
-
-                    // 创建加载遮罩
-                    _loadingOverlay = new Panel
-                    {
-                        Size = new Size((int)(_form.Width * 0.6), (int)(_form.Height * 0.4)),
-                        BackColor = Color.FromArgb(0, 255, 255, 255),
-                        BorderStyle = BorderStyle.FixedSingle,
-                        Visible = false,
-                    };
-
-                    // 居中
+                    _loadingOverlay = new LoadingCard(message) { Anchor = AnchorStyles.None };
                     _loadingOverlay.Location = new Point(
                         (_form.ClientSize.Width - _loadingOverlay.Width) / 2,
                         (_form.ClientSize.Height - _loadingOverlay.Height) / 2
                     );
-
-                    // 提示文本
-                    var lbl = new Label
-                    {
-                        Text = "正在加载，请稍候...",
-                        Font = new Font("微软雅黑", 12, FontStyle.Regular),
-                        ForeColor = Color.DimGray,
-                        AutoSize = true,
-                        BackColor = Color.Transparent,
-                    };
-
-                    lbl.Location = new Point(
-                        (_loadingOverlay.Width - lbl.Width) / 2,
-                        (_loadingOverlay.Height - lbl.Height) / 2
-                    );
-
-                    _loadingOverlay.Controls.Add(lbl);
                     _form.Controls.Add(_loadingOverlay);
                     _loadingOverlay.BringToFront();
-                    _loadingOverlay.Visible = true;
-
-                    StartFadeInAnimation();
                 }
             );
-        }
-
-        private void StartFadeInAnimation()
-        {
-            _currentLoadingTimer?.Stop();
-            _currentLoadingTimer?.Dispose();
-
-            var timer = new System.Windows.Forms.Timer { Interval = 20 };
-            _currentLoadingTimer = timer;
-
-            int alpha = 0;
-
-            timer.Tick += (s, e) =>
-            {
-                if (_loadingOverlay == null || _loadingOverlay.IsDisposed)
-                {
-                    timer.Stop();
-                    timer.Dispose();
-                    _currentLoadingTimer = null;
-                    return;
-                }
-
-                alpha += 20;
-                if (alpha >= 160)
-                {
-                    alpha = 160;
-                    timer.Stop();
-                    timer.Dispose();
-                    _currentLoadingTimer = null;
-                }
-
-                try
-                {
-                    _loadingOverlay.BackColor = Color.FromArgb(alpha, 255, 255, 255);
-                }
-                catch { }
-            };
-
-            timer.Start();
         }
 
         /// <summary>
@@ -145,79 +68,19 @@ namespace League.UIState
         /// </summary>
         public void HideLoadingIndicator()
         {
-            SafeInvoke(
-                _form,
-                () =>
-                {
-                    if (!_isShowingLoading || _loadingOverlay == null)
-                    {
-                        return;
-                    }
-
-                    _isShowingLoading = false;
-
-                    var timer = new System.Windows.Forms.Timer { Interval = 20 };
-                    int alpha = 160;
-
-                    timer.Tick += (s, e) =>
-                    {
-                        if (_loadingOverlay == null || _loadingOverlay.IsDisposed)
-                        {
-                            timer.Stop();
-                            timer.Dispose();
-                            return;
-                        }
-
-                        alpha -= 20;
-                        if (alpha <= 0)
-                        {
-                            timer.Stop();
-                            timer.Dispose();
-                            CleanupCurrentLoadingOverlay();
-                        }
-                        else
-                        {
-                            try
-                            {
-                                _loadingOverlay.BackColor = Color.FromArgb(alpha, 255, 255, 255);
-                            }
-                            catch { }
-                        }
-                    };
-
-                    timer.Start();
-                }
-            );
+            SafeInvoke(_form, CleanupCurrentLoadingOverlay);
         }
 
-        /// <summary>
-        /// 彻底清理当前加载遮罩
-        /// </summary>
         private void CleanupCurrentLoadingOverlay()
         {
-            _currentLoadingTimer?.Stop();
-            _currentLoadingTimer?.Dispose();
-            _currentLoadingTimer = null;
-
-            if (_loadingOverlay != null)
+            if (_loadingOverlay == null)
             {
-                try
-                {
-                    if (_form.Controls.Contains(_loadingOverlay))
-                    {
-                        _form.Controls.Remove(_loadingOverlay);
-                    }
-
-                    _loadingOverlay.Dispose();
-                }
-                catch { }
-                finally
-                {
-                    _loadingOverlay = null;
-                }
+                return;
             }
 
-            _isShowingLoading = false;
+            _form.Controls.Remove(_loadingOverlay);
+            _loadingOverlay.Dispose();
+            _loadingOverlay = null;
         }
 
         #endregion

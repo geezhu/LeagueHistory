@@ -42,6 +42,56 @@ public class FormUiStateManagerTests
         });
     }
 
+    [Fact]
+    public void ShowLoadingIndicator_Message_CentersACardWithThatMessage()
+    {
+        UiHost.Run(_ =>
+        {
+            using var main = Main();
+            var state = new FormUiStateManager(main);
+
+            state.ShowLoadingIndicator("正在打开玩家主页…");
+
+            var card = Assert.Single(main.Controls.OfType<LoadingCard>());
+            Assert.Equal("正在打开玩家主页…", card.Message);
+            Assert.Equal((main.ClientSize.Width - card.Width) / 2, card.Left);
+            Assert.Equal((main.ClientSize.Height - card.Height) / 2, card.Top);
+        });
+    }
+
+    [Fact]
+    public void ShowLoadingIndicator_AlreadyShowing_KeepsOneCard()
+    {
+        UiHost.Run(_ =>
+        {
+            using var main = Main();
+            var state = new FormUiStateManager(main);
+
+            state.ShowLoadingIndicator("正在查询玩家…");
+            state.ShowLoadingIndicator("正在打开玩家主页…");
+
+            var card = Assert.Single(main.Controls.OfType<LoadingCard>());
+            Assert.Equal("正在打开玩家主页…", card.Message);
+        });
+    }
+
+    [Fact]
+    public void HideLoadingIndicator_Showing_RemovesAndDisposesTheCard()
+    {
+        UiHost.Run(_ =>
+        {
+            using var main = Main();
+            var state = new FormUiStateManager(main);
+            state.ShowLoadingIndicator();
+            var card = main.Controls.OfType<LoadingCard>().Single();
+
+            state.HideLoadingIndicator();
+
+            Assert.Empty(main.Controls.OfType<LoadingCard>());
+            Assert.True(card.IsDisposed);
+        });
+    }
+
     private static FormMain Main() =>
         new(
             new FormMainOptions
