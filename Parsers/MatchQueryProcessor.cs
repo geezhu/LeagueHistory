@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using League.Managers;
 using League.Models;
+using League.Plugins;
 using League.Services;
 using Newtonsoft.Json.Linq;
 using static League.FormMain;
@@ -70,7 +71,7 @@ namespace League.Parsers
             if (nameVisibility == "HIDDEN")
             {
                 Debug.WriteLine($"[HiddenPlayer] nameVisibility=HIDDEN → 标记为隐藏");
-                return _factory.CreateHiddenPlayerInfo(sid, cid);
+                return await FetchHiddenPlayerAsync(playerData, sid, cid);
             }
 
             // summonerId 为0，但有 puuid → 数据不完整，使用 puuid 兜底查询
@@ -138,7 +139,8 @@ namespace League.Parsers
 
             if (IsHiddenPlayer(playerData, summonerId, puuid))
             {
-                return _factory.CreateHiddenPlayerInfo(summonerId, championId);
+                return await TryFetchPluginPlayerAsync(playerData, championId, queueOverride, stage, cancellationToken)
+                    ?? _factory.CreateHiddenPlayerInfo(summonerId, championId);
             }
 
             // 缓存检查
@@ -243,6 +245,82 @@ namespace League.Parsers
 
             cancellationToken.ThrowIfCancellationRequested();
             _cacheManager.CachePlayerMatch(summonerId, historyFilter, result);
+            return result;
+        }
+
+        // 没有插件时，名称隐藏的玩家只显示隐藏卡片，不重试也不查询战绩。
+        private async Task<PlayerMatchInfo> FetchHiddenPlayerAsync(JToken playerData, long summonerId, int championId)
+        {
+            if (AnonymousPlayerPluginLoader.Current == null)
+            {
+                return _factory.CreateHiddenPlayerInfo(summonerId, championId);
+            }
+
+            try
+            {
+                return await FetchPlayerMatchInfoAsync(playerData);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Shared.Warn(LogCategory.Data, "[SafeFetch] 插件查询战绩失败", ex);
+                return _factory.CreateFailedPlayerInfo(summonerId, championId);
+            }
+        }
+
+        // 插件可以替隐藏卡片提供战绩；插件缺失或不处理这个玩家时返回 null，由调用方显示隐藏卡片。
+        private async Task<PlayerMatchInfo?> TryFetchPluginPlayerAsync(
+            JToken playerData,
+            int championId,
+            string? queueOverride,
+            Action<string>? stage,
+            CancellationToken cancellationToken
+        )
+        {
+            var plugin = AnonymousPlayerPluginLoader.Current;
+            if (plugin == null)
+            {
+                return null;
+            }
+
+            stage?.Invoke("queue");
+            string queueId = queueOverride ?? await _fetcher.GetCurrentQueueIdAsync(cancellationToken);
+            stage?.Invoke("history");
+            var lookup = await plugin.GetMatchesAsync(
+                AnonymousPlayerPluginLoader.CreateHost(() => Globals.lcuClient?.Client),
+                playerData,
+                PlayerMatchDataFetcher.GetQueueFilter(queueId),
+                _matchHistoryCount,
+                cancellationToken
+            );
+            if (lookup == null)
+            {
+                return null;
+            }
+
+            stage?.Invoke("parse");
+            var result = await _parser.ParsePlayerMatchInfo(
+                lookup.Puuid,
+                JArray.Parse(lookup.MatchesJson),
+                cancellationToken
+            );
+            result.Player = new PlayerInfo
+            {
+                Puuid = lookup.Puuid,
+                ChampionId = championId,
+                ChampionName = Globals.resLoading.GetChampionById(championId)?.Name ?? "Unknown",
+                Avatar =
+                    queueOverride == null
+                        ? await Globals.resLoading.GetChampionIconAsync(championId).WaitAsync(cancellationToken)
+                        : null!,
+                GameName = "隐藏玩家",
+                FullName = "隐藏玩家",
+                SoloRank = "隐藏",
+                FlexRank = "隐藏",
+                IsPublic = "隐藏",
+                NameColor = Color.Gray,
+            };
+            CalculatePlayerBehavior(result);
+            cancellationToken.ThrowIfCancellationRequested();
             return result;
         }
 

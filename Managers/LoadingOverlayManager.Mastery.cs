@@ -1,5 +1,7 @@
 using League.Clients;
 using League.Models;
+using League.Plugins;
+using Newtonsoft.Json.Linq;
 
 namespace League.Managers;
 
@@ -26,7 +28,7 @@ internal sealed partial class LoadingOverlayManager
         {
             var page =
                 player.IdentityHidden && !player.Self
-                    ? null
+                    ? await LoadAnonymousMastery(player)
                     : await ChampionMasteryService.Shared.GetAsync(puuid, _life.Token);
             if (
                 _disposed
@@ -71,5 +73,23 @@ internal sealed partial class LoadingOverlayManager
         {
             _masteryRequests.Remove(requestKey);
         }
+    }
+
+    /// <summary>A hidden card has a mastery page only when the plugin provides one.</summary>
+    private async Task<ChampionMasteryPage?> LoadAnonymousMastery(LoadingPlayer player)
+    {
+        var plugin = AnonymousPlayerPluginLoader.Current;
+        if (plugin == null)
+        {
+            return null;
+        }
+
+        string? json = await plugin.GetMasteryAsync(
+            AnonymousPlayerPluginLoader.CreateHost(() => FormMain.Globals.lcuClient?.Client),
+            _roster?.GameId ?? "",
+            player.ChampionId,
+            _life.Token
+        );
+        return json == null ? null : new(JArray.Parse(json), DateTimeOffset.UtcNow);
     }
 }

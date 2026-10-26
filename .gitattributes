@@ -61,3 +61,6 @@
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
+
+# The prebuilt native plugin (see docs/anonymous-player-plugin.md).
+Plugins/Binary/*.dll filter=lfs diff=lfs merge=lfs -text

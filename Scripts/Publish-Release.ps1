@@ -1,6 +1,7 @@
 ﻿param(
     [Parameter(Mandatory = $true)][string]$Version,
-    [string]$OutputDirectory = ''
+    [string]$OutputDirectory = '',
+    [string]$AnonymousPlayerPluginPath = ''
 )
 $ErrorActionPreference = 'Stop'
 # Builds the package for other users: a self-contained League.exe (no .NET install needed), the unsigned
@@ -20,6 +21,12 @@ $gameBarBuild = Join-Path $output 'GameBarBuild'
 & dotnet publish (Join-Path $projectRoot 'League.csproj') -c Release -r win-x64 --self-contained true `
     -p:BundleVoiceModel=false -p:DebugType=none -o $app -nologo -v q
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish 失败：$LASTEXITCODE" }
+# The anonymous player plugin is optional: without its DLL the app keeps hiding anonymous players.
+if ($AnonymousPlayerPluginPath) {
+    if (!(Test-Path -LiteralPath $AnonymousPlayerPluginPath -PathType Leaf)) { throw "匿名玩家插件 DLL 不存在：$AnonymousPlayerPluginPath" }
+    $plugins = New-Item -ItemType Directory -Force (Join-Path $app 'Plugins')
+    Copy-Item -LiteralPath $AnonymousPlayerPluginPath -Destination (Join-Path $plugins 'League.AnonymousPlayer.Plugin.dll')
+}
 [IO.File]::WriteAllText((Join-Path $app 'version.txt'), $Version.TrimStart('v', 'V'))
 
 & (Join-Path $projectRoot 'GameBar/Build.ps1') -OutputDirectory $gameBarBuild

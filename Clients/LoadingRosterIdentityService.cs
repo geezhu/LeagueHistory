@@ -1,4 +1,5 @@
 using League.Models;
+using League.Plugins;
 using Newtonsoft.Json.Linq;
 
 namespace League.Clients;
@@ -34,6 +35,7 @@ public sealed class LoadingRosterIdentityService(Func<HttpClient?> client)
     )
     {
         var candidates = roster.Players.ToList();
+        string[] knownPuuids = candidates.Select(p => p.Puuid).Where(HasPuuid).ToArray();
         bool missingPublic =
             live.Players.Count(p => p.Name.Trim() != "#")
             > candidates.Count(p => HasPuuid(p.Puuid) || p.SummonerId > 0);
@@ -91,7 +93,49 @@ public sealed class LoadingRosterIdentityService(Func<HttpClient?> client)
             return (roster with { Players = [] }).FromLive(live, champion);
         }
 
-        return (roster with { Players = resolved }).FromLive(live, champion);
+        var merged = (roster with { Players = resolved }).FromLive(live, champion);
+        return await NameAnonymousPlayersAsync(merged, flow, knownPuuids, connection, token).ConfigureAwait(false);
+    }
+
+    /// <summary>The plugin may name the players whose card is hidden; without it the roster is unchanged.</summary>
+    private async Task<LoadingRoster> NameAnonymousPlayersAsync(
+        LoadingRoster merged,
+        JObject flow,
+        string[] knownPuuids,
+        HttpClient? connection,
+        CancellationToken token
+    )
+    {
+        var plugin = AnonymousPlayerPluginLoader.Current;
+        if (plugin == null || merged.Players.All(p => !p.IdentityHidden))
+        {
+            return merged;
+        }
+
+        var slots = merged.Players.Select(p => new AnonymousSlot(p.ChampionId, p.IdentityHidden)).ToArray();
+        var names = await plugin
+            .NameRosterAsync(
+                AnonymousPlayerPluginLoader.CreateHost(() => client()),
+                new(merged.GameId, flow, knownPuuids, slots),
+                token
+            )
+            .ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (!ReferenceEquals(connection, client()))
+        {
+            return merged with { Players = [] };
+        }
+
+        var players = merged.Players.ToArray();
+        foreach (var name in names.Where(n => n.Index >= 0 && n.Index < players.Length))
+        {
+            players[name.Index] = players[name.Index] with { Name = name.Name };
+        }
+
+        return merged with
+        {
+            Players = players,
+        };
     }
 
     private async Task<Identity?> Resolve(

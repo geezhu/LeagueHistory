@@ -531,6 +531,32 @@ public class LoadingRosterIdentityServiceTests
         Assert.True(merged.Players[0].Self);
     }
 
+    [Fact]
+    public async Task MergeAsync_HiddenPlayerWithoutPlugin_KeepsThePlaceholder()
+    {
+        var handler = new StubHandler(Summoner);
+        var service = new LoadingRosterIdentityService(StubHandler.Counted(handler));
+        var roster = new LoadingRoster(
+            "game-1",
+            450,
+            "ARAM",
+            [new LoadingPlayer("key-a", NameA, "a", 1L, 99, 100, true)]
+        );
+
+        var merged = await service.MergeAsync(
+            roster,
+            Flow(),
+            SelfPuuid,
+            Live(NameA, "#"),
+            _ => 77,
+            CancellationToken.None
+        );
+
+        var hidden = merged.Players[1];
+        Assert.Equal("隐藏玩家", hidden.Name);
+        Assert.True(hidden.IdentityHidden);
+    }
+
     private static LoadingPlayer Anonymous() => new("2", "", "", 2L, 0, 0, false);
 
     // ---- the two paths that skip the lookup ----

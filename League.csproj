@@ -11,6 +11,7 @@
 	<ItemGroup>
 	  <AdditionalFiles Remove="app.manifest" />
 	  <Compile Remove="Tests\**\*.cs" />
+	  <Compile Remove="Plugins\AnonymousPlayer.Plugin*\**\*.cs" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -46,6 +47,15 @@
 	<ItemGroup Condition="'$(BundleVoiceModel)' != 'false' And Exists('bin/VoiceModels/SenseVoice/model.int8.onnx')">
 		<Content Include="bin/VoiceModels/SenseVoice/model.int8.onnx;bin/VoiceModels/SenseVoice/tokens.txt;bin/VoiceModels/SenseVoice/LICENSE">
 			<Link>VoiceModels/SenseVoice/%(Filename)%(Extension)</Link>
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+	</ItemGroup>
+
+	<!-- The optional native plugin, shipped beside League.exe under Plugins/ where the loader looks for it. -->
+	<ItemGroup Condition="Exists('Plugins/Binary/League.AnonymousPlayer.Plugin.dll')">
+		<Content Include="Plugins/Binary/League.AnonymousPlayer.Plugin.dll">
+			<Link>Plugins/%(Filename)%(Extension)</Link>
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
 		</Content>
