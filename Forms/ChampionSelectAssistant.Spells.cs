@@ -1,4 +1,5 @@
 using League.Models;
+using League.Services;
 using Newtonsoft.Json.Linq;
 
 namespace League;
@@ -154,6 +155,10 @@ internal sealed partial class ChampionSelectAssistant
         }
         catch (Exception ex)
         {
+            if (!(ex is OperationCanceledException && token.IsCancellationRequested))
+            {
+                AssistantDiagnostics.Shared.Report("spells", ex);
+            }
             if (!IsDisposed && !token.IsCancellationRequested)
             {
                 _status.Text = ex is OperationCanceledException ? "召唤师技能配置超时，请检查客户端。" : ex.Message;

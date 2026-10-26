@@ -32,8 +32,12 @@ internal sealed partial class ChampionSelectAssistant
                 _status.Text = sent ? "配置提示已发送。" : "配置提示未发送。";
             }
         }
-        catch (Exception)
+        catch (Exception error)
         {
+            if (error is not OperationCanceledException || !(_load?.IsCancellationRequested ?? false))
+            {
+                Services.AssistantDiagnostics.Shared.Report("mayhem-notice", error);
+            }
             if (!IsDisposed)
             {
                 _status.Text = "配置提示发送失败。";

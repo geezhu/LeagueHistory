@@ -310,6 +310,24 @@ public class AppLogTests : IAsyncLifetime
         Assert.Contains(await LinesAsync(log), line => line.Contains("session version=", StringComparison.Ordinal));
     }
 
+    // ---- shutting down ----
+
+    [Fact]
+    public async Task Shutdown_WritesAnExitLine()
+    {
+        // A normal exit is worth one line; without it a log ends at whatever happened to be last.
+        AppLog log = Log();
+        log.Info(LogCategory.App, "before exit");
+
+        log.Shutdown();
+        log.Info(LogCategory.App, "after exit");
+
+        string[] entries = await EntriesAsync(log);
+        Assert.Equal(2, entries.Length);
+        Assert.Contains("before exit", entries[0], StringComparison.Ordinal);
+        Assert.Contains("程序退出", entries[1], StringComparison.Ordinal);
+    }
+
     // ---- the environment line ----
 
     [Fact]

@@ -74,6 +74,7 @@ internal sealed partial class ChampionSelectAssistant
         }
         catch (Exception error)
         {
+            AssistantDiagnostics.Shared.Report("skills", error);
             AppLog.Shared.Warn(LogCategory.Ui, "Assistant skills", error);
             if (!section.IsDisposed && !token.IsCancellationRequested)
             {

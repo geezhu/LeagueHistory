@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 
 namespace League.Services;
@@ -15,6 +16,8 @@ public sealed class LogFileWriter
     private readonly int _maxPending;
     private Task _writer = Task.CompletedTask;
     private bool _writing;
+    private bool _acceptingWrites = true;
+    private int _droppedLines;
 
     public LogFileWriter(string path, long maxBytes, int maxPending)
         : this(() => path, maxBytes, maxPending) { }
@@ -32,13 +35,27 @@ public sealed class LogFileWriter
     /// <summary>最近一次写入失败的原因；成功写入后清空。</summary>
     public string? LastError { get; private set; }
 
+    /// <summary>队列满了或写入已结束后被丢弃的行数，进程内累计。</summary>
+    public int DroppedLines => Volatile.Read(ref _droppedLines);
+
     public void Write(string line)
     {
         lock (_gate)
         {
+            if (!_acceptingWrites)
+            {
+                _droppedLines++;
+                return;
+            }
+            if (_maxPending <= 0)
+            {
+                _droppedLines++;
+                return;
+            }
             if (_pending.Count >= _maxPending)
             {
                 _pending.Dequeue();
+                _droppedLines++;
             }
 
             _pending.Enqueue(SingleLine(line));
@@ -58,10 +75,54 @@ public sealed class LogFileWriter
         string[] lines;
         lock (_gate)
         {
+            if (!_acceptingWrites)
+            {
+                _droppedLines++;
+                return;
+            }
+
             lines = _pending.Append(SingleLine(line)).ToArray();
             _pending.Clear();
         }
         Append(lines);
+    }
+
+    /// <summary>Stops accepting writes, waits for the active batch, then appends the final line in order.</summary>
+    public bool WriteFinalNow(string line, TimeSpan timeout)
+    {
+        Stopwatch elapsed = Stopwatch.StartNew();
+        Task writer;
+        lock (_gate)
+        {
+            if (!_acceptingWrites)
+            {
+                return false;
+            }
+
+            _acceptingWrites = false;
+            writer = _writer;
+        }
+
+        if (!writer.Wait(timeout))
+        {
+            return false;
+        }
+
+        string[] lines;
+        lock (_gate)
+        {
+            lines = _pending.Append(SingleLine(line)).ToArray();
+            _pending.Clear();
+        }
+
+        TimeSpan remaining = timeout - elapsed.Elapsed;
+        if (remaining <= TimeSpan.Zero)
+        {
+            return false;
+        }
+
+        Task finalWrite = Task.Run(() => Append(lines));
+        return finalWrite.Wait(remaining) && LastError == null;
     }
 
     public async Task FlushAsync()
@@ -125,9 +186,9 @@ public sealed class LogFileWriter
             File.AppendAllLines(path, lines, Encoding.UTF8);
             LastError = null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
-            // 日志被占用或目录不可写时放弃这批记录，不能打断调用方的业务。
+            // 任何失败都只放弃这批记录；后台写入器必须继续接下一批，不能停在 faulted 任务上。
             LastError = "日志保存失败：" + ex.GetType().Name;
         }
     }

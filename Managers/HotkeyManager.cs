@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using League.Models;
 using League.Services;
 using static League.FormMain;
@@ -98,26 +97,30 @@ namespace League.Managers
                 {
                     if (phase == "ChampSelect")
                     {
-                        Debug.WriteLine($"[HotkeyManager] {label} 已触发 (选人阶段)");
+                        AppLog.Shared.Info(LogCategory.Automation, $"{label} 已触发（选人阶段）");
                         OnChampSelectF7?.Invoke();
                     }
                     else
                     {
-                        Debug.WriteLine($"[HotkeyManager] {label} 已忽略 (当前阶段: {phase})");
+                        AppLog.Shared.Info(LogCategory.Automation, $"{label} 已忽略（当前阶段 {phase}）");
                     }
                 }
                 else if (phase == "InProgress")
                 {
                     if (action == GameHotkeyAction.MyTeam)
                     {
-                        Debug.WriteLine($"[HotkeyManager] {label} 已触发 → 发送我方队伍");
+                        AppLog.Shared.Info(LogCategory.Automation, $"{label} 已触发：发送我方队伍");
                         OnMyTeamHotkey?.Invoke();
                     }
                     else
                     {
-                        Debug.WriteLine($"[HotkeyManager] {label} 已触发 → 发送全队信息");
+                        AppLog.Shared.Info(LogCategory.Automation, $"{label} 已触发：发送全队信息");
                         OnFullTeamHotkey?.Invoke();
                     }
+                }
+                else
+                {
+                    AppLog.Shared.Info(LogCategory.Automation, $"{label} 已忽略（当前阶段 {phase}）");
                 }
             }
             catch (Exception ex)
@@ -130,11 +133,14 @@ namespace League.Managers
         {
             try
             {
-                return await Task.Run(async () => await Globals.lcuClient.GetGameflowPhase())
+                string phase = await Task.Run(async () => await Globals.lcuClient.GetGameflowPhase())
                     .WaitAsync(TimeSpan.FromSeconds(3));
+                AppLog.Shared.State(LogCategory.Automation, "hotkey-phase", "正常");
+                return phase;
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Shared.State(LogCategory.Automation, "hotkey-phase", $"查询游戏阶段失败：{ex.GetType().Name}");
                 return "Unknown";
             }
         }

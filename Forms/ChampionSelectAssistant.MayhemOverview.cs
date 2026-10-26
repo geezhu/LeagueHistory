@@ -471,13 +471,9 @@ internal sealed partial class ChampionSelectAssistant
             return;
         }
 
+        ClearMayhemPanels(state);
         foreach (var panel in new[] { state.Items, state.Spells })
         {
-            foreach (Control child in panel.Controls.Cast<Control>().ToArray())
-            {
-                child.Dispose();
-            }
-
             panel.Controls.Add(new Label { Text = "加载推荐…", AutoSize = true });
         }
         try
@@ -493,13 +489,7 @@ internal sealed partial class ChampionSelectAssistant
                 return;
             }
 
-            foreach (var panel in new[] { state.Items, state.Spells })
-            {
-                foreach (Control child in panel.Controls.Cast<Control>().ToArray())
-                {
-                    child.Dispose();
-                }
-            }
+            ClearMayhemPanels(state);
 
             foreach (var (key, row) in state.Augments)
             {
@@ -516,20 +506,18 @@ internal sealed partial class ChampionSelectAssistant
         {
             // Hero changes retire both recommendation panels.
         }
-        catch
+        catch (Exception error)
         {
+            if (!state.Token.IsCancellationRequested)
+            {
+                AssistantDiagnostics.Shared.Report("mayhem-details", error);
+            }
             if (state.Items.IsDisposed || state.Token.IsCancellationRequested)
             {
                 return;
             }
 
-            foreach (var panel in new[] { state.Items, state.Spells })
-            {
-                foreach (Control child in panel.Controls.Cast<Control>().ToArray())
-                {
-                    child.Dispose();
-                }
-            }
+            ClearMayhemPanels(state);
 
             // Without the hero pool, fall back to the overview's own picks rather than empty rows.
             foreach (var (key, row) in state.Augments)
@@ -543,6 +531,17 @@ internal sealed partial class ChampionSelectAssistant
             var retry = MayhemLink("推荐加载失败 · 重试", 276);
             state.Items.Controls.Add(retry);
             retry.Click += (_, _) => TrackAssistantWork(LoadMayhemDetailsAsync(state));
+        }
+    }
+
+    private static void ClearMayhemPanels(MayhemOverviewState state)
+    {
+        foreach (var panel in new[] { state.Items, state.Spells })
+        {
+            foreach (Control child in panel.Controls.Cast<Control>().ToArray())
+            {
+                child.Dispose();
+            }
         }
     }
 

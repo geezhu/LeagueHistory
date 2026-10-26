@@ -1,4 +1,5 @@
-﻿using League.Services;
+﻿using System.Diagnostics;
+using League.Services;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -33,7 +34,8 @@ namespace League.Caching
             Func<int, int, Task<JArray?>> fetch
         )
         {
-            var key = (puuid, tag ?? "all");
+            string filter = string.IsNullOrEmpty(tag) ? "all" : tag;
+            var key = (puuid, filter);
             MatchRun run;
             lock (_gate)
             {
@@ -48,7 +50,7 @@ namespace League.Caching
                 }
             }
 
-            if (run.HeadStale && !await RefreshHeadAsync(run, begIndex, pageSize, fetch))
+            if (run.HeadStale && !await RefreshHeadAsync(run, begIndex, pageSize, filter, fetch))
             {
                 return null;
             }
@@ -88,13 +90,17 @@ namespace League.Caching
             MatchRun run,
             int begIndex,
             int pageSize,
+            string filter,
             Func<int, int, Task<JArray?>> fetch
         )
         {
             int requested = Math.Min(begIndex + pageSize, Limit);
+            var watch = Stopwatch.StartNew();
             JArray? latest = await fetch(0, requested);
+            watch.Stop();
             if (latest == null)
             {
+                // The fetch layer (SGP/LCU) already records why the request failed; this layer only owns cache state.
                 return false;
             }
             int before;
@@ -105,10 +111,10 @@ namespace League.Caching
                 run.MergeHead(latest, requested);
                 after = run.Count;
             }
-            // 临时诊断：游戏结束后的刷新是否拿到了刚结束的那一局，确认后删除。
             AppLog.Shared.Info(
                 LogCategory.Data,
-                $"[战绩刷新·临时] 请求最新 {requested} 场，返回 {latest.Count} 场，缓存 {before}→{after} 场，最新一局{NewestEndText(latest)}"
+                $"战绩刷新：筛选 {filter}，请求 {requested} 场，返回 {latest.Count} 场，"
+                    + $"缓存 {before}→{after} 场，最新一局{NewestEndText(latest)}，耗时 {watch.ElapsedMilliseconds}ms"
             );
             return true;
         }

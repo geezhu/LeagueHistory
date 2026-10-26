@@ -245,7 +245,7 @@ namespace League.Controls
 
         private static void ScheduleForcedRefresh(MatchTabPageContent existingContent, string puuid)
         {
-            Debug.WriteLine($"[强制刷新] 检测到 ForceMatchRefresh=true，正在刷新当前玩家战绩");
+            AppLog.Shared.State(LogCategory.Data, "match-refresh-schedule", "已安排当前玩家战绩刷新");
 
             existingContent.SetNeedsRefresh(true); // 确保 MatchTabPageContent 有这个方法
 
@@ -261,7 +261,15 @@ namespace League.Controls
                                 await existingContent.ForceRefreshData(puuid);
                                 existingContent.SetNeedsRefresh(false);
                                 RefreshState.ForceMatchRefresh = false; // 刷新完重置
-                                Debug.WriteLine("[强制刷新] 当前玩家战绩刷新完成");
+                                AppLog.Shared.ResetStates("match-refresh-schedule");
+                            }
+                            else
+                            {
+                                AppLog.Shared.State(
+                                    LogCategory.Data,
+                                    "match-refresh-schedule",
+                                    "延迟刷新时已不需要，跳过"
+                                );
                             }
                         }
                         catch (Exception ex)

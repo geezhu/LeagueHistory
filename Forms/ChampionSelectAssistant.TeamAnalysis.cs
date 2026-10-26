@@ -107,6 +107,7 @@ internal sealed partial class ChampionSelectAssistant
         }
         catch (Exception error) when (error is HttpRequestException or IOException or InvalidDataException)
         {
+            AssistantDiagnostics.Shared.Report("team-analysis", error);
             if (!IsDisposed && ReferenceEquals(load, _analysisLoad))
             {
                 _analysisText.Text = "arammeta 统计暂不可用 · 点击查看阵容";
@@ -172,6 +173,7 @@ internal sealed partial class ChampionSelectAssistant
         }
         catch (Exception error) when (error is HttpRequestException or InvalidOperationException)
         {
+            AssistantDiagnostics.Shared.Report("team-analysis-send", error);
             if (Current())
             {
                 _status.Text = "阵容分析发送失败，请检查客户端连接。";

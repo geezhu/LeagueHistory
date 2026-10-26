@@ -57,6 +57,7 @@ public partial class FormMain
             }
             else
             {
+                AppLog.Shared.Warn(LogCategory.Ui, "玩家资料为空");
                 MessageBox.Show("无法获取该玩家的资料，请确认客户端已连接后重试。");
             }
         }

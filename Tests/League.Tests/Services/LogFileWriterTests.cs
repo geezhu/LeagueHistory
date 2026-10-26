@@ -73,6 +73,48 @@ public class LogFileWriterTests : IDisposable
         Assert.Equal(["queued", "now"], await File.ReadAllLinesAsync(Path_));
     }
 
+    [Fact]
+    public async Task WriteFinalNow_WaitsForAnInFlightBatch_BeforeWritingTheFinalLine()
+    {
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        LogFileWriter writer = new(
+            () =>
+            {
+                started.Set();
+                release.Wait(TimeSpan.FromSeconds(5));
+                return Path_;
+            },
+            1024 * 1024,
+            100
+        );
+
+        try
+        {
+            writer.Write("in flight");
+            Assert.True(started.Wait(TimeSpan.FromSeconds(5)), "The background batch did not start.");
+            writer.Write("queued");
+
+            using var finalStarted = new ManualResetEventSlim();
+            Task<bool> finalWrite = Task.Run(() =>
+            {
+                finalStarted.Set();
+                return writer.WriteFinalNow("exit", TimeSpan.FromSeconds(5));
+            });
+            Assert.True(finalStarted.Wait(TimeSpan.FromSeconds(5)), "The final write did not start.");
+            Assert.False(finalWrite.IsCompleted, "The final write must wait for the active batch.");
+
+            release.Set();
+            Assert.True(await finalWrite);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        Assert.Equal(["in flight", "queued", "exit"], await File.ReadAllLinesAsync(Path_));
+    }
+
     [Theory]
     [InlineData("one\r\ntwo", "one  two")]
     [InlineData("one\ntwo", "one two")]
@@ -190,6 +232,46 @@ public class LogFileWriterTests : IDisposable
         Assert.DoesNotContain("one", lines);
     }
 
+    [Fact]
+    public async Task Write_MoreLinesThanTheQueueHolds_CountsTheDroppedOnes()
+    {
+        // The oldest line is dropped; the counter says how many were lost rather than hiding the loss.
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        int calls = 0;
+        LogFileWriter writer = new(
+            () =>
+            {
+                if (Interlocked.Increment(ref calls) == 1)
+                {
+                    started.Set();
+                    release.Wait(TimeSpan.FromSeconds(5));
+                }
+                return Path_;
+            },
+            1024 * 1024,
+            maxPending: 1
+        );
+        try
+        {
+            writer.Write("one");
+            Assert.True(started.Wait(TimeSpan.FromSeconds(5)), "The writer did not start its first batch.");
+
+            writer.Write("two");
+            writer.Write("three");
+
+            Assert.Equal(1, writer.DroppedLines);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        await Flush(writer);
+
+        Assert.Equal(["one", "three"], await File.ReadAllLinesAsync(Path_));
+    }
+
     // ---- failures ----
 
     [Fact]
@@ -205,6 +287,36 @@ public class LogFileWriterTests : IDisposable
 
         Assert.NotNull(writer.LastError);
         Assert.StartsWith("日志保存失败：", writer.LastError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Write_ANonIoFailure_DoesNotStopTheWriter()
+    {
+        // Anything thrown while resolving the path used to fault the background task and silence every later line.
+        bool failing = true;
+        LogFileWriter writer = new(
+            () =>
+            {
+                if (failing)
+                {
+                    throw new InvalidOperationException("路径坏了");
+                }
+                return Path_;
+            },
+            1024 * 1024,
+            100
+        );
+
+        writer.Write("first");
+        await Flush(writer);
+        Assert.NotNull(writer.LastError);
+
+        failing = false;
+        writer.Write("second");
+        await Flush(writer);
+
+        Assert.Null(writer.LastError);
+        Assert.Equal(["second"], await File.ReadAllLinesAsync(Path_));
     }
 
     [Fact]

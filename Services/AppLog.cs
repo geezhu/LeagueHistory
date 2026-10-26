@@ -40,9 +40,11 @@ public sealed class AppLog
     private readonly LogFileWriter _log;
     private readonly DiagnosticRedactor _redactor;
     private readonly Func<long> _clock;
+    private readonly object _writeGate = new();
     private readonly Dictionary<string, string> _states = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (long Since, int Suppressed)> _repeats = new(StringComparer.Ordinal);
     private int _headerWritten;
+    private int _shutdown;
 
     public AppLog(Func<string> path, DiagnosticRedactor? redactor = null, Func<long>? clock = null)
     {
@@ -112,18 +114,64 @@ public sealed class AppLog
     /// <summary>崩溃时同步写入完整调用栈；进程可能马上退出，不能等后台写入。</summary>
     public void Crash(string message, Exception error)
     {
-        EnsureHeader(synchronous: true);
-        _log.WriteNow(Format("fatal", LogCategory.Crash, WithError(message, error, includeStack: true)));
+        lock (_writeGate)
+        {
+            if (_shutdown != 0)
+            {
+                return;
+            }
+
+            EnsureHeader(synchronous: true);
+            _log.WriteNow(Format("fatal", LogCategory.Crash, WithError(message, error, includeStack: true)));
+        }
     }
 
     public Task FlushAsync() => _log.FlushAsync();
 
+    /// <summary>
+    /// 正常退出时写入退出行；等待队列和写盘共用两秒上限，失败或超时都不能阻塞退出。
+    /// </summary>
+    public void Shutdown()
+    {
+        lock (_writeGate)
+        {
+            if (_shutdown != 0)
+            {
+                return;
+            }
+
+            _shutdown = 1;
+
+            try
+            {
+                EnsureHeader(synchronous: true);
+                if (!_log.WriteFinalNow(Format("info", LogCategory.App, "程序退出"), TimeSpan.FromSeconds(2)))
+                {
+                    string reason = _log.LastError ?? "等待后台写入超时";
+                    System.Diagnostics.Debug.WriteLine("日志退出刷写失败：" + reason);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("日志退出刷写失败：" + ex.GetType().Name);
+            }
+        }
+    }
+
     private void Write(string level, LogCategory category, string message)
     {
-        EnsureHeader(synchronous: false);
-        string line = Format(level, category, message);
-        System.Diagnostics.Debug.WriteLine(line);
-        _log.Write(line);
+        lock (_writeGate)
+        {
+            if (_shutdown != 0)
+            {
+                return;
+            }
+
+            EnsureHeader(synchronous: false);
+            string line = Format(level, category, message);
+            System.Diagnostics.Debug.WriteLine(line);
+            _log.Write(line);
+        }
     }
 
     private string Format(string level, LogCategory category, string message) =>

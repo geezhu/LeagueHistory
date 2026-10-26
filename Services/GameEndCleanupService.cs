@@ -57,10 +57,9 @@ namespace League.Services
             }
 
             _gameEndHandled = true;
-            // 临时诊断：游戏结束后的刷新是否拿到了刚结束的那一局，确认后删除。
             AppLog.Shared.Info(
-                LogCategory.Data,
-                $"[战绩刷新·临时] 游戏结束，上一阶段 {previousPhase}，约 1.6 秒后刷新自己的战绩"
+                LogCategory.Automation,
+                $"游戏结束：上一阶段 {previousPhase}，开始清理并刷新当前玩家战绩"
             );
 
             // ==================== 关键优化：尽早执行跳过 ====================
@@ -125,29 +124,32 @@ namespace League.Services
 
         private async Task OnGameEnd()
         {
-            Debug.WriteLine("游戏结束，执行清理...");
-
-            _cardManager.ClearAllCaches();
-            _cardManager.ClearGameState();
-
-            if (!RefreshState.ForceMatchRefresh)
+            try
             {
-                RefreshState.ForceMatchRefresh = true;
+                AppLog.Shared.Info(LogCategory.Automation, "游戏结束：开始清理缓存并刷新默认页");
+                _cardManager.ClearAllCaches();
+                _cardManager.ClearGameState();
+
+                if (!RefreshState.ForceMatchRefresh)
+                {
+                    RefreshState.ForceMatchRefresh = true;
+                }
+
+                await Task.Delay(800); // 适当保留一点延迟给战绩刷新
+
+                if (_form.IsDisposed || _form.Disposing || !_form.IsHandleCreated)
+                {
+                    AppLog.Shared.State(LogCategory.Automation, "game-end-cleanup", "窗口已关闭，跳过默认页刷新");
+                    return;
+                }
+
+                await _form.InvokeIfRequiredAsync(async () => await _form.InitializeDefaultTab());
+                AppLog.Shared.Info(LogCategory.Automation, "游戏结束：清理完成");
             }
-
-            await Task.Delay(800); // 适当保留一点延迟给战绩刷新
-
-            _form.InvokeIfRequired(async () =>
+            catch (Exception ex)
             {
-                try
-                {
-                    await _form.InitializeDefaultTab();
-                }
-                catch (Exception ex)
-                {
-                    AppLog.Shared.Warn(LogCategory.Automation, "[GameEndCleanup] InitializeDefaultTab 异常", ex);
-                }
-            });
+                AppLog.Shared.Error(LogCategory.Automation, "游戏结束清理失败", ex);
+            }
         }
 
         public void Cleanup()

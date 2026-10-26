@@ -48,35 +48,44 @@ internal sealed partial class ChampionSelectAssistant
         }
         _openingVoice = true;
         _voiceButton.Enabled = false;
+        using var close = new CancellationTokenSource();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        _voiceOpen = timeout;
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(close.Token, timeout.Token);
+        _voiceOpen = close;
         try
         {
             var client = FormMain.Globals.lcuClient?.Client ?? throw new InvalidOperationException("客户端未连接。");
-            string room = await ChampionSelectVoiceChatService.CaptureRoomAsync(client, timeout.Token);
-            if (IsDisposed || !Visible || !_selecting || timeout.IsCancellationRequested)
+            string room = await ChampionSelectVoiceChatService.CaptureRoomAsync(client, request.Token);
+            if (IsDisposed || !Visible || !_selecting || request.IsCancellationRequested)
             {
                 return;
             }
 
             OpenVoiceDialog(client, room);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException error) when (!close.IsCancellationRequested)
         {
             if (!IsDisposed && _selecting)
             {
+                AssistantDiagnostics.Shared.Report("voice-open", error);
                 _status.Text = "语音输入打开取消或超时，请重试。";
             }
         }
-        catch (InvalidOperationException exception)
+        catch (OperationCanceledException)
         {
+            // Hiding or disposing the assistant intentionally cancels the voice-room request.
+        }
+        catch (InvalidOperationException error)
+        {
+            AssistantDiagnostics.Shared.Report("voice-open", error);
             if (!IsDisposed)
             {
-                _status.Text = exception.Message;
+                _status.Text = error.Message;
             }
         }
-        catch (Exception)
+        catch (Exception error)
         {
+            AssistantDiagnostics.Shared.Report("voice-open", error);
             if (!IsDisposed)
             {
                 _status.Text = "选人聊天未连接，请稍后重试。";
@@ -84,7 +93,10 @@ internal sealed partial class ChampionSelectAssistant
         }
         finally
         {
-            _voiceOpen = null;
+            if (_voiceOpen == close)
+            {
+                _voiceOpen = null;
+            }
             _openingVoice = false;
             if (!IsDisposed)
             {

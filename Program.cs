@@ -36,7 +36,15 @@
             Services.SetupEnvironment.WaitForPreviousInstance(args);
             Services.LogRetention.CleanInBackground();
             Services.AppLog.Shared.Info(Services.LogCategory.App, "程序启动");
-            Application.Run(new FormMain());
+            try
+            {
+                Application.Run(new FormMain());
+            }
+            finally
+            {
+                // The background writer may still hold the last few lines; flush them before the process ends.
+                Services.AppLog.Shared.Shutdown();
+            }
             //Application.Run(new Search());
         }
     }

@@ -504,13 +504,19 @@ namespace League
         /// </summary>
         public async Task InitializeDefaultTab()
         {
-            Debug.WriteLine($"[InitializeDefaultTab] 开始，ForceMatchRefresh={RefreshState.ForceMatchRefresh}");
+            bool force = RefreshState.ForceMatchRefresh;
+            string phase = _gameFlowWatcher?.CurrentPhase ?? "未知";
+            AppLog.Shared.State(LogCategory.App, "default-tab", $"开始：阶段 {phase}，强制刷新={force}");
 
             var summoner = await Globals.lcuClient.GetCurrentSummoner();
             string? puuid = summoner?["puuid"]?.ToString();
             if (summoner == null || string.IsNullOrEmpty(puuid))
             {
-                Debug.WriteLine("[InitializeDefaultTab] 获取当前召唤师失败或无 puuid，跳过");
+                AppLog.Shared.State(
+                    LogCategory.App,
+                    "default-tab",
+                    $"跳过：取不到当前召唤师（阶段 {phase}，强制刷新={force}）"
+                );
                 return;
             }
 
@@ -539,7 +545,7 @@ namespace League
                 rankedStats
             );
 
-            Debug.WriteLine("[InitializeDefaultTab] 完成");
+            AppLog.Shared.State(LogCategory.App, "default-tab", $"完成：阶段 {phase}，强制刷新={force}");
         }
 
         //public async Task InitializeDefaultTab()
@@ -611,6 +617,7 @@ namespace League
             }
             catch (Exception ex)
             {
+                AppLog.Shared.Warn(LogCategory.Data, "玩家查询异常", ex);
                 MessageBox.Show("查询失败: " + ex.Message);
             }
             finally
@@ -626,6 +633,7 @@ namespace League
             JObject? summoner = await Globals.lcuClient.GetSummonerByNameAsync(playerName);
             if (summoner == null)
             {
+                AppLog.Shared.Warn(LogCategory.Data, "玩家查询无结果");
                 MessageBox.Show("玩家不存在,本软件只能查询相同大区玩家!");
                 return;
             }
@@ -685,6 +693,8 @@ namespace League
         )
         {
             bool refreshFlag = forceRefresh ?? RefreshState.ForceMatchRefresh;
+            string filter = queueId ?? "all";
+            var watch = Stopwatch.StartNew();
 
             // 强制刷新只取最新一段对齐缓存头部；翻到没取过的页只取缺的尾部。null 表示服务器异常。
             JArray? games = await MatchCache.GetPageAsync(
@@ -695,6 +705,25 @@ namespace League
                 refreshFlag,
                 (start, count) => Globals.sgpClient.SgpFetchLatestMatches(puuid, start, count, queueId)
             );
+            watch.Stop();
+
+            if (games == null)
+            {
+                AppLog.Shared.Warn(
+                    LogCategory.Data,
+                    $"战绩数据请求失败：筛选 {filter}，区间 {begIndex}-{begIndex + pageSize}，"
+                        + $"强制刷新={refreshFlag}，耗时 {watch.ElapsedMilliseconds}ms"
+                );
+            }
+            else if (refreshFlag)
+            {
+                AppLog.Shared.State(
+                    LogCategory.Data,
+                    "match-data",
+                    $"战绩数据刷新：筛选 {filter}，区间 {begIndex}-{begIndex + pageSize}，"
+                        + $"强制刷新=True，返回 {games.Count} 场"
+                );
+            }
 
             // 重置强制刷新状态（只生效一次）
             RefreshState.ForceMatchRefresh = false;

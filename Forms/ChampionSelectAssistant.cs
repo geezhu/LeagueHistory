@@ -78,6 +78,8 @@ internal sealed partial class ChampionSelectAssistant : Form
     private string? _position;
     private string _key = "";
     private int _pollFailures;
+    private bool _pollFailureReported;
+    private bool _pollResetReported;
     private readonly AssistantVisibility _visibility = new();
     private IntPtr _clientWindow;
     private bool _moving;
@@ -657,14 +659,28 @@ internal sealed partial class ChampionSelectAssistant : Form
 
             ApplyChampionSession(flow, session);
         }
+        catch (OperationCanceledException)
+            when (_closing || (token.IsCancellationRequested && !ReferenceEquals(_poll, request)))
+        {
+            // Closing the form or replacing this poll is expected; a timeout on the current request is still reported.
+        }
         catch (Exception ex)
         {
-            if (!IsDisposed && ++_pollFailures >= 3 && Environment.TickCount64 - _lastSessionRead > 15000)
+            if (!_pollFailureReported)
             {
-                Reset();
+                _pollFailureReported = true;
+                AssistantDiagnostics.Shared.Report("poll", ex);
             }
 
-            Debug.WriteLine("Assistant poll: " + ex.GetType().Name);
+            if (!IsDisposed && ++_pollFailures >= 3 && Environment.TickCount64 - _lastSessionRead > 15000)
+            {
+                if (!_pollResetReported)
+                {
+                    _pollResetReported = true;
+                    AssistantDiagnostics.Shared.Report("poll-reset", ex);
+                }
+                Reset();
+            }
         }
         finally
         {
@@ -680,8 +696,7 @@ internal sealed partial class ChampionSelectAssistant : Form
 
     private void ApplyChampionSession(JObject flow, JObject session)
     {
-        _pollFailures = 0;
-        _lastSessionRead = Environment.TickCount64;
+        NotePollSucceeded();
         _selecting = true;
         _voiceButton.Enabled = !_openingVoice;
         int queue = SessionQueue(flow);
@@ -745,6 +760,19 @@ internal sealed partial class ChampionSelectAssistant : Form
         }
         TrackAssistantWork(RefreshMastery());
         PositionWindow();
+    }
+
+    private void NotePollSucceeded()
+    {
+        bool recovered = _pollFailureReported;
+        _pollFailures = 0;
+        _pollFailureReported = false;
+        _pollResetReported = false;
+        _lastSessionRead = Environment.TickCount64;
+        if (recovered)
+        {
+            AppLog.Shared.Info(LogCategory.Automation, "选人助手轮询已恢复");
+        }
     }
 
     private static int SelectedChampion(JObject session, JObject? own)
@@ -1123,9 +1151,9 @@ internal sealed partial class ChampionSelectAssistant : Form
                 {
                     _assistantWork.Remove(completed);
                 }
-                if (completed.Exception is { } error)
+                if (completed.Exception is { } error && error.GetBaseException() is not OperationCanceledException)
                 {
-                    Debug.WriteLine("Assistant work: " + error.GetBaseException().GetType().Name);
+                    AssistantDiagnostics.Shared.Report("work", error);
                 }
             },
             CancellationToken.None,

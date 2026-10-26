@@ -127,8 +127,9 @@ internal sealed partial class ChampionSelectAssistant
         {
             // A replaced hero request must not change the new mastery row.
         }
-        catch (Exception)
+        catch (Exception error)
         {
+            AssistantDiagnostics.Shared.Report("mastery", error);
             if (!label.IsDisposed && hero == _hero && puuid == _masteryPuuid)
             {
                 label.Text = "成就暂不可用";

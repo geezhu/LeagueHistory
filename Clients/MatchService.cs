@@ -31,22 +31,19 @@ namespace League.Clients
         {
             int maxRetries = isPreheat ? 1 : 3;
             int attempt = 0;
-
+            string lastFailure = "未开始";
+            Exception? lastError = null;
+            var elapsed = Stopwatch.StartNew();
             while (attempt < maxRetries)
             {
                 attempt++;
-
-                Debug.WriteLine($"[{puuid}] 第{attempt}次尝试，等待信号量...");
                 await _concurrencySemaphore.WaitAsync();
-
                 try
                 {
-                    var timeoutSeconds = attempt == 1 ? 2 : 4;
-                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(attempt == 1 ? 2 : 4));
 
                     var path =
                         $"/lol-match-history/v1/products/lol/{puuid}/matches?begIndex={begIndex}&endIndex={endIndex}";
-                    Debug.WriteLine($"[正常请求] {path}");
 
                     var watch = Stopwatch.StartNew();
                     var response = await _client.GetAsync(path, cts.Token);
@@ -63,13 +60,24 @@ namespace League.Clients
                         }
 
                         var json = JObject.Parse(content);
-                        return json["games"]?["games"] as JArray;
-                    }
+                        var games = json["games"]?["games"] as JArray;
+                        if (games != null)
+                        {
+                            AppLog.Shared.ResetStates("match-preheat");
+                            return games;
+                        }
 
-                    Debug.WriteLine($"[响应失败] {response.StatusCode}");
+                        lastFailure = "响应缺少 games";
+                        lastError = null;
+                        break;
+                    }
+                    lastFailure = $"HTTP {(int)response.StatusCode}";
+                    lastError = null;
                 }
-                catch (TaskCanceledException)
+                catch (TaskCanceledException ex)
                 {
+                    lastFailure = "超时";
+                    lastError = ex;
                     Debug.WriteLine($"第{attempt}次请求超时");
                     if (isPreheat)
                     {
@@ -78,7 +86,8 @@ namespace League.Clients
                 }
                 catch (Exception ex)
                 {
-                    AppLog.Shared.Warn(LogCategory.Data, "请求异常", ex);
+                    lastFailure = DescribeFailure(ex);
+                    lastError = ex;
                 }
                 finally
                 {
@@ -86,7 +95,37 @@ namespace League.Clients
                 }
             }
 
+            elapsed.Stop();
+            LogFetchFailure(
+                $"战绩请求失败：区间 {begIndex}-{endIndex}，尝试 {attempt} 次，最后 {lastFailure}",
+                isPreheat,
+                "match-preheat",
+                elapsed.ElapsedMilliseconds,
+                lastError
+            );
+
             return null;
+        }
+
+        private static string DescribeFailure(Exception error) =>
+            error is HttpRequestException { StatusCode: { } status } ? $"HTTP {(int)status}" : error.GetType().Name;
+
+        private static void LogFetchFailure(
+            string summary,
+            bool isPreheat,
+            string preheatKey,
+            long elapsedMilliseconds,
+            Exception? error
+        )
+        {
+            if (isPreheat)
+            {
+                // Preheat failures are routine while the client starts; only a changed outcome is worth a line.
+                AppLog.Shared.State(LogCategory.Data, preheatKey, summary);
+                return;
+            }
+
+            AppLog.Shared.Warn(LogCategory.Data, $"{summary}，耗时 {elapsedMilliseconds}ms", error);
         }
 
         /// <summary>
@@ -95,9 +134,14 @@ namespace League.Clients
         public async Task<JArray> FetchLatestMatchesAsync(string puuid, bool isPreheat = false)
         {
             int[] retryDelays = { 10, 15 };
+            string lastFailure = "未开始";
+            Exception? lastError = null;
+            var elapsed = Stopwatch.StartNew();
+            int attempt = 0;
 
             for (int i = 0; i < retryDelays.Length; i++)
             {
+                attempt++;
                 var timeout = TimeSpan.FromSeconds(retryDelays[i]);
 
                 try
@@ -112,16 +156,27 @@ namespace League.Clients
 
                     var content = await response.Content.ReadAsStringAsync(cts.Token);
                     var json = JObject.Parse(content);
+                    var games = json["games"]?["games"] as JArray;
+                    if (games != null)
+                    {
+                        AppLog.Shared.ResetStates("match-preheat-latest");
+                        return games;
+                    }
 
-                    return json["games"]?["games"] as JArray;
+                    lastFailure = "响应缺少 games";
+                    lastError = null;
+                    break;
                 }
-                catch (TaskCanceledException)
+                catch (TaskCanceledException ex)
                 {
+                    lastFailure = "超时";
+                    lastError = ex;
                     Debug.WriteLine($"[Fetch超时] {puuid} 超过 {retryDelays[i]} 秒未响应");
                 }
                 catch (Exception ex)
                 {
-                    AppLog.Shared.Warn(LogCategory.Data, $"[第{i + 1}次尝试失败] 异常", ex);
+                    lastFailure = DescribeFailure(ex);
+                    lastError = ex;
                 }
 
                 if (i < retryDelays.Length - 1)
@@ -130,6 +185,15 @@ namespace League.Clients
                     await Task.Delay(1000);
                 }
             }
+
+            elapsed.Stop();
+            LogFetchFailure(
+                $"最新战绩请求失败：尝试 {attempt} 次，最后 {lastFailure}",
+                isPreheat,
+                "match-preheat-latest",
+                elapsed.ElapsedMilliseconds,
+                lastError
+            );
 
             return null;
         }

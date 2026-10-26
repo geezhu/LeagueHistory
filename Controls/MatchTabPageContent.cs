@@ -222,7 +222,7 @@ namespace League.Controls
             {
                 if (this.LoadDataRequested == null || this.ParsePanelRequested == null)
                 {
-                    Debug.WriteLine("[严重错误] 未绑定数据加载事件");
+                    AppLog.Shared.Error(LogCategory.Ui, "战绩页数据加载事件未绑定");
                     ShowErrorMessage("系统错误：功能未初始化");
                     return;
                 }
@@ -257,6 +257,8 @@ namespace League.Controls
                     ShowServerUnavailable();
                     return;
                 }
+
+                AppLog.Shared.State(LogCategory.Data, "match-page", "战绩页加载正常");
 
                 if (matches.Count == 0)
                 {
@@ -338,6 +340,7 @@ namespace League.Controls
         // 战绩服务器返回失败（不是「没有战绩」）。
         private void ShowServerUnavailable()
         {
+            AppLog.Shared.State(LogCategory.Data, "match-page", "战绩服务器不可用");
             ShowErrorMessage(
                 "战绩服务器异常\n"
                     + "客户端头像处对局记录查不到，那么这里也查不到，表示正在维护中（一般3-5小时会恢复）..."
@@ -347,8 +350,7 @@ namespace League.Controls
 
         private void ShowLoadFailure(Exception ex)
         {
-            Debug.WriteLine("[异常] " + ex.GetType().Name + ": " + ex.Message);
-            Debug.WriteLine(ex.StackTrace);
+            AppLog.Shared.Warn(LogCategory.Data, $"战绩页加载失败（第 {_currentPage} 页）", ex);
             ShowErrorMessage(
                 "加载失败：战绩服务器异常\n"
                     + "客户端头像处对局记录查不到，那么这里也查不到\n\n"
@@ -383,11 +385,19 @@ namespace League.Controls
             {
                 _lastRefreshTime = DateTime.Now;
                 JArray matches = await RefreshDataRequested(_puuid, 0, _pageSize, _selectedQueueId);
-                if (matches == null || matches.Count == 0 || MatchCache.GameId(matches[0]) == _shownNewestId)
+                if (matches == null)
+                {
+                    AppLog.Shared.State(LogCategory.Data, "match-newest", "回到战绩页补新对局失败：服务器无响应");
+                    return;
+                }
+
+                AppLog.Shared.State(LogCategory.Data, "match-newest", "正常");
+                if (matches.Count == 0 || MatchCache.GameId(matches[0]) == _shownNewestId)
                 {
                     return;
                 }
 
+                AppLog.Shared.Info(LogCategory.Data, $"回到战绩页补到新对局，本页返回 {matches.Count} 场");
                 await UpdateMatchList(matches);
                 SafeSetEnabled(btnNext, matches.Count >= _pageSize);
             }
@@ -677,26 +687,23 @@ namespace League.Controls
             // 🔥 防止重复调用：检查时间间隔
             if ((DateTime.Now - _lastRefreshTime) < _minimumRefreshInterval)
             {
-                Debug.WriteLine($"[ForceRefreshData] 距离上次刷新时间太短，跳过本次刷新");
-                AppLog.Shared.Info(LogCategory.Data, "[战绩刷新·临时] 距上次刷新不到 2 秒，跳过");
+                AppLog.Shared.State(LogCategory.Data, "match-refresh-skip", "距上次刷新不到 2 秒，跳过");
                 return;
             }
 
             // 🔥 防止递归：设置正在刷新标志
             if (_isRefreshing)
             {
-                Debug.WriteLine($"[ForceRefreshData] 已经在刷新中，跳过重复调用");
-                AppLog.Shared.Info(LogCategory.Data, "[战绩刷新·临时] 已在刷新中，跳过");
+                AppLog.Shared.State(LogCategory.Data, "match-refresh-skip", "已在刷新中，跳过重复调用");
                 return;
             }
 
             _isRefreshing = true;
             _lastRefreshTime = DateTime.Now;
+            bool refreshed = false;
 
             try
             {
-                Debug.WriteLine($"[ForceRefreshData] 开始强制刷新数据，PUUID: {puuid}");
-
                 // 确保在UI线程上执行
                 if (this.InvokeRequired)
                 {
@@ -709,12 +716,12 @@ namespace League.Controls
                         },
                         CancellationToken.None
                     );
+                    refreshed = true;
                     return;
                 }
 
                 await ForceRefreshDataInternal(puuid);
-
-                Debug.WriteLine($"[ForceRefreshData] 强制刷新完成，PUUID: {puuid}");
+                refreshed = true;
             }
             catch (Exception ex)
             {
@@ -723,6 +730,11 @@ namespace League.Controls
             finally
             {
                 _isRefreshing = false;
+                if (refreshed)
+                {
+                    AppLog.Shared.ResetStates("match-refresh-skip");
+                    AppLog.Shared.Info(LogCategory.Data, "当前玩家战绩强制刷新完成");
+                }
             }
         }
 
