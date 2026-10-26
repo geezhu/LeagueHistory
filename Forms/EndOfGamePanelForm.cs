@@ -96,6 +96,13 @@ public sealed class EndOfGamePanelForm : Form
         _header.Invalidate();
     }
 
+    protected override void OnShown(EventArgs e)
+    {
+        // Leaving the top-most band puts the window at the top of the ordinary ones, where it stays until covered.
+        TopMost = false;
+        base.OnShown(e);
+    }
+
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         // A send still in flight must not report into a closed panel.
@@ -129,7 +136,9 @@ public sealed class EndOfGamePanelForm : Form
         Text = "本局总结";
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
-        // An ordinary window: it opens in front, and the client or any other application may cover it afterwards.
+        // Top-most only while it opens, so it comes up above the client even though this application is in the
+        // background; OnShown lets it go, and the client or any other application may cover it afterwards.
+        TopMost = true;
         StartPosition = FormStartPosition.Manual;
         BackColor = Theme.DividerStrong;
         ForeColor = TextColor;

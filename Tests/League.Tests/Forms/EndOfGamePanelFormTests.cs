@@ -12,11 +12,33 @@ namespace League.Tests.Forms;
 public class EndOfGamePanelFormTests
 {
     [Fact]
-    public void Show_Always_IsNotTopMost()
+    public void Show_GameEnds_OpensTopMost()
     {
         UiHost.Run(_ =>
         {
             using var panel = Show(Summary(win: true), new SendRecorder());
+
+            Assert.True(panel.TopMost);
+        });
+    }
+
+    [Fact]
+    public void Shown_AfterOpening_LeavesTopMost()
+    {
+        UiHost.Run(async _ =>
+        {
+            var shown = new TaskCompletionSource();
+            using var panel = new EndOfGamePanelForm(
+                new EndOfGamePanelState(Summary(win: true)),
+                new SendRecorder().SendAsync
+            )
+            {
+                Location = new Point(-3000, -3000),
+            };
+            panel.Shown += (_, _) => shown.SetResult();
+
+            panel.Show();
+            await shown.Task;
 
             Assert.False(panel.TopMost);
         });
