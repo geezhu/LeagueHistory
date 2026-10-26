@@ -321,8 +321,12 @@ namespace League.Controls
         {
             var color = MatchInfo.ResultColor;
             g.Clear(SelectedMatch ? Theme.AccentSoft : Color.White);
-            using var stripe = new SolidBrush(color);
-            g.FillRectangle(stripe, 0, 0, SelectedMatch ? 4 : 3, Height);
+            // The result already reads from the colour on the right; the stripe only marks the game being viewed.
+            if (SelectedMatch)
+            {
+                using var stripe = new SolidBrush(color);
+                g.FillRectangle(stripe, 0, 0, 4, Height);
+            }
 
             if (MatchInfo.HeroIcon != null)
             {
