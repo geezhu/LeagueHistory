@@ -270,7 +270,8 @@ namespace League.Infrastructure
             try
             {
                 using var response = await client.GetAsync(url, timeout.Token).ConfigureAwait(false);
-                if (response.StatusCode == HttpStatusCode.NotFound)
+                // The client answers 400 rather than 404 for an asset path it does not have.
+                if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest)
                 {
                     return (IconFetch.Missing, null);
                 }

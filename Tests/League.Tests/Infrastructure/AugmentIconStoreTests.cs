@@ -100,6 +100,21 @@ public class AugmentIconStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task DownloadAllAsync_TheClientAnswers400ForArtItLacks_IsRememberedAsMissing()
+    {
+        using var client = new HttpClient(new Host(small: Png(24), large: null, lacking: HttpStatusCode.BadRequest))
+        {
+            BaseAddress = new Uri("https://lcu.invalid"),
+        };
+        await Store(new Host(small: null, large: null)).DownloadAllAsync([Augment(1)], client, "16.21");
+        var second = new Host(small: null, large: null);
+
+        await Store(second).DownloadAllAsync([Augment(1)], client, "16.21");
+
+        Assert.Equal(0, second.Requests);
+    }
+
+    [Fact]
     public async Task DownloadAllAsync_ANewPatch_AsksAgainForArtTheLastOneLacked()
     {
         await Store(new Host(small: null, large: null)).DownloadAllAsync([Augment(1)], _clientHttp, "16.21");
@@ -226,8 +241,14 @@ public class AugmentIconStoreTests : IDisposable
         return stream.ToArray();
     }
 
-    // Answers a small icon and large art with what it has, a 404 for what it lacks, or a 503 for everything.
-    private sealed class Host(byte[]? small, byte[]? large, bool fail = false) : HttpMessageHandler
+    // Answers a small icon and large art with what it has, a 404 (or the given status) for what it lacks, or a 503 for
+    // everything.
+    private sealed class Host(
+        byte[]? small,
+        byte[]? large,
+        bool fail = false,
+        HttpStatusCode lacking = HttpStatusCode.NotFound
+    ) : HttpMessageHandler
     {
         private int _requests;
 
@@ -243,7 +264,7 @@ public class AugmentIconStoreTests : IDisposable
                 : small;
             var response =
                 fail ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
-                : body == null ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                : body == null ? new HttpResponseMessage(lacking)
                 : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body) };
             return Task.FromResult(response);
         }
