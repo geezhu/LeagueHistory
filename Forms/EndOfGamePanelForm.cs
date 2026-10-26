@@ -129,7 +129,7 @@ public sealed class EndOfGamePanelForm : Form
         Text = "本局总结";
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
-        TopMost = true;
+        // An ordinary window: it opens in front, and the client or any other application may cover it afterwards.
         StartPosition = FormStartPosition.Manual;
         BackColor = Theme.DividerStrong;
         ForeColor = TextColor;

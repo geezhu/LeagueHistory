@@ -12,6 +12,17 @@ namespace League.Tests.Forms;
 public class EndOfGamePanelFormTests
 {
     [Fact]
+    public void Show_Always_IsNotTopMost()
+    {
+        UiHost.Run(_ =>
+        {
+            using var panel = Show(Summary(win: true), new SendRecorder());
+
+            Assert.False(panel.TopMost);
+        });
+    }
+
+    [Fact]
     public void RowButton_Win_SendsThatTeammatesThumbsUp()
     {
         UiHost.Run(_ =>
