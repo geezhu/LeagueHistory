@@ -1,5 +1,6 @@
 ﻿using League.Models;
 using League.Services;
+using League.UIHelpers;
 using Newtonsoft.Json.Linq;
 
 namespace League.Controls;
@@ -190,6 +191,8 @@ public partial class MatchTabPageContent
     {
         _pendingDetail = null;
         var previous = _detailView;
+        // The list moves sides, the profile hides and the detail shows; all of it is painted once, at the end.
+        using var redraw = new RedrawSuspension(this);
         SuspendLayout();
         _contentSurface.SuspendLayout();
         _historySurface.SuspendLayout();
@@ -296,6 +299,7 @@ public partial class MatchTabPageContent
         {
             return;
         }
+        using var redraw = new RedrawSuspension(this);
         SuspendLayout();
         _contentSurface?.SuspendLayout();
         _historySurface?.SuspendLayout();
