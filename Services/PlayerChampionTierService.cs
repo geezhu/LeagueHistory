@@ -114,7 +114,7 @@ internal sealed class PlayerChampionTierService : IDisposable
     private readonly OpggClient _opgg = new();
     private readonly AramMetaClient _am;
     private readonly CancellationTokenSource _life = new();
-    private readonly Dictionary<string, (DateTime Time, Task<(string Version, OpggTier[] Rows)> Load)> _tiers = new();
+    private readonly Dictionary<string, (DateTime Time, Task<OpggTiers> Load)> _tiers = new();
     private Task<AramMetaPage>? _amPage;
     private DateTime _amTime;
     private Task<JObject>? _context;

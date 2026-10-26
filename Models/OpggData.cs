@@ -61,6 +61,9 @@ public sealed record OpggTier(
 
 public sealed record OpggBuild(OpggQuery Query, string Version, JObject Data, JObject Stats, OpggRunes[] Runes)
 {
+    /// <summary>When the site could not be reached and an older copy stands in: when that copy was fetched (UTC).</summary>
+    public DateTime? StaleSince { get; init; }
+
     public static double? Ratio(JToken? numerator, JToken? denominator) =>
         (double?)denominator > 0 ? (double?)numerator / (double?)denominator : null;
 
@@ -167,4 +170,11 @@ public sealed record OpggBuild(OpggQuery Query, string Version, JObject Data, JO
         }
         return results.Where(r => r.ChampionId > 0).OrderBy(r => r.Rank ?? int.MaxValue).ToArray();
     }
+}
+
+/// <summary>A mode's champion list from OP.GG; deconstructs to the version and the rows.</summary>
+public sealed record OpggTiers(string Version, OpggTier[] Rows)
+{
+    /// <summary>When the site could not be reached and an older copy stands in: when that copy was fetched (UTC).</summary>
+    public DateTime? StaleSince { get; init; }
 }

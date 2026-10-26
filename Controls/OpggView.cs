@@ -480,6 +480,7 @@ internal sealed partial class OpggView : UserControl
             if (query.ChampionId == 0)
             {
                 ShowRankings(tiers.Version, query);
+                _status.Text += StaleNote(tiers.StaleSince);
                 return;
             }
             _tiers.Visible = false;
@@ -497,7 +498,8 @@ internal sealed partial class OpggView : UserControl
             {
                 _displayed = build;
                 _status.Text =
-                    $"OP.GG · 版本 {build.Version} · {_region.Text} · {_mode.Text} · {(query.Mode == "ranked" ? _position.Text : "全位置")} · {(query.Mode == "arena" ? "全部段位" : _tier.Text)}";
+                    $"OP.GG · 版本 {build.Version} · {_region.Text} · {_mode.Text} · {(query.Mode == "ranked" ? _position.Text : "全位置")} · {(query.Mode == "arena" ? "全部段位" : _tier.Text)}"
+                    + StaleNote(build.StaleSince);
             }
         }
         catch (OperationCanceledException)
@@ -554,6 +556,10 @@ internal sealed partial class OpggView : UserControl
         _status.Text =
             $"OP.GG · 游戏版本 {version} · {_mode.Text} · {(query.Mode == "ranked" ? _position.Text : "全位置")} · 点击英雄查看攻略";
     }
+
+    // Said on the status line when the site could not be reached and an older copy is shown.
+    private static string StaleNote(DateTime? staleSince) =>
+        staleSince is { } fetched ? $" · 网络失败，显示 {fetched.ToLocalTime():MM-dd HH:mm} 的缓存" : "";
 
     private static string Percent(double? value) => value.HasValue ? $"{value:P1}" : "—";
 

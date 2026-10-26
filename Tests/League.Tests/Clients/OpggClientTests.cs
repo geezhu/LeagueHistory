@@ -10,9 +10,10 @@ namespace League.Tests.Clients;
 /// The OP.GG client: which queries it accepts, where it asks for them, and how it treats what comes back.
 ///
 /// A handler is injected, so nothing leaves the process. The rules pinned here are the ones with consequences: the
-/// filter list is checked before anything is sent, a ranked query must name a lane, an answer is remembered for
-/// fifteen minutes unless a refresh is asked for, a retryable status gets one more try, and a 404 or 422 is reported
-/// as "no data for this combination" rather than as a broken connection.
+/// filter list is checked before anything is sent, a ranked query must name a lane, an answer is remembered for the
+/// cache's lifetime unless a refresh is asked for, an older answer stands in when the site cannot be reached, a
+/// retryable status gets one more try, and a 404 or 422 is reported as "no data for this combination" rather than as a
+/// broken connection.
 /// </summary>
 public class OpggClientTests : IDisposable
 {
@@ -290,7 +291,7 @@ public class OpggClientTests : IDisposable
     [Fact]
     public async Task GetBuildAsync_TheSameQueryTwice_AsksOnce()
     {
-        // An answer is remembered for fifteen minutes, so paging through champions does not hammer the site.
+        // An answer is remembered for the cache's lifetime, so paging through champions does not hammer the site.
         var handler = new CapturingHandler(BuildBody());
         using OpggClient client = new(handler);
 
@@ -400,6 +401,160 @@ public class OpggClientTests : IDisposable
     }
 
     /// <summary>Answers every request with one body and keeps the addresses.</summary>
+    // ---- the shared cache ----
+
+    [Fact]
+    public async Task GetBuildAsync_AnotherClientFetchedItEarlier_AsksNothing()
+    {
+        var cache = new OpggCache(_folder.Root, () => _now);
+        using (OpggClient first = new(new CapturingHandler(BuildBody()), cache))
+        {
+            await first.GetBuildAsync(Query(), refresh: false, CancellationToken.None);
+        }
+        var handler = new CapturingHandler(BuildBody());
+        using OpggClient second = new(handler, new OpggCache(_folder.Root, () => _now));
+
+        await second.GetBuildAsync(Query(), refresh: false, CancellationToken.None);
+
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task GetBuildAsync_AnAnswerOlderThanTheLifetime_AsksAgain()
+    {
+        var handler = new CapturingHandler(BuildBody());
+        using OpggClient client = new(handler, new OpggCache(_folder.Root, () => _now));
+        await client.GetBuildAsync(Query(), refresh: false, CancellationToken.None);
+        _now = _now.AddDays(2);
+
+        await client.GetBuildAsync(Query(), refresh: false, CancellationToken.None);
+
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task GetBuildAsync_AFreshAnswer_IsNotMarkedStale()
+    {
+        using OpggClient client = new(new CapturingHandler(BuildBody()), new OpggCache(_folder.Root, () => _now));
+
+        OpggBuild build = await client.GetBuildAsync(Query(), refresh: false, CancellationToken.None);
+
+        Assert.Null(build.StaleSince);
+    }
+
+    [Fact]
+    public async Task GetBuildAsync_ExpiredAndTheSiteIsDown_ReturnsTheOldCopyMarkedWithItsTime()
+    {
+        DateTime fetched = _now;
+        await Seed(BuildBody());
+        _now = _now.AddDays(2);
+        using OpggClient client = new(new SequenceHandler(HttpStatusCode.ServiceUnavailable), Cache());
+
+        OpggBuild build = await client.GetBuildAsync(Query(), refresh: false, CancellationToken.None);
+
+        Assert.Equal(fetched, build.StaleSince);
+    }
+
+    [Fact]
+    public async Task GetBuildAsync_ARefreshWhileTheSiteIsDown_ReturnsTheOldCopy()
+    {
+        await Seed(BuildBody());
+        using OpggClient client = new(new SequenceHandler(HttpStatusCode.ServiceUnavailable), Cache());
+
+        OpggBuild build = await client.GetBuildAsync(Query(), refresh: true, CancellationToken.None);
+
+        Assert.NotNull(build.StaleSince);
+    }
+
+    [Fact]
+    public async Task GetBuildAsync_ExpiredAndTheSiteHasNoDataAnyMore_ReportsThat()
+    {
+        // "No data" is an answer, not an outage, so the old copy does not stand in for it.
+        await Seed(BuildBody());
+        _now = _now.AddDays(2);
+        using OpggClient client = new(new SequenceHandler(HttpStatusCode.NotFound), Cache());
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            client.GetBuildAsync(Query(), refresh: false, CancellationToken.None)
+        );
+    }
+
+    [Fact]
+    public async Task GetBuildAsync_CancelledWhileExpired_ThrowsInsteadOfReturningTheOldCopy()
+    {
+        await Seed(BuildBody());
+        _now = _now.AddDays(2);
+        using OpggClient client = new(new CapturingHandler(BuildBody()), Cache());
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            client.GetBuildAsync(Query(), refresh: false, cancelled.Token)
+        );
+    }
+
+    [Fact]
+    public async Task GetTiersAsync_ExpiredAndTheSiteIsDown_ReturnsTheOldListMarkedStale()
+    {
+        using (OpggClient seed = new(new CapturingHandler(TiersBody()), Cache()))
+        {
+            await seed.GetTiersAsync(Query(), refresh: false, CancellationToken.None);
+        }
+        _now = _now.AddDays(2);
+        using OpggClient client = new(new SequenceHandler(HttpStatusCode.ServiceUnavailable), Cache());
+
+        OpggTiers tiers = await client.GetTiersAsync(Query(), refresh: false, CancellationToken.None);
+
+        Assert.NotNull(tiers.StaleSince);
+    }
+
+    [Fact]
+    public async Task GetBuildAsync_TwoCallersAtOnce_AskOnce()
+    {
+        var handler = new HeldHandler(BuildBody());
+        var cache = Cache();
+        using OpggClient a = new(handler, cache);
+        using OpggClient b = new(handler, cache);
+
+        var one = a.GetBuildAsync(Query(), refresh: false, CancellationToken.None);
+        var two = b.GetBuildAsync(Query(), refresh: false, CancellationToken.None);
+        handler.Release();
+        await Task.WhenAll(one, two);
+
+        Assert.Equal(1, handler.Requests);
+    }
+
+    private DateTime _now = new(2026, 10, 26, 12, 0, 0, DateTimeKind.Utc);
+
+    private OpggCache Cache() => new(_folder.Root, () => _now);
+
+    private async Task Seed(string body)
+    {
+        using OpggClient seed = new(new CapturingHandler(body), Cache());
+        await seed.GetBuildAsync(Query(), refresh: false, CancellationToken.None);
+    }
+
+    // Holds every answer until released, so two callers are both waiting before either is answered.
+    private sealed class HeldHandler(string json) : HttpMessageHandler
+    {
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _requests;
+
+        public int Requests => _requests;
+
+        public void Release() => _release.TrySetResult();
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken token
+        )
+        {
+            Interlocked.Increment(ref _requests);
+            await _release.Task.WaitAsync(token);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) };
+        }
+    }
+
     private sealed class CapturingHandler(string json) : HttpMessageHandler
     {
         public List<Uri> Requests { get; } = new();

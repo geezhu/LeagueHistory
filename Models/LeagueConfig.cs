@@ -20,6 +20,7 @@ namespace League.Models
         public int AramBalanceCacheMinutes { get; set; } = 1440;
         public int ChampionAnalysisCacheMinutes { get; set; } = 1440;
         public int ChampionMasteryCacheMinutes { get; set; } = 30;
+        public int OpggCacheMinutes { get; set; } = 1440;
         public string VoiceMicrophoneId { get; set; } = string.Empty;
 
         /// <summary>

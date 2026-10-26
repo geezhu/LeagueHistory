@@ -40,6 +40,16 @@ public partial class FormMain
         );
         mastery.Name = "ChampionMasteryCacheMinutes";
         Clients.ChampionMasteryService.Shared.CacheLifetime = TimeSpan.FromMinutes((int)mastery.Value);
+        var opgg = AddCacheLifetimeSetting(
+            layout,
+            "OP.GG 攻略缓存有效期",
+            _appConfig?.OpggCacheMinutes ?? 1440,
+            30,
+            "单位：分钟，默认 1440（1 天）。OP.GG 页、选人助手和游戏内详情共用本地缓存，重启后可直接使用。\n过期后查看时更新；更新失败时显示旧缓存并注明状态。点击 OP.GG 页的“刷新”可立即更新。",
+            SaveOpggCacheLifetime
+        );
+        opgg.Name = "OpggCacheMinutes";
+        Clients.OpggCache.Shared.Lifetime = TimeSpan.FromMinutes((int)opgg.Value);
         AddAugmentTextStatus(layout);
         AddAugmentIconStatus(layout);
         page.Controls.Add(layout);
@@ -196,6 +206,16 @@ public partial class FormMain
         _appConfig.ChampionMasteryCacheMinutes = minutes;
         Clients.ChampionMasteryService.Shared.CacheLifetime = TimeSpan.FromMinutes(minutes);
         SaveAppConfig();
+    }
+
+    private void SaveOpggCacheLifetime(int minutes)
+    {
+        Clients.OpggCache.Shared.Lifetime = TimeSpan.FromMinutes(minutes);
+        if (_appConfig != null)
+        {
+            _appConfig.OpggCacheMinutes = minutes;
+            SaveAppConfig();
+        }
     }
 
     private void SaveAramMetaCacheLifetime(int minutes)
