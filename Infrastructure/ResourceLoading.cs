@@ -17,6 +17,9 @@ namespace League.Infrastructure
         public AugmentResourceLoader Augments { get; private set; }
 
         private ImageCacheService _imageCache;
+
+        // One store across the loaders made for each client, so what failed in this run is not asked for again.
+        private readonly AugmentIconStore _augmentIcons = new();
         private ChampionManager? _championManager;
 
         public ResourceLoading()
@@ -26,7 +29,7 @@ namespace League.Infrastructure
             Items = new ItemResourceLoader(_imageCache._client, _imageCache);
             SummonerSpells = new SummonerSpellResourceLoader(_imageCache._client, _imageCache);
             Runes = new RuneResourceLoader(_imageCache._client, _imageCache);
-            Augments = new AugmentResourceLoader(_imageCache._client, _imageCache);
+            Augments = new AugmentResourceLoader(_imageCache._client, _augmentIcons);
         }
 
         public async void loadingResource(LcuSession _lcu)
@@ -40,7 +43,7 @@ namespace League.Infrastructure
             Items = new ItemResourceLoader(_lcuClient, _imageCache);
             SummonerSpells = new SummonerSpellResourceLoader(_lcuClient, _imageCache);
             Runes = new RuneResourceLoader(_lcuClient, _imageCache);
-            Augments = new AugmentResourceLoader(_lcuClient, _imageCache);
+            Augments = new AugmentResourceLoader(_lcuClient, _augmentIcons);
 
             await Task.WhenAll(
                 Champions.LoadAsync(),
@@ -51,6 +54,8 @@ namespace League.Infrastructure
             );
             // The game's augment descriptions come from tens of megabytes on the first run of a patch; nothing waits.
             _ = Augments.LoadTextsAsync(patch => new AugmentTextData(patch: patch), CancellationToken.None);
+            // Every augment's icons are brought onto disk the same way, so a scoreboard never waits on the network.
+            _ = Augments.LoadIconsAsync(CancellationToken.None);
 
             Debug.WriteLine("✅ 所有游戏资源加载完成");
         }
@@ -58,6 +63,9 @@ namespace League.Infrastructure
         /// <summary>Downloads the game's augment descriptions again, for the retry in the data cache settings.</summary>
         public Task ReloadAugmentTextsAsync() =>
             Augments.LoadTextsAsync(patch => new AugmentTextData(patch: patch), CancellationToken.None, refresh: true);
+
+        /// <summary>Downloads the augment icons still missing, for the retry in the data cache settings.</summary>
+        public Task ReloadAugmentIconsAsync() => Augments.LoadIconsAsync(CancellationToken.None, retry: true);
 
         #region ChampionManager
         public ChampionManager ChampionManager

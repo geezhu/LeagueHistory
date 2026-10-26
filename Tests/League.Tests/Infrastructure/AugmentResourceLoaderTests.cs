@@ -37,7 +37,10 @@ public class AugmentResourceLoaderTests : IDisposable
     }
 
     private AugmentResourceLoader Loader(HttpMessageHandler handler) =>
-        new(new HttpClient(handler) { BaseAddress = new Uri("https://lcu.invalid") }, new ImageCacheService(_client));
+        new(
+            new HttpClient(handler) { BaseAddress = new Uri("https://lcu.invalid") },
+            new AugmentIconStore(Path.Combine(_cache, "icons"), legacyFolder: null, _client)
+        );
 
     private sealed class Answer(HttpStatusCode status, string body) : HttpMessageHandler
     {
@@ -440,9 +443,12 @@ public class AugmentResourceLoaderTests : IDisposable
         var client = new HttpClient(new Client()) { BaseAddress = new Uri("https://lcu.invalid") };
         var loader = new AugmentResourceLoader(
             client,
-            new ImageCacheService(client, Path.Combine(_cache, "client")),
-            new ImageCacheService(new HttpClient(publicArt), Path.Combine(_cache, "public")),
-            "https://cdn.invalid/latest"
+            new AugmentIconStore(
+                Path.Combine(_cache, "icons"),
+                legacyFolder: null,
+                new HttpClient(publicArt),
+                "https://cdn.invalid/latest"
+            )
         );
         await loader.LoadAsync();
         return loader;

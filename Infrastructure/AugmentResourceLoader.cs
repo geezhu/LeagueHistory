@@ -7,38 +7,16 @@ namespace League.Infrastructure
 {
     public class AugmentResourceLoader
     {
-        // The client ships the large art for only a few dozen augments, so the rest is read from CommunityDragon's
-        // copy of the game files. That request goes through its own client: the LCU one carries the client's
-        // credentials, which must not reach another host.
-        private static readonly Lazy<HttpClient> PublicHttp = new(() =>
-        {
-            var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-            // CommunityDragon refuses requests without a user agent.
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("LeagueHistory");
-            return client;
-        });
-
         private readonly HttpClient _client;
-        private readonly ImageCacheService _imageCache;
-        private readonly ImageCacheService _publicArt;
-        private readonly string _publicHost;
-
-        // Augments with no art anywhere are remembered, so drawing their icon again does not ask twice more.
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, bool> _missingArt = new();
+        private readonly AugmentIconStore _icons;
 
         private List<AugmentInfo> _augments = new();
 
-        public AugmentResourceLoader(
-            HttpClient client,
-            ImageCacheService imageCache,
-            ImageCacheService? publicArt = null,
-            string publicHost = "https://raw.communitydragon.org/latest"
-        )
+        /// <param name="icons">Where the icons are kept on disk; shared between loaders made for each client.</param>
+        public AugmentResourceLoader(HttpClient client, AugmentIconStore? icons = null)
         {
             _client = client;
-            _imageCache = imageCache;
-            _publicArt = publicArt ?? new ImageCacheService(PublicHttp.Value);
-            _publicHost = publicHost.TrimEnd('/');
+            _icons = icons ?? new AugmentIconStore();
         }
 
         public async Task LoadAsync()
@@ -210,55 +188,62 @@ namespace League.Infrastructure
                 return (null, augment.Name, fullDesc);
             }
 
-            var art = await LoadArtAsync(augment);
+            // The game shows an augment as its full-colour art; the tinted mask is the fallback for one without.
+            var art = await _icons.GetArtAsync(augment, _client, CancellationToken.None);
             if (art != null)
             {
                 return (art, augment.Name, fullDesc);
             }
 
-            using var image = await _imageCache.GetOrDownloadImageAsync(augment.IconPath, "augments", $"{id}.png", id);
+            using var image = await _icons.GetSmallAsync(augment, _client, CancellationToken.None);
 
             var displayImage =
                 image == null ? null : League.UIHelpers.AugmentIconRenderer.Render(image, augment.Rarity);
             return (displayImage, augment.Name, fullDesc);
         }
 
-        private const int ArtSize = 64;
-
-        // The game shows an augment as its full-colour art, transparent and without a frame, its rarity in its own
-        // colours. The catalog only names the small icon, a white mask meant to be tinted, so the art is asked for at
-        // the same path with the large suffix, from the client first and then from the public copy; the tinted mask
-        // stays as the fallback. The art is 256 pixels and is drawn at 32 to 48, so it is reduced once here rather
-        // than kept at full size in every cache.
-        private async Task<Image?> LoadArtAsync(AugmentInfo augment)
+        /// <summary>
+        /// Brings every augment's icons onto disk, so pages read them locally. Called after <see cref="LoadAsync"/>, in
+        /// the background: until it finishes, a page downloads the icons it shows.
+        /// </summary>
+        /// <param name="retry">Asks again for art known to be missing and for icons that failed, for the settings' retry.</param>
+        /// <param name="status">Where the settings row reads the progress; the shared one by default.</param>
+        public async Task LoadIconsAsync(CancellationToken token, bool retry = false, AugmentIconStatus? status = null)
         {
-            string? path = LargeArtPath(augment.IconPath);
-            if (path == null || _missingArt.ContainsKey(augment.Id))
+            status ??= AugmentIconStatus.Shared;
+            string? patch = null;
+            try
             {
-                return null;
-            }
+                patch = await ClientPatchAsync(token).ConfigureAwait(false);
+                var augments = _augments;
+                if (augments.Count == 0)
+                {
+                    status.Failed(patch);
+                    return;
+                }
 
-            string? publicUrl = PublicArtUrl(path, _publicHost);
-            using var art =
-                await _imageCache.GetOrDownloadImageAsync(path, "augments-large", "", augment.Id)
-                ?? (
-                    publicUrl == null
-                        ? null
-                        : await _publicArt.GetOrDownloadImageAsync(publicUrl, "augments-large", "", augment.Id)
-                );
-            if (art == null)
+                var summary = await _icons
+                    .DownloadAllAsync(
+                        augments,
+                        _client,
+                        patch,
+                        retry,
+                        (done, total) => status.Downloading(patch, done, total),
+                        token
+                    )
+                    .ConfigureAwait(false);
+                status.Ready(patch, summary.Total, summary.Failed);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                _missingArt[augment.Id] = true;
-                return null;
+                // The resources were replaced by a newer load; its own call downloads the icons.
             }
-
-            var reduced = new Bitmap(ArtSize, ArtSize, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-            using var graphics = Graphics.FromImage(reduced);
-            graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-            graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
-            graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
-            graphics.DrawImage(art, new Rectangle(0, 0, ArtSize, ArtSize));
-            return reduced;
+            catch (Exception ex)
+            {
+                // Optional: without the cache every page still downloads the icons it shows.
+                AppLog.Shared.Warn(LogCategory.Data, "海克斯图标下载失败", ex);
+                status.Failed(patch);
+            }
         }
 
         /// <summary>

@@ -41,6 +41,7 @@ public partial class FormMain
         mastery.Name = "ChampionMasteryCacheMinutes";
         Clients.ChampionMasteryService.Shared.CacheLifetime = TimeSpan.FromMinutes((int)mastery.Value);
         AddAugmentTextStatus(layout);
+        AddAugmentIconStatus(layout);
         page.Controls.Add(layout);
         tabControl1.TabPages.Add(page);
     }
@@ -50,10 +51,52 @@ public partial class FormMain
     private void AddAugmentTextStatus(FlowLayoutPanel layout)
     {
         var status = Services.AugmentTextStatus.Shared;
+        AddDownloadStatus(
+            layout,
+            "海克斯说明 · CommunityDragon",
+            "AugmentTextState",
+            "游戏内的强化说明与数值，按游戏版本保存；客户端更新后自动重新下载，无需设置有效期。\n首次下载约 45MB，期间显示内置说明。说明有误时可重新下载。",
+            status.Describe,
+            () => status.State == Services.AugmentTextState.Downloading,
+            changed => status.Changed += changed,
+            changed => status.Changed -= changed,
+            Globals.resLoading.ReloadAugmentTextsAsync
+        );
+    }
+
+    // Every augment's icons are kept on disk, so a scoreboard reads them locally instead of waiting on the network.
+    private void AddAugmentIconStatus(FlowLayoutPanel layout)
+    {
+        var status = Services.AugmentIconStatus.Shared;
+        AddDownloadStatus(
+            layout,
+            "海克斯图标 · 英雄联盟客户端 / CommunityDragon",
+            "AugmentIconState",
+            "连接客户端后在后台下载全部海克斯图标，之后从本地读取；没有彩色大图的显示小图标。\n已下载的图标一直保留。重新下载只补下载缺失和失败的图标。",
+            status.Describe,
+            () => status.State == Services.AugmentIconState.Downloading,
+            changed => status.Changed += changed,
+            changed => status.Changed -= changed,
+            Globals.resLoading.ReloadAugmentIconsAsync
+        );
+    }
+
+    private static void AddDownloadStatus(
+        FlowLayoutPanel layout,
+        string title,
+        string stateName,
+        string note,
+        Func<string> describe,
+        Func<bool> downloading,
+        Action<Action> subscribe,
+        Action<Action> unsubscribe,
+        Func<Task> reload
+    )
+    {
         layout.Controls.Add(
             new Label
             {
-                Text = "海克斯说明 · CommunityDragon",
+                Text = title,
                 AutoSize = true,
                 Margin = new Padding(0, 18, 0, 10),
             }
@@ -66,27 +109,26 @@ public partial class FormMain
         };
         var state = new Label
         {
-            Name = "AugmentTextState",
+            Name = stateName,
             AutoSize = true,
             Margin = new Padding(0, 6, 12, 0),
         };
-        var reload = new Button { Text = "重新下载", AutoSize = true };
-        ButtonStyles.Secondary(reload);
-        row.Controls.AddRange(new Control[] { state, reload });
+        var reloadButton = new Button { Text = "重新下载", AutoSize = true };
+        ButtonStyles.Secondary(reloadButton);
+        row.Controls.AddRange(new Control[] { state, reloadButton });
         layout.Controls.Add(row);
         layout.Controls.Add(
             new Label
             {
-                Text =
-                    "游戏内的强化说明与数值，按游戏版本保存；客户端更新后自动重新下载，无需设置有效期。\n首次下载约 45MB，期间显示内置说明。说明有误时可重新下载。",
+                Text = note,
                 AutoSize = true,
                 Margin = new Padding(0, 10, 0, 0),
             }
         );
         void Show()
         {
-            state.Text = status.Describe();
-            reload.Enabled = status.State != Services.AugmentTextState.Downloading;
+            state.Text = describe();
+            reloadButton.Enabled = !downloading();
         }
         // Raised on the download's thread.
         void Changed()
@@ -96,13 +138,13 @@ public partial class FormMain
                 state.BeginInvoke(Show);
             }
         }
-        status.Changed += Changed;
-        state.Disposed += (_, _) => status.Changed -= Changed;
+        subscribe(Changed);
+        state.Disposed += (_, _) => unsubscribe(Changed);
         state.HandleCreated += (_, _) => Show();
-        reload.Click += async (_, _) =>
+        reloadButton.Click += async (_, _) =>
         {
-            reload.Enabled = false;
-            await Globals.resLoading.ReloadAugmentTextsAsync();
+            reloadButton.Enabled = false;
+            await reload();
         };
         Show();
     }
