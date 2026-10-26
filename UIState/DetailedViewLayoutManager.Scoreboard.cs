@@ -243,7 +243,7 @@ namespace League.UIState
 
         private void CachedScoreboardIcon(
             Panel row,
-            Dictionary<int, (Image, string, string)> cache,
+            System.Collections.Concurrent.ConcurrentDictionary<int, (Image, string, string)> cache,
             int id,
             int x,
             int y,

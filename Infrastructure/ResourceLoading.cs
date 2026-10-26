@@ -56,6 +56,8 @@ namespace League.Infrastructure
             _ = Augments.LoadTextsAsync(patch => new AugmentTextData(patch: patch), CancellationToken.None);
             // Every augment's icons are brought onto disk the same way, so a scoreboard never waits on the network.
             _ = Augments.LoadIconsAsync(CancellationToken.None);
+            // The scoreboard's own icons are read into memory, so the first match opened does not wait on the disk.
+            _ = Task.Run(() => ScoreboardIconCache.Shared.WarmUpAsync(this, CancellationToken.None));
 
             Debug.WriteLine("✅ 所有游戏资源加载完成");
         }

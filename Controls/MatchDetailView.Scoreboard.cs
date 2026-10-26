@@ -37,9 +37,11 @@ public partial class MatchDetailView
         panel.Controls.Add(loading);
         _buildingScoreboard = true;
         var sections = new List<Panel>();
+        var elapsed = Stopwatch.StartNew();
         try
         {
             int y = 8;
+            var teams = new List<(ScoreboardTeam Team, int TeamId)>();
             foreach (int teamId in new[] { 100, 200 })
             {
                 var team = CreateScoreboardTeam(panel, matchInfo, teamId, y);
@@ -48,16 +50,27 @@ public partial class MatchDetailView
                     continue;
                 }
                 sections.Add(team.Section);
-                if (!await BuildTeamRowsAsync(panel, team, teamId, matchInfo, layoutManager))
-                {
-                    return;
-                }
-                AddTeamBans(team.Section, teamId);
+                teams.Add((team, teamId));
                 y += team.Section.Height + 10;
+            }
+            // Every player's row waits on its own names and icons, so all ten are loaded at once rather than one
+            // after another.
+            bool[] built = await Task.WhenAll(
+                teams.Select(t => BuildTeamRowsAsync(panel, t.Team, t.TeamId, matchInfo, layoutManager))
+            );
+            if (built.Contains(false))
+            {
+                return;
+            }
+            long rowsMs = elapsed.ElapsedMilliseconds;
+            foreach (var (team, teamId) in teams)
+            {
+                AddTeamBans(team.Section, teamId);
             }
             if (!panel.IsDisposed)
             {
                 ShowScoreboardTeams(panel, matchInfo, sections, loading);
+                LogSlowScoreboard(rowsMs, elapsed.ElapsedMilliseconds);
             }
         }
         catch (Exception ex)
@@ -230,25 +243,58 @@ public partial class MatchDetailView
         DetailedViewLayoutManager layout
     )
     {
-        foreach (var participant in team.Players)
+        var pending = team
+            .Players.Select(
+                (participant, index) => layout.CreateDetailedPlayerPanel(participant, match, 0, 64 + index * 44, teamId)
+            )
+            .ToList();
+        Panel[] rows;
+        try
         {
-            if (panel.IsDisposed)
-            {
-                return false;
-            }
-            var row = await layout.CreateDetailedPlayerPanel(participant, match, 0, 64 + team.Rows.Count * 44, teamId);
-            if (panel.IsDisposed)
-            {
-                DisposeImagesInControls(row.Controls);
-                row.Dispose();
-                return false;
-            }
-            team.Section.Controls.Add(row);
-            team.Rows.Add((participant, row));
-            AddPlayerRank(row, participant);
+            rows = await Task.WhenAll(pending);
+        }
+        catch
+        {
+            // The rows that did finish belong to no section yet; the failure itself is reported by the caller.
+            DisposeRows(pending.Where(task => task.IsCompletedSuccessfully).Select(task => task.Result));
+            throw;
+        }
+        if (panel.IsDisposed)
+        {
+            DisposeRows(rows);
+            return false;
+        }
+        for (int i = 0; i < rows.Length; i++)
+        {
+            team.Section.Controls.Add(rows[i]);
+            team.Rows.Add((team.Players[i], rows[i]));
+            AddPlayerRank(rows[i], team.Players[i]);
         }
         return true;
     }
+
+    private void DisposeRows(IEnumerable<Panel> rows)
+    {
+        foreach (var row in rows)
+        {
+            DisposeImagesInControls(row.Controls);
+            row.Dispose();
+        }
+    }
+
+    // How long a scoreboard took, so a slow one can be told apart: waiting on names and icons, or building the page.
+    private static void LogSlowScoreboard(long rowsMs, long totalMs)
+    {
+        if (totalMs >= SlowScoreboardMs)
+        {
+            AppLog.Shared.Info(
+                LogCategory.Ui,
+                $"详情加载较慢：共 {totalMs} ms，其中玩家行（名字和图标）{rowsMs} ms，界面 {totalMs - rowsMs} ms"
+            );
+        }
+    }
+
+    private const long SlowScoreboardMs = 1000;
 
     private void ShowScoreboardTeams(Panel panel, MatchInfo match, List<Panel> sections, Label loading)
     {

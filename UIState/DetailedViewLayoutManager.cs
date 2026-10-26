@@ -1,6 +1,8 @@
-﻿using System.Diagnostics;
+﻿using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using League.Controls;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using League.UIHelpers;
@@ -10,17 +12,18 @@ namespace League.UIState
 {
     public partial class DetailedViewLayoutManager : IDisposable
     {
-        private static readonly Dictionary<int, (Image, string, string)> _championCache =
-            new Dictionary<int, (Image, string, string)>();
+        // Shared with the warm-up after the client connects, so the first scoreboard finds its icons in memory.
+        private static ConcurrentDictionary<int, (Image, string, string)> _championCache =>
+            ScoreboardIconCache.Shared.Champions;
 
-        private static readonly Dictionary<int, (Image, string, string)> _spellCache =
-            new Dictionary<int, (Image, string, string)>();
+        private static ConcurrentDictionary<int, (Image, string, string)> _spellCache =>
+            ScoreboardIconCache.Shared.Spells;
 
-        private static readonly Dictionary<int, (Image, string, string)> _itemCache =
-            new Dictionary<int, (Image, string, string)>();
+        private static ConcurrentDictionary<int, (Image, string, string)> _itemCache =>
+            ScoreboardIconCache.Shared.Items;
 
-        private static readonly Dictionary<int, (Image, string, string)> _runeCache =
-            new Dictionary<int, (Image, string, string)>();
+        private static ConcurrentDictionary<int, (Image, string, string)> _runeCache =>
+            ScoreboardIconCache.Shared.Runes;
 
         private const int PANEL_W = 1200;
 
@@ -246,7 +249,11 @@ namespace League.UIState
             if (championId > 0 && !_championCache.ContainsKey(championId))
             {
                 tasks.Add(
-                    PreloadResourceAsync(championId, _championCache, FormMain.Globals.resLoading.GetChampionInfoAsync)
+                    ScoreboardIconCache.LoadAsync(
+                        championId,
+                        _championCache,
+                        FormMain.Globals.resLoading.GetChampionInfoAsync
+                    )
                 );
             }
 
@@ -256,7 +263,11 @@ namespace League.UIState
                 if (spellId > 0 && !_spellCache.ContainsKey(spellId))
                 {
                     tasks.Add(
-                        PreloadResourceAsync(spellId, _spellCache, FormMain.Globals.resLoading.GetSpellInfoAsync)
+                        ScoreboardIconCache.LoadAsync(
+                            spellId,
+                            _spellCache,
+                            FormMain.Globals.resLoading.GetSpellInfoAsync
+                        )
                     );
                 }
             }
@@ -266,7 +277,9 @@ namespace League.UIState
                 int itemId = participant[$"item{j}"]?.Value<int>() ?? 0;
                 if (itemId > 0 && !_itemCache.ContainsKey(itemId))
                 {
-                    tasks.Add(PreloadResourceAsync(itemId, _itemCache, FormMain.Globals.resLoading.GetItemInfoAsync));
+                    tasks.Add(
+                        ScoreboardIconCache.LoadAsync(itemId, _itemCache, FormMain.Globals.resLoading.GetItemInfoAsync)
+                    );
                 }
             }
 
@@ -298,31 +311,9 @@ namespace League.UIState
             }
             foreach (RuneInfo rune in runes.Where((r) => r != null && !_runeCache.ContainsKey(r.RuneId)))
             {
-                tasks.Add(PreloadResourceAsync(rune.RuneId, _runeCache, FormMain.Globals.resLoading.GetRuneInfoAsync));
-            }
-        }
-
-        private async Task PreloadResourceAsync(
-            int resourceId,
-            Dictionary<int, (Image, string, string)> cache,
-            Func<int, Task<(Image, string, string)>> loader
-        )
-        {
-            try
-            {
-                (Image, string, string) resource = await loader(resourceId);
-                if (resource.Item1 != null)
-                {
-                    lock (cache)
-                    {
-                        cache[resourceId] = resource;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Exception ex2 = ex;
-                Debug.WriteLine($"预加载资源 {resourceId} 失败: {ex2.Message}");
+                tasks.Add(
+                    ScoreboardIconCache.LoadAsync(rune.RuneId, _runeCache, FormMain.Globals.resLoading.GetRuneInfoAsync)
+                );
             }
         }
 
