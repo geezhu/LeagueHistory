@@ -17,7 +17,8 @@ public class AutoQueueAccepterTests
     public async Task TryAcceptAsync_AutoAcceptDisabled_ReadsTheSettingOnceAndStops()
     {
         var host = new FakeGameFlowHost { Config = new LeagueConfig { EnableAutoAcceptQueue = false } };
-        var accepter = new AutoQueueAccepter(host);
+        using var session = new LcuSession();
+        var accepter = new AutoQueueAccepter(host, session);
 
         await accepter.TryAcceptAsync();
 
@@ -28,7 +29,8 @@ public class AutoQueueAccepterTests
     public async Task TryAcceptAsync_ResetDuringTheDelay_NeverReadsTheSetting()
     {
         var host = new FakeGameFlowHost { Config = new LeagueConfig { EnableAutoAcceptQueue = true } };
-        var accepter = new AutoQueueAccepter(host);
+        using var session = new LcuSession();
+        var accepter = new AutoQueueAccepter(host, session);
 
         Task attempt = accepter.TryAcceptAsync(5);
         accepter.Reset();

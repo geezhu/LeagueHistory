@@ -10,12 +10,9 @@ namespace League.Services
     /// </summary>
     public class ClientUtilityService
     {
-        private readonly LcuSession? _lcu;
+        private readonly LcuSession _lcu;
 
-        // 未注入时每次取当前的 Globals.lcuClient。
-        private LcuSession Lcu => _lcu ?? Globals.lcuClient;
-
-        public ClientUtilityService(LcuSession? lcu = null)
+        public ClientUtilityService(LcuSession lcu)
         {
             _lcu = lcu;
         }
@@ -26,13 +23,13 @@ namespace League.Services
         {
             try
             {
-                var client = Lcu?.Client;
+                var client = _lcu?.Client;
                 if (client == null)
                 {
                     return (false, "LCU 未连接");
                 }
 
-                string? phase = await Lcu.GetGameflowPhase();
+                string? phase = await _lcu.GetGameflowPhase();
                 if (phase == "InProgress")
                 {
                     return (false, "游戏进行中无法重启大厅 UX。");

@@ -10,12 +10,9 @@ namespace League.Services
         private bool _hasAcceptedReadyCheck = false;
         private CancellationTokenSource? _pending;
 
-        private readonly LcuSession? _lcu;
+        private readonly LcuSession _lcu;
 
-        // 未注入时每次取当前的 Globals.lcuClient。
-        private LcuSession Lcu => _lcu ?? Globals.lcuClient;
-
-        public AutoQueueAccepter(IGameFlowHost host, LcuSession? lcu = null)
+        public AutoQueueAccepter(IGameFlowHost host, LcuSession lcu)
         {
             _host = host;
             _lcu = lcu;
@@ -49,7 +46,7 @@ namespace League.Services
                         return;
                     }
 
-                    var client = Lcu?.Client;
+                    var client = _lcu?.Client;
                     if (client == null)
                     {
                         return;
@@ -61,7 +58,7 @@ namespace League.Services
                         return;
                     }
 
-                    bool success = await Lcu.AcceptReadyCheckAsync();
+                    bool success = await _lcu.AcceptReadyCheckAsync();
                     if (success)
                     {
                         _hasAcceptedReadyCheck = true;

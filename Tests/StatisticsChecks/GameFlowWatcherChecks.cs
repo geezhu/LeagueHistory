@@ -56,7 +56,14 @@ internal static class GameFlowWatcherChecks
             var ui = new FormUiStateManager(owner);
             var processor = new MatchQueryProcessor();
             using var cards = new PlayerCardManager(owner, processor);
-            var watcher = new GameFlowWatcher(owner, ui, cards, processor);
+            var watcher = new GameFlowWatcher(
+                owner,
+                ui,
+                cards,
+                processor,
+                FormMain.Globals.lcuClient,
+                FormMain.Globals.resLoading
+            );
 
             NotReady(watcher, ui);
             QueuePhases(watcher, ui, owner);

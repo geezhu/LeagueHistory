@@ -33,8 +33,8 @@ namespace League.Services
             FormUiStateManager uiManager,
             PlayerCardManager cardManager,
             MatchQueryProcessor matchQueryProcessor,
-            LcuSession? lcu = null,
-            ResourceLoading? resources = null
+            LcuSession lcu,
+            ResourceLoading resources
         )
         {
             _host = host;
@@ -50,9 +50,9 @@ namespace League.Services
             _cleanupService = new GameEndCleanupService(host, cardManager, uiManager, lcu);
             _endOfGamePanel = new EndOfGamePanelLauncher(
                 host.Window,
-                new EndOfGameSummaryService(() => (lcu ?? Globals.lcuClient)?.Client),
+                new EndOfGameSummaryService(() => lcu?.Client),
                 Clients.ChampionMasteryService.Shared,
-                championId => (resources ?? Globals.resLoading).GetChampionIconAsync(championId)
+                championId => resources.GetChampionIconAsync(championId)
             );
 
             // 订阅阶段变化事件

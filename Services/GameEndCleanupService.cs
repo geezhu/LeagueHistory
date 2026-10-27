@@ -30,13 +30,13 @@ namespace League.Services
             IGameFlowHost host,
             PlayerCardManager cardManager,
             FormUiStateManager uiManager,
-            LcuSession? lcu = null
+            LcuSession lcu
         )
         {
             _host = host;
             _cardManager = cardManager;
             _uiManager = uiManager;
-            _endGameActions = new EndGameActions(lcu ?? Globals.lcuClient, () => host.GameMode);
+            _endGameActions = new EndGameActions(lcu, () => host.GameMode);
         }
 
         public async Task HandleGameEndAsync(string? previousPhase)

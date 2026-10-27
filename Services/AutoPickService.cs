@@ -20,12 +20,9 @@ namespace League.Services
         private int _lastSkinChampionId = 0; // 上次处理的英雄
         private int _lastAppliedSkinId = 0; // 上次成功/尝试的皮肤
 
-        private readonly LcuSession? _lcu;
+        private readonly LcuSession _lcu;
 
-        // 未注入时每次取当前的 Globals.lcuClient。
-        private LcuSession Lcu => _lcu ?? Globals.lcuClient;
-
-        public AutoPickService(IGameFlowHost host, LcuSession? lcu = null)
+        public AutoPickService(IGameFlowHost host, LcuSession lcu)
         {
             _host = host;
             _lcu = lcu;
@@ -57,7 +54,7 @@ namespace League.Services
                     {
                         try
                         {
-                            var currentPhase = await Lcu.GetGameflowPhase();
+                            var currentPhase = await _lcu.GetGameflowPhase();
                             if (currentPhase != "ChampSelect")
                             {
                                 break;
@@ -72,7 +69,7 @@ namespace League.Services
                             // 我方队伍卡片显示
                             await _cardDisplayService.ShowMyTeamCards(token);
 
-                            var session = await Lcu.GetChampSelectSession(token);
+                            var session = await _lcu.GetChampSelectSession(token);
                             int queueId = session?["queueId"]?.Value<int>() ?? 0;
                             AppLog.Shared.State(LogCategory.Game, "game-queue", $"选人队列 {queueId}");
 
@@ -137,7 +134,7 @@ namespace League.Services
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            var (session, _) = await Lcu.GetPickSessionAsync();
+            var (session, _) = await _lcu.GetPickSessionAsync();
             if (session == null)
             {
                 return false;
@@ -163,7 +160,7 @@ namespace League.Services
                 LogPickState(
                     $"自动预选：队列 {queueId} 按「{PreliminaryLists.NameOf(listKey)}」列表从板凳席换优先英雄"
                 );
-                await Lcu.AutoSwapToHighestPriorityAsync(preList);
+                await _lcu.AutoSwapToHighestPriorityAsync(preList);
                 return false;
             }
 
@@ -174,7 +171,7 @@ namespace League.Services
             }
 
             LogPickState($"自动预选：队列 {queueId} 使用「{PreliminaryLists.NameOf(listKey)}」列表");
-            _hasAutoPreliminated = await Lcu.AutoDeclareIntentAsync(preList);
+            _hasAutoPreliminated = await _lcu.AutoDeclareIntentAsync(preList);
             return !_hasAutoPreliminated;
         }
 
@@ -223,7 +220,7 @@ namespace League.Services
 
             try
             {
-                var session = await Lcu.GetChampSelectSession(cancellationToken);
+                var session = await _lcu.GetChampSelectSession(cancellationToken);
                 if (session == null)
                 {
                     return;
@@ -264,7 +261,7 @@ namespace League.Services
                     return;
                 }
 
-                bool ok = await Lcu.TryApplyPreferredSkinAsync(championId, wantSkin, _lastAppliedSkinId);
+                bool ok = await _lcu.TryApplyPreferredSkinAsync(championId, wantSkin, _lastAppliedSkinId);
 
                 // 无论成功与否先记下，避免失败时每秒刷屏；若要失败重试可只在 ok 时赋值
                 _lastAppliedSkinId = wantSkin;

@@ -12,15 +12,12 @@ namespace League.Services
         private readonly IChatSendHost _host;
         private ChatMessageBuilder? _chatMessageBuilder;
         private bool _isSendingMessage = false;
-        private readonly LcuSession? _lcu;
-
-        // 未注入时每次取当前的 Globals.lcuClient。
-        private LcuSession Lcu => _lcu ?? Globals.lcuClient;
+        private readonly LcuSession _lcu;
 
         private const int MaxWaitMs = 1000;
         private const int RetryIntervalMs = 350;
 
-        public GameChatSender(IChatSendHost host, ChatMessageBuilder? chatMessageBuilder, LcuSession? lcu = null)
+        public GameChatSender(IChatSendHost host, ChatMessageBuilder? chatMessageBuilder, LcuSession lcu)
         {
             _host = host ?? throw new ArgumentNullException(nameof(host));
             _chatMessageBuilder = chatMessageBuilder;
@@ -219,7 +216,7 @@ namespace League.Services
                 var myTeam = _host.CachedMyTeam;
                 if (myTeam == null || myTeam.Count == 0)
                 {
-                    var session = await Lcu.GetChampSelectSession();
+                    var session = await _lcu.GetChampSelectSession();
                     if (session != null)
                     {
                         _host.CachedMyTeam = session["myTeam"] as JArray;
@@ -310,7 +307,7 @@ namespace League.Services
         {
             if (team == null || team.Count == 0)
             {
-                var session = await Lcu.GetGameSession();
+                var session = await _lcu.GetGameSession();
                 if (session != null)
                 {
                     team = isMyTeam
@@ -375,8 +372,8 @@ namespace League.Services
             }
 
             bool success = isChampSelect
-                ? await Lcu.SendChampSelectMessageAsync(msg)
-                : await Lcu.SendInGameMessageAsync(msg);
+                ? await _lcu.SendChampSelectMessageAsync(msg)
+                : await _lcu.SendInGameMessageAsync(msg);
 
             Debug.WriteLine($"[消息发送] {(isChampSelect ? "选人阶段" : "游戏内")} 发送 {(success ? "成功" : "失败")}");
         }
@@ -385,7 +382,7 @@ namespace League.Services
         {
             try
             {
-                return await Task.Run(async () => await Lcu.GetGameflowPhase()).WaitAsync(TimeSpan.FromSeconds(3));
+                return await Task.Run(async () => await _lcu.GetGameflowPhase()).WaitAsync(TimeSpan.FromSeconds(3));
             }
             catch
             {
