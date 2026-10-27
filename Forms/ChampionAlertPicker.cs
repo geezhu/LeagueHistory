@@ -39,7 +39,7 @@ public sealed class ChampionAlertPicker : Form
         IReadOnlyList<int> watched,
         Action<IReadOnlyList<int>> save,
         Action preview,
-        IPreliminarySource? source = null
+        IPreliminarySource source
     )
     {
         // Lists saved before variants were filtered may hold a classic-mode variant's id (60000+);
@@ -47,7 +47,7 @@ public sealed class ChampionAlertPicker : Form
         _watched = watched.Select(ChampionAlerts.BaseId).Distinct().ToList();
         _save = save;
         _preview = preview;
-        _source = source ?? new LcuPreliminarySource(FormMain.Globals.resLoading);
+        _source = source;
         Text = "英雄提醒";
         Font = new Font(SkinBrowserTheme.FontName, 9F);
         ClientSize = new Size(1120, 720);

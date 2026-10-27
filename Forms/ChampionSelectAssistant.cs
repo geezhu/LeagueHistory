@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using League.Clients;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using League.UIHelpers;
@@ -95,9 +96,14 @@ internal sealed partial class ChampionSelectAssistant : Form
     private int _runeChoice;
     protected override bool ShowWithoutActivation => true;
 
-    public ChampionSelectAssistant(FormMain owner)
+    private readonly LcuSession _lcu;
+    private readonly ResourceLoading _resources;
+
+    public ChampionSelectAssistant(FormMain owner, LcuSession lcu, ResourceLoading resources)
     {
         _owner = owner;
+        _lcu = lcu;
+        _resources = resources;
         _windowLayer = new(this);
         _am = new(cacheLifetime: () =>
             TimeSpan.FromMinutes(Math.Clamp(owner.GetAppConfig()?.AramMetaCacheMinutes ?? 1440, 1, 10080))
@@ -587,7 +593,7 @@ internal sealed partial class ChampionSelectAssistant : Form
             return;
         }
 
-        var client = FormMain.Globals.lcuClient?.Client;
+        var client = _lcu?.Client;
         if (client == null)
         {
             Reset();
@@ -898,7 +904,7 @@ internal sealed partial class ChampionSelectAssistant : Form
         container.Controls.Add(row);
         foreach (int id in ids)
         {
-            var resources = FormMain.Globals.resLoading;
+            var resources = _resources;
             var info = kind switch
             {
                 "champion" => await resources.GetChampionInfoAsync(id),
@@ -966,10 +972,10 @@ internal sealed partial class ChampionSelectAssistant : Form
         _status.Text = "正在应用并校验符文…";
         try
         {
-            var client = FormMain.Globals.lcuClient?.Client ?? throw new InvalidOperationException("客户端已断开。");
+            var client = _lcu?.Client ?? throw new InvalidOperationException("客户端已断开。");
             await VerifySelectedChampionAsync(client, hero, timeout.Token);
-            string champion = FormMain.Globals.resLoading?.GetChampionById(hero)?.Name ?? hero.ToString();
-            string keystone = FormMain.Globals.resLoading?.GetRuneById(runes.Perks[0])?.name ?? "推荐符文";
+            string champion = _resources?.GetChampionById(hero)?.Name ?? hero.ToString();
+            string keystone = _resources?.GetRuneById(runes.Perks[0])?.name ?? "推荐符文";
             await OpggRuneService.ApplyAsync(client, runes, champion, timeout.Token);
             if (!IsDisposed)
             {

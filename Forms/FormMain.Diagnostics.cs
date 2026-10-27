@@ -65,7 +65,7 @@ public partial class FormMain
             _uiManager?.IsGame == true,
             _loadingOverlay?.GameBarStatus ?? "",
             _appConfig,
-            connected ? Globals.lcuClient?.Client : null,
+            connected ? _lcu?.Client : null,
             _gameFlowWatcher?.CurrentPhase ?? "未知"
         );
         try

@@ -46,7 +46,7 @@ internal sealed partial class ChampionSelectAssistant
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
         try
         {
-            string alias = FormMain.Globals.resLoading.GetChampionById(hero)?.Alias ?? "";
+            string alias = _resources.GetChampionById(hero)?.Alias ?? "";
             string text = await Clients.AramBalanceClient.Shared.GetAsync(
                 alias,
                 TimeSpan.FromMinutes(minutes),

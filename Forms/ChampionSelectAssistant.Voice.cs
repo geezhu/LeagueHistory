@@ -55,7 +55,7 @@ internal sealed partial class ChampionSelectAssistant
         _voiceOpen = close;
         try
         {
-            var client = FormMain.Globals.lcuClient?.Client ?? throw new InvalidOperationException("客户端未连接。");
+            var client = _lcu?.Client ?? throw new InvalidOperationException("客户端未连接。");
             string room = await ChampionSelectVoiceChatService.CaptureRoomAsync(client, request.Token);
             if (IsDisposed || !Visible || !_selecting || request.IsCancellationRequested)
             {
@@ -115,7 +115,7 @@ internal sealed partial class ChampionSelectAssistant
             && _selecting
             && dialog is { IsDisposed: false }
             && _voiceDialog == dialog
-            && FormMain.Globals.lcuClient?.Client == client;
+            && _lcu?.Client == client;
         dialog = new VoiceInputDialog(
             (text, token) => ChampionSelectVoiceChatService.SendAsync(client, room, text, token, Current),
             Current

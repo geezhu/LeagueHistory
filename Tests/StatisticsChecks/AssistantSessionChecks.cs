@@ -61,7 +61,11 @@ internal static class AssistantSessionChecks
 
     private static Form Create(FormMain owner)
     {
-        var assistant = (Form)Activator.CreateInstance(Assistant, new object[] { owner })!;
+        var assistant = (Form)
+            Activator.CreateInstance(
+                Assistant,
+                new object[] { owner, League.FormMain.Globals.lcuClient, League.FormMain.Globals.resLoading }
+            )!;
         Field<System.Windows.Forms.Timer>(assistant, "_timer").Stop();
         // Shown off screen so the buttons behave normally; placement never moves it while it is dragged.
         assistant.StartPosition = FormStartPosition.Manual;
@@ -128,11 +132,12 @@ internal static class AssistantSessionChecks
         Check(!Field<bool>(assistant, "_selecting"), "A disabled assistant leaves champion select.");
         SetOwner(owner, "_appConfig", new LeagueConfig());
 
-        var session = FormMain.Globals.lcuClient;
-        FormMain.Globals.lcuClient = null!;
+        // The assistant holds the session it was given, so "not connected" is a missing session on the assistant.
+        var session = Field<object>(assistant, "_lcu");
+        Set(assistant, "_lcu", null);
         Poll(assistant);
         Check(!Field<bool>(assistant, "_selecting"), "A client that is not connected retires the assistant.");
-        FormMain.Globals.lcuClient = session;
+        Set(assistant, "_lcu", session);
 
         Set(assistant, "_busy", true);
         idle = league.Paths.Count;
@@ -575,7 +580,11 @@ internal static class AssistantSessionChecks
             "The follow tick retires the hero once the client leaves champion select."
         );
 
-        using var second = (Form)Activator.CreateInstance(Assistant, new object[] { owner })!;
+        using var second = (Form)
+            Activator.CreateInstance(
+                Assistant,
+                new object[] { owner, League.FormMain.Globals.lcuClient, League.FormMain.Globals.resLoading }
+            )!;
         Field<System.Windows.Forms.Timer>(second, "_timer").Stop();
         var pending = new TaskCompletionSource();
         Call(second, "TrackAssistantWork", pending.Task);

@@ -160,7 +160,7 @@ internal sealed partial class ChampionSelectAssistant
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
         try
         {
-            client ??= FormMain.Globals.lcuClient?.Client ?? throw new InvalidOperationException("客户端未连接。");
+            client ??= _lcu?.Client ?? throw new InvalidOperationException("客户端未连接。");
             var selection = await ReadMasterySelectionAsync(client, timeout.Token);
             if (
                 !Current()
@@ -177,7 +177,7 @@ internal sealed partial class ChampionSelectAssistant
                 return;
             }
 
-            string name = FormMain.Globals.resLoading?.GetChampionById(hero)?.Name ?? $"英雄 {hero}";
+            string name = _resources?.GetChampionById(hero)?.Name ?? $"英雄 {hero}";
             var messages = ChampionMasteryChatMessage.Build(
                 OverlayChampionDetailService.ModeName(PlayerChampionTier.NormalizeQueue(_queue, "")),
                 "自己",

@@ -9,7 +9,11 @@ internal static class MayhemAssistantChecks
         using var owner = new League.FormMain();
         var type = typeof(League.FormMain).Assembly.GetType("League.ChampionSelectAssistant")!;
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        using var assistant = (Form)Activator.CreateInstance(type, new object[] { owner })!;
+        using var assistant = (Form)
+            Activator.CreateInstance(
+                type,
+                new object[] { owner, League.FormMain.Globals.lcuClient, League.FormMain.Globals.resLoading }
+            )!;
         ((System.Windows.Forms.Timer)type.GetField("_timer", flags)!.GetValue(assistant)!).Stop();
         ((ComboBox)type.GetField("_mode", flags)!.GetValue(assistant)!).SelectedIndex = 3;
         var body = (FlowLayoutPanel)type.GetField("_body", flags)!.GetValue(assistant)!;

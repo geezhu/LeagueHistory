@@ -105,7 +105,7 @@ internal sealed partial class ChampionSelectAssistant
         try
         {
             _status.Text = "正在配置召唤师技能…";
-            var client = FormMain.Globals.lcuClient?.Client ?? throw new InvalidOperationException("客户端已断开。");
+            var client = _lcu?.Client ?? throw new InvalidOperationException("客户端已断开。");
             await Services.ChampionSelectSpellService.ApplyAsync(client, spells, hero, timeout.Token);
             if (!IsDisposed && !token.IsCancellationRequested)
             {

@@ -1,4 +1,5 @@
 using League.Controls;
+using League.PrimaryElection;
 using League.Services;
 
 namespace League;
@@ -10,7 +11,7 @@ public partial class FormMain
         var preview = new ChampionAlerts();
         Disposed += (_, _) => preview.Dispose();
         var controller = new ChampionAlertSettingsController(
-            () => Globals.resLoading?.Champions?.Champions.ToArray() ?? [],
+            () => _resources?.Champions?.Champions.ToArray() ?? [],
             () => _appConfig?.AlertChampionIds ?? [],
             () => OpenChampionAlertPicker(preview),
             preview.Play
@@ -40,7 +41,8 @@ public partial class FormMain
                 _appConfig.AlertChampionIds = ids.ToList();
                 SaveAppConfig();
             },
-            preview.Play
+            preview.Play,
+            new LcuPreliminarySource(_resources)
         );
         picker.ShowDialog(this);
     }

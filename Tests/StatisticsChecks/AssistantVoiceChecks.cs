@@ -413,7 +413,11 @@ internal static class AssistantVoiceChecks
     {
         using var owner = new League.FormMain();
         var type = typeof(League.FormMain).Assembly.GetType("League.ChampionSelectAssistant")!;
-        using var assistant = (Form)Activator.CreateInstance(type, new object[] { owner })!;
+        using var assistant = (Form)
+            Activator.CreateInstance(
+                type,
+                new object[] { owner, League.FormMain.Globals.lcuClient, League.FormMain.Globals.resLoading }
+            )!;
         (
             (System.Windows.Forms.Timer)
                 type.GetField("_timer", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(assistant)!

@@ -70,7 +70,7 @@ public partial class FormMain
             () => status.State == Services.AugmentTextState.Downloading,
             changed => status.Changed += changed,
             changed => status.Changed -= changed,
-            Globals.resLoading.ReloadAugmentTextsAsync
+            _resources.ReloadAugmentTextsAsync
         );
     }
 
@@ -87,7 +87,7 @@ public partial class FormMain
             () => status.State == Services.AugmentIconState.Downloading,
             changed => status.Changed += changed,
             changed => status.Changed -= changed,
-            Globals.resLoading.ReloadAugmentIconsAsync
+            _resources.ReloadAugmentIconsAsync
         );
     }
 

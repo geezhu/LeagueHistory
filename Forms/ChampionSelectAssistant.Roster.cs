@@ -89,8 +89,7 @@ internal sealed partial class ChampionSelectAssistant
             token => LoadRosterRanksAsync(mayhem, query, token),
             async (message, token) =>
             {
-                var client =
-                    FormMain.Globals.lcuClient?.Client ?? throw new InvalidOperationException("客户端未连接。");
+                var client = _lcu?.Client ?? throw new InvalidOperationException("客户端未连接。");
                 return await AnnounceRunesAsync(client, message, token);
             },
             id =>

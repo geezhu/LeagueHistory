@@ -216,7 +216,11 @@ internal static class ChampionMasteryChecks
         using var owner = new FormMain();
         var type = typeof(FormMain).Assembly.GetType("League.ChampionSelectAssistant")!;
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        using var assistant = (Form)Activator.CreateInstance(type, new object[] { owner })!;
+        using var assistant = (Form)
+            Activator.CreateInstance(
+                type,
+                new object[] { owner, League.FormMain.Globals.lcuClient, League.FormMain.Globals.resLoading }
+            )!;
         ((System.Windows.Forms.Timer)type.GetField("_timer", flags)!.GetValue(assistant)!).Stop();
         string root = Path.Combine(Path.GetTempPath(), "League-Mastery-UI-" + Guid.NewGuid().ToString("N"));
         using var client = Client(

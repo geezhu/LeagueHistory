@@ -86,13 +86,13 @@ internal sealed partial class ChampionSelectAssistant
         return (section, select, icons);
     }
 
-    private static void PopulateRuneChoices(ComboBox select, OpggRunes[] schemes)
+    private void PopulateRuneChoices(ComboBox select, OpggRunes[] schemes)
     {
         foreach (var (scheme, index) in schemes.Select((scheme, index) => (scheme, index)))
         {
-            var rune = FormMain.Globals.resLoading?.GetRuneById(scheme.Perks[0]);
+            var rune = _resources?.GetRuneById(scheme.Perks[0]);
             var name = rune?.name ?? rune?.Name ?? "推荐符文";
-            var primary = FormMain.Globals.resLoading?.Runes.Styles.GetValueOrDefault(scheme.Primary)?.Name ?? "主系";
+            var primary = _resources?.Runes.Styles.GetValueOrDefault(scheme.Primary)?.Name ?? "主系";
             var highlights = OpggRecommendations.RuneHighlights(scheme, schemes);
             select.Items.Add(
                 $"方案 {index + 1} · {primary} · {name}"

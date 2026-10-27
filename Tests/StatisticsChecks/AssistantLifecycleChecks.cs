@@ -33,7 +33,11 @@ internal static class AssistantLifecycleChecks
 
     private static Form Create(FormMain owner)
     {
-        var assistant = (Form)Activator.CreateInstance(Assistant, new object[] { owner })!;
+        var assistant = (Form)
+            Activator.CreateInstance(
+                Assistant,
+                new object[] { owner, League.FormMain.Globals.lcuClient, League.FormMain.Globals.resLoading }
+            )!;
         Field<System.Windows.Forms.Timer>(assistant, "_timer").Stop();
         Field<ComboBox>(assistant, "_mode").SelectedIndex = 2;
         return assistant;

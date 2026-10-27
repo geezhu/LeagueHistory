@@ -407,7 +407,7 @@ internal sealed partial class ChampionSelectAssistant
         CancellationToken token
     )
     {
-        string name = FormMain.Globals.resLoading.GetAugmentById(recommendation.Ids[0])?.Name ?? recommendation.Name;
+        string name = _resources.GetAugmentById(recommendation.Ids[0])?.Name ?? recommendation.Name;
         var card = new PictureBox
         {
             Tag = "mayhem-augment",
@@ -437,13 +437,11 @@ internal sealed partial class ChampionSelectAssistant
             _tips.SetToolTip(card, tip);
             _tips.SetToolTip(rate, tip);
         }
-        Describe(
-            FormMain.Globals.resLoading.GetAugmentById(recommendation.Ids[0])?.Description ?? recommendation.Description
-        );
+        Describe(_resources.GetAugmentById(recommendation.Ids[0])?.Description ?? recommendation.Description);
         (Image? image, string name, string description) info;
         try
         {
-            info = await FormMain.Globals.resLoading.GetAugmentInfoAsync(recommendation.Ids[0]);
+            info = await _resources.GetAugmentInfoAsync(recommendation.Ids[0]);
         }
         catch (Exception error)
         {
@@ -547,7 +545,7 @@ internal sealed partial class ChampionSelectAssistant
     {
         try
         {
-            var info = await FormMain.Globals.resLoading.GetSpellInfoAsync(id);
+            var info = await _resources.GetSpellInfoAsync(id);
             if (picture.IsDisposed || token.IsCancellationRequested)
             {
                 info.image?.Dispose();

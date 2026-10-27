@@ -19,7 +19,7 @@ internal sealed partial class ChampionSelectAssistant
         var (section, artwork, icons, description) = CreateSkillSection(hero);
         try
         {
-            var client = FormMain.Globals.lcuClient?.Client ?? throw new InvalidOperationException("客户端未连接");
+            var client = _lcu?.Client ?? throw new InvalidOperationException("客户端未连接");
             var data = await GetSkillsAsync(client, hero, token);
             var skills = ChampionSkill.From(data);
             if (section.IsDisposed || token.IsCancellationRequested)
@@ -80,7 +80,7 @@ internal sealed partial class ChampionSelectAssistant
         };
         var title = new Label
         {
-            Text = FormMain.Globals.resLoading?.GetChampionById(hero)?.Name ?? $"英雄 {hero}",
+            Text = _resources?.GetChampionById(hero)?.Name ?? $"英雄 {hero}",
             AutoSize = true,
             Margin = Padding.Empty,
             ForeColor = Color.WhiteSmoke,

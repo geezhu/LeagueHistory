@@ -17,17 +17,8 @@ namespace League.Tests.Forms;
 /// </summary>
 [Collection(EnvironmentCollection.Name)]
 [Trait("Category", "UI")]
-public class PreliminaryTests : IDisposable
+public class PreliminaryTests
 {
-    private readonly ResourceLoading _previousResources = Globals.resLoading;
-
-    public PreliminaryTests()
-    {
-        Globals.resLoading = new ResourceLoading();
-    }
-
-    public void Dispose() => Globals.resLoading = _previousResources;
-
     [Theory]
     [InlineData(ChampionPosition.All, new[] { 1, 22, 64, 86, 99, 103, 157 })]
     [InlineData(ChampionPosition.Top, new[] { 86, 157 })]
@@ -458,7 +449,7 @@ public class PreliminaryTests : IDisposable
     {
         UiHost.Run(async _ =>
         {
-            using var form = new Preliminary(Config())
+            using var form = new Preliminary(Config(), new LcuPreliminarySource(new ResourceLoading()))
             {
                 StartPosition = FormStartPosition.Manual,
                 Location = new Point(-30000, -30000),

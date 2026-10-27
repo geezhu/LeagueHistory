@@ -19,6 +19,11 @@ namespace League
 {
     public partial class FormMain : Form
     {
+        // 窗体创建时从 Globals 取一次会话和资源，之后窗体及其 partial 都用这三个字段。
+        private readonly LcuSession _lcu = Globals.lcuClient;
+        private readonly SgpSession _sgp = Globals.sgpClient;
+        private readonly ResourceLoading _resources = Globals.resLoading;
+
         // 管理器实例
         private FormUiStateManager? _uiManager;
         private GameFlowWatcher? _gameFlowWatcher;
@@ -84,13 +89,13 @@ namespace League
             // 预选英雄管理器
             _championManager = new ChampionManager(
                 new HttpClient(), // 直接新建，不依赖 LCU
-                Globals.resLoading
+                _resources
             );
 
             // 装配点：会话和资源在这里显式传给各服务，不再让它们各自去读 Globals。
-            var lcu = Globals.lcuClient;
-            var resources = Globals.resLoading;
-            var sgp = Globals.sgpClient;
+            var lcu = _lcu;
+            var resources = _resources;
+            var sgp = _sgp;
             Clients.ChampionMasteryService.Shared.Bind(
                 () => lcu.Client,
                 () => (sgp.DataScope ?? "") + "|" + Globals.CurrentPuuid
@@ -100,7 +105,7 @@ namespace League
             var cardFactory = new PlayerCardFactory(resources);
             _matchQueryProcessor = new MatchQueryProcessor(
                 resources,
-                new PlayerMatchDataFetcher(lcu, Globals.sgpClient),
+                new PlayerMatchDataFetcher(lcu, sgp),
                 cardFactory
             );
 
@@ -129,7 +134,7 @@ namespace League
             if (_options.StartGameIntegration)
             {
                 _hotkeyManager = new HotkeyManager(this, lcu);
-                _loadingOverlay = new LoadingOverlayManager(this, lcu, Globals.sgpClient, resources);
+                _loadingOverlay = new LoadingOverlayManager(this, lcu, sgp, resources);
                 Disposed += (_, _) => _loadingOverlay?.Dispose();
             }
 
@@ -185,7 +190,7 @@ namespace League
                 ConfigureSettingsLayout();
                 if (_options.StartBackgroundServices)
                 {
-                    var assistant = new ChampionSelectAssistant(this);
+                    var assistant = new ChampionSelectAssistant(this, _lcu, _resources);
                     Disposed += (_, _) => assistant.Dispose();
                 }
 
@@ -299,7 +304,7 @@ namespace League
                 {
                     if (!_uiManager!.LcuReady)
                     {
-                        if (await Globals.lcuClient.InitializeAsync())
+                        if (await _lcu.InitializeAsync())
                         {
                             _uiManager!.LcuReady = true;
                             _lcuPoller.Stop();
@@ -326,13 +331,13 @@ namespace League
             {
                 try
                 {
-                    var summoner = await Globals.lcuClient.GetCurrentSummoner();
+                    var summoner = await _lcu.GetCurrentSummoner();
                     bool summonerOk = summoner != null && !string.IsNullOrEmpty(summoner["puuid"]?.ToString());
 
                     bool sgpOk = false;
                     if (summonerOk)
                     {
-                        sgpOk = await Globals.sgpClient.InitSgpAsync(Globals.lcuClient.Client);
+                        sgpOk = await _sgp.InitSgpAsync(_lcu.Client);
                     }
 
                     Debug.WriteLine($"[就绪检查] 第 {i}/{maxAttempts} 次 → summoner={summonerOk}, sgp={sgpOk}");
@@ -359,7 +364,7 @@ namespace League
         //private async Task InitializeAfterLcuConnected()
         //{
         //    // 加载资源
-        //    Globals.resLoading.loadingResource(Globals.lcuClient);
+        //    _resources.loadingResource(_lcu);
 
         //    if (_championManager != null)
         //    {
@@ -388,7 +393,7 @@ namespace League
         //    }
 
         //    // 初始化 SGP
-        //    if (await Globals.sgpClient.InitSgpAsync(Globals.lcuClient.Client))
+        //    if (await _sgp.InitSgpAsync(_lcu.Client))
         //    {
         //        Debug.WriteLine("SGP 连接初始化成功！");
         //    }
@@ -408,7 +413,7 @@ namespace League
         //        _configUpdateManager!.PreWarmUiComponents();
 
         //        // 主动查一次当前 phase（LcuManager 连接后也会查，这里再补一次更保险）
-        //        string? currentPhase = await Globals.lcuClient.GetGameflowPhase();
+        //        string? currentPhase = await _lcu.GetGameflowPhase();
         //        if (!string.IsNullOrEmpty(currentPhase))
         //            await _gameFlowWatcher!.OnGameflowPhaseChanged(currentPhase, null);
 
@@ -431,7 +436,7 @@ namespace League
         private async Task InitializeAfterLcuConnected()
         {
             // 加载资源（不依赖登录完成）
-            Globals.resLoading.loadingResource(Globals.lcuClient);
+            _resources.loadingResource(_lcu);
 
             if (_championManager != null)
             {
@@ -466,7 +471,7 @@ namespace League
             {
                 Debug.WriteLine("[LCU] 会话/SGP 等待超时，仍尝试初始化（可能空白，可后续强制刷新）");
                 // 再试一次 SGP，不阻塞后续 phase 监听
-                _ = await Globals.sgpClient.InitSgpAsync(Globals.lcuClient.Client);
+                _ = await _sgp.InitSgpAsync(_lcu.Client);
             }
             else
             {
@@ -483,7 +488,7 @@ namespace League
                 await InitializeDefaultTab();
                 _configUpdateManager!.PreWarmUiComponents();
 
-                string? currentPhase = await Globals.lcuClient.GetGameflowPhase();
+                string? currentPhase = await _lcu.GetGameflowPhase();
                 if (!string.IsNullOrEmpty(currentPhase))
                 {
                     await _gameFlowWatcher!.OnGameflowPhaseChanged(currentPhase, null);
@@ -529,7 +534,7 @@ namespace League
             string phase = _gameFlowWatcher?.CurrentPhase ?? "未知";
             AppLog.Shared.State(LogCategory.App, "default-tab", $"开始：阶段 {phase}，强制刷新={force}");
 
-            var summoner = await Globals.lcuClient.GetCurrentSummoner();
+            var summoner = await _lcu.GetCurrentSummoner();
             string? puuid = summoner?["puuid"]?.ToString();
             if (summoner == null || string.IsNullOrEmpty(puuid))
             {
@@ -572,7 +577,7 @@ namespace League
         //{
         //    Debug.WriteLine($"[InitializeDefaultTab] 开始，ForceMatchRefresh={RefreshState.ForceMatchRefresh}");
 
-        //    var summoner = await Globals.lcuClient.GetCurrentSummoner();
+        //    var summoner = await _lcu.GetCurrentSummoner();
         //    if (summoner == null)
         //    {
         //        Debug.WriteLine("[InitializeDefaultTab] 获取当前召唤师失败");
@@ -650,7 +655,7 @@ namespace League
 
         private async Task SearchPlayerAsync(string playerName)
         {
-            JObject? summoner = await Globals.lcuClient.GetSummonerByNameAsync(playerName);
+            JObject? summoner = await _lcu.GetSummonerByNameAsync(playerName);
             if (summoner == null)
             {
                 AppLog.Shared.Warn(LogCategory.Data, "玩家查询无结果");
@@ -723,7 +728,7 @@ namespace League
                 begIndex,
                 pageSize,
                 refreshFlag,
-                (start, count) => Globals.sgpClient.SgpFetchLatestMatches(puuid, start, count, queueId)
+                (start, count) => _sgp.SgpFetchLatestMatches(puuid, start, count, queueId)
             );
             watch.Stop();
 
@@ -767,7 +772,7 @@ namespace League
                 return null;
             }
 
-            MatchParserSgp _parser = new MatchParserSgp(Globals.resLoading);
+            MatchParserSgp _parser = new MatchParserSgp(_resources);
             _parser.PlayerIconClicked += Panel_PlayerIconClicked;
             Panel? panel = await _parser.ParseGameToPanelFromSgpAsync(gameObj, summonerId, gameName, tagLine, index);
 
@@ -807,7 +812,7 @@ namespace League
                 return new Dictionary<string, RankedStats>();
             }
 
-            var rankedJson = await Globals.lcuClient.GetCurrentRankedStatsAsync(puuid);
+            var rankedJson = await _lcu.GetCurrentRankedStatsAsync(puuid);
             return RankedStats.FromJson(rankedJson) ?? new Dictionary<string, RankedStats>();
         }
 
@@ -877,7 +882,7 @@ namespace League
                 return;
             }
 
-            using (Preliminary pre = new Preliminary(_appConfig!)) // 传入主配置实例
+            using (Preliminary pre = new Preliminary(_appConfig!, new LcuPreliminarySource(_resources))) // 传入主配置实例
             {
                 pre.Owner = this; // 重要！这样 Preliminary_FormClosing 里能找到 mainForm
                 pre.ShowDialog();
@@ -905,7 +910,10 @@ namespace League
                 return;
             }
 
-            using var form = new League.ChampionSkin.ChampionSkinBrowser(_appConfig!);
+            using var form = new League.ChampionSkin.ChampionSkinBrowser(
+                _appConfig!,
+                new LcuSkinBrowserSource(_lcu, _resources)
+            );
             form.Owner = this;
             form.ShowDialog();
         }
@@ -1237,7 +1245,7 @@ namespace League
         {
             if (_clientUtility == null)
             {
-                _clientUtility = new ClientUtilityService(Globals.lcuClient);
+                _clientUtility = new ClientUtilityService(_lcu);
             }
 
             if (

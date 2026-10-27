@@ -173,7 +173,13 @@ internal static class CompositionViewChecks
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         var type = typeof(League.FormMain).Assembly.GetType("League.ChampionSelectAssistant")!;
         using var owner = new League.FormMain();
-        using var assistant = (Form)Activator.CreateInstance(type, owner)!;
+        using var assistant = (Form)
+            Activator.CreateInstance(
+                type,
+                owner,
+                League.FormMain.Globals.lcuClient,
+                League.FormMain.Globals.resLoading
+            )!;
         T Field<T>(string name) => (T)type.GetField(name, Flags)!.GetValue(assistant)!;
         void Set(string name, object value) => type.GetField(name, Flags)!.SetValue(assistant, value);
         Field<System.Windows.Forms.Timer>("_timer").Stop();

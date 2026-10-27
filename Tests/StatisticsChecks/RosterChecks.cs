@@ -18,7 +18,11 @@ internal static class RosterChecks
         using var owner = new League.FormMain();
         var type = typeof(League.FormMain).Assembly.GetType("League.ChampionSelectAssistant")!;
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        using var assistant = (Form)Activator.CreateInstance(type, new object[] { owner })!;
+        using var assistant = (Form)
+            Activator.CreateInstance(
+                type,
+                new object[] { owner, League.FormMain.Globals.lcuClient, League.FormMain.Globals.resLoading }
+            )!;
         ((System.Windows.Forms.Timer)type.GetField("_timer", flags)!.GetValue(assistant)!).Stop();
         int requests = 0;
         var fake = new AramMetaClient(

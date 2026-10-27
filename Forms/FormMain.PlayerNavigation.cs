@@ -26,7 +26,7 @@ public partial class FormMain
         _uiManager!.ShowLoadingIndicator("正在打开玩家主页…");
         try
         {
-            JObject? summoner = await Globals.lcuClient.GetGameNameBySummonerId(summonerId);
+            JObject? summoner = await _lcu.GetGameNameBySummonerId(summonerId);
             if (IsDisposed || Disposing)
             {
                 return;

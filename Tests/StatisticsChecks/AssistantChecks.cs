@@ -74,7 +74,11 @@ internal static class AssistantChecks
         CheckParsing(type);
         CheckSpellApplication();
         using var owner = new League.FormMain();
-        using var assistant = (Form)Activator.CreateInstance(type, new object[] { owner })!;
+        using var assistant = (Form)
+            Activator.CreateInstance(
+                type,
+                new object[] { owner, League.FormMain.Globals.lcuClient, League.FormMain.Globals.resLoading }
+            )!;
         CheckFilters(assistant, type, flags);
         CheckNotices(assistant, type, flags);
         CheckLoadFailure(assistant, type, flags);

@@ -20,8 +20,8 @@ internal sealed partial class ChampionSelectAssistant
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         try
         {
-            string champion = FormMain.Globals.resLoading.GetChampionById(_hero)?.Name ?? _hero.ToString();
-            var client = FormMain.Globals.lcuClient?.Client ?? throw new InvalidOperationException("客户端未连接。");
+            string champion = _resources.GetChampionById(_hero)?.Name ?? _hero.ToString();
+            var client = _lcu?.Client ?? throw new InvalidOperationException("客户端未连接。");
             bool sent = await AnnounceRunesAsync(
                 client,
                 $"【海克斯大乱斗】{champion} · 符文已配置成功——数据来自 arammeta",

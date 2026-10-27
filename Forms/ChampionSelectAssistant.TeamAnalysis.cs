@@ -85,8 +85,7 @@ internal sealed partial class ChampionSelectAssistant
         _sendAnalysis.Enabled = _selecting && !_sendingAnalysis;
     }
 
-    private static string ChampionName(int id) =>
-        FormMain.Globals.resLoading?.GetChampionById(id)?.Name ?? $"英雄 {id}";
+    private string ChampionName(int id) => _resources?.GetChampionById(id)?.Name ?? $"英雄 {id}";
 
     private async Task LoadTeamAnalysisAsync()
     {
@@ -157,7 +156,7 @@ internal sealed partial class ChampionSelectAssistant
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         try
         {
-            client ??= FormMain.Globals.lcuClient?.Client ?? throw new InvalidOperationException("客户端未连接。");
+            client ??= _lcu?.Client ?? throw new InvalidOperationException("客户端未连接。");
             bool sent = await AnnounceRunesAsync(client, analysis.Message, timeout.Token, Current, deduplicate: false);
             if (Current())
             {

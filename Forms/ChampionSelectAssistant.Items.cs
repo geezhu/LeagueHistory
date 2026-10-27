@@ -45,8 +45,8 @@ internal sealed partial class ChampionSelectAssistant
         editor.Bounds = DialogPlacement.CenteredOn(client, work, editor.Size);
     }
 
-    private static string ItemOption(JObject option) =>
-        OpggRecommendations.ItemOption(option, id => FormMain.Globals.resLoading.GetItemById(id)?.Name);
+    private string ItemOption(JObject option) =>
+        OpggRecommendations.ItemOption(option, id => _resources.GetItemById(id)?.Name);
 
     private void AddEquipmentChoices(OpggBuild build, CancellationToken token)
     {
