@@ -1,4 +1,5 @@
 using League.Clients;
+using League.Infrastructure;
 using League.Managers;
 using Newtonsoft.Json.Linq;
 using static League.FormMain;
@@ -13,14 +14,23 @@ public sealed class TeamCardDisplayService
 
     // 未注入时每次取当前的 Globals.lcuClient。
     private LcuSession Lcu => _lcu ?? Globals.lcuClient;
+
+    private readonly ResourceLoading? _resources;
+    private ResourceLoading? Resources => _resources ?? Globals.resLoading;
     private readonly ChampionAlerts _championAlerts = new();
     private CancellationTokenSource? _gameSessionLoad;
     private string _selectionQueue = "";
     private string _selectionRawQueue = "";
     private bool _fromChampionSelect;
 
-    public TeamCardDisplayService(ITeamBoard board, PlayerCardManager cardManager, LcuSession? lcu = null)
+    public TeamCardDisplayService(
+        ITeamBoard board,
+        PlayerCardManager cardManager,
+        LcuSession? lcu = null,
+        ResourceLoading? resources = null
+    )
     {
+        _resources = resources;
         _board = board;
         _cards = cardManager;
         _lcu = lcu;
@@ -201,13 +211,13 @@ public sealed class TeamCardDisplayService
     }
 
     /// <summary>Each live champion's team (100 or 200); null while the game is still loading or 2999 is unavailable.</summary>
-    private static async Task<IReadOnlyDictionary<int, int>?> LiveTeamsAsync(CancellationToken token)
+    private async Task<IReadOnlyDictionary<int, int>?> LiveTeamsAsync(CancellationToken token)
     {
         try
         {
             using var live = new Clients.LiveMatchClient();
             var snapshot = await live.GetAsync(token);
-            var known = Globals.resLoading?.Champions.Champions ?? [];
+            var known = Resources?.Champions.Champions ?? [];
             var teams = new Dictionary<int, int>();
             foreach (var player in snapshot.Players)
             {
@@ -304,14 +314,14 @@ public sealed class TeamCardDisplayService
     }
 
     /// <summary>The session with only the players whose champions are in the live game; null when 2999 is unavailable.</summary>
-    private static async Task<JObject?> KeepLivePlayersAsync(JObject data, long generation, CancellationToken token)
+    private async Task<JObject?> KeepLivePlayersAsync(JObject data, long generation, CancellationToken token)
     {
         HashSet<int> champions;
         try
         {
             using var live = new Clients.LiveMatchClient();
             var snapshot = await live.GetAsync(token);
-            var known = Globals.resLoading?.Champions.Champions ?? [];
+            var known = Resources?.Champions.Champions ?? [];
             champions = snapshot
                 .Players.Select(p => Models.LiveChampionIdentity.Resolve(p, known)?.Id ?? 0)
                 .Where(id => id > 0)
@@ -361,7 +371,7 @@ public sealed class TeamCardDisplayService
         var found = _championAlerts.Update(generation, enemies.Select(p => p.Value<int?>("championId") ?? 0), watched);
         if (found.Count > 0)
         {
-            var champions = Globals.resLoading?.Champions;
+            var champions = Resources?.Champions;
             AppLog.Shared.Info(
                 LogCategory.Game,
                 "英雄提醒：敌方有 " + string.Join("、", found.Select(id => champions?.GetById(id)?.Name ?? $"#{id}"))
