@@ -34,7 +34,7 @@ namespace League.Services
             PlayerCardManager cardManager,
             MatchQueryProcessor matchQueryProcessor,
             LcuSession? lcu = null,
-            IGameResources? resources = null
+            ResourceLoading? resources = null
         )
         {
             _host = host;
@@ -46,7 +46,7 @@ namespace League.Services
             _phaseMonitor = new GameFlowPhaseMonitor(lcu);
             _autoAccepter = new AutoQueueAccepter(host, lcu);
             _autoPickService = new AutoPickService(host, lcu);
-            _cardDisplayService = new TeamCardDisplayService(host, cardManager, lcu);
+            _cardDisplayService = new TeamCardDisplayService(host, cardManager, lcu, resources);
             _cleanupService = new GameEndCleanupService(host, cardManager, uiManager, lcu);
             _endOfGamePanel = new EndOfGamePanelLauncher(
                 host.Window,

@@ -63,8 +63,10 @@ internal sealed partial class LoadingOverlayManager : IDisposable
         _resources = resources;
         _rosterIdentity = new(() => Lcu?.Client);
         _tiers = new(owner, lcu);
-        _championDetails = new(() =>
-            TimeSpan.FromMinutes(Math.Clamp(_owner.GetAppConfig()?.AramMetaCacheMinutes ?? 1440, 1, 10080))
+        _championDetails = new(
+            () => TimeSpan.FromMinutes(Math.Clamp(_owner.GetAppConfig()?.AramMetaCacheMinutes ?? 1440, 1, 10080)),
+            lcu: lcu,
+            resources: resources
         );
         _detailPoll.Tick += (_, _) =>
         {

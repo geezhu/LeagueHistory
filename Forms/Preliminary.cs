@@ -37,7 +37,7 @@ namespace League
         private readonly SkinBrowserButton _clear = new();
 
         public Preliminary(LeagueConfig config)
-            : this(config, new LcuPreliminarySource()) { }
+            : this(config, new LcuPreliminarySource(FormMain.Globals.resLoading)) { }
 
         /// <param name="save">Saves the configuration after a change; by default the owning main window saves it.</param>
         public Preliminary(LeagueConfig config, IPreliminarySource source, Action? save = null)
