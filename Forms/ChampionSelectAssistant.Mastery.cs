@@ -162,7 +162,7 @@ internal sealed partial class ChampionSelectAssistant
         {
             client ??= FormMain.Globals.lcuClient?.Client ?? throw new InvalidOperationException("客户端未连接。");
             var selection = await ReadMasterySelectionAsync(client, timeout.Token);
-            if (!Current() || !selection.Present || selection.Hero != hero || !MatchesPuuid(selection.Puuid, puuid))
+            if (!Current() || !selection.Present || selection.Hero != hero || !ChampSelectPick.MatchesPuuid(selection.Puuid, puuid))
             {
                 if (Current())
                 {
@@ -216,31 +216,6 @@ internal sealed partial class ChampionSelectAssistant
         && button is { IsDisposed: false }
         && button == _sendMastery;
 
-    private static bool MatchesPuuid(string identity, string expected) =>
-        string.IsNullOrWhiteSpace(identity) || identity == Guid.Empty.ToString() || identity == expected;
-
-    private static async Task<(int Hero, string Puuid, bool Present)> ReadMasterySelectionAsync(
-        HttpClient client,
-        CancellationToken token
-    )
-    {
-        var session = JObject.Parse(await client.GetStringAsync("/lol-champ-select/v1/session", token));
-        var own = (session["myTeam"] as JArray)
-            ?.OfType<JObject>()
-            .FirstOrDefault(p => (int?)p["cellId"] == (int?)session["localPlayerCellId"]);
-        int selected = (int?)own?["championId"] ?? 0;
-        if (selected <= 0)
-        {
-            selected = (session["actions"] as JArray ?? new())
-                .OfType<JArray>()
-                .SelectMany(a => a.OfType<JObject>())
-                .Where(a =>
-                    (int?)a["actorCellId"] == (int?)session["localPlayerCellId"] && (string?)a["type"] == "pick"
-                )
-                .Select(a => (int?)a["championId"] ?? 0)
-                .LastOrDefault(id => id > 0);
-        }
-
-        return (selected, (string?)own?["puuid"] ?? "", own != null);
-    }
+    private static async Task<ChampSelectPick> ReadMasterySelectionAsync(HttpClient client, CancellationToken token) =>
+        ChampSelectPick.From(JObject.Parse(await client.GetStringAsync("/lol-champ-select/v1/session", token)));
 }

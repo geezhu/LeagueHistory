@@ -1,5 +1,6 @@
 using League.Controls;
 using League.Infrastructure;
+using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
 
@@ -13,38 +14,6 @@ internal sealed partial class ChampionSelectAssistant
     private ProfileBackgroundPanel? _banner;
     private FlowLayoutPanel? _heroInfo;
 
-    internal sealed record Skill(string Key, string Name, string Description, string Icon);
-
-    internal static Skill[] ParseSkills(JObject champion)
-    {
-        var result = new List<Skill>();
-        void Add(string key, JObject data)
-        {
-            result.Add(
-                new Skill(
-                    key,
-                    (string?)data["name"] ?? key,
-                    TooltipText.PlainText((string?)data["description"] ?? "暂无技能说明"),
-                    (string?)data["abilityIconPath"] ?? (string?)data["iconPath"] ?? ""
-                )
-            );
-        }
-        if (champion["passive"] is JObject passive)
-        {
-            Add("被动", passive);
-        }
-
-        var spells = (champion["spells"] as JArray ?? new()).OfType<JObject>().ToArray();
-        var keys = new[] { "Q", "W", "E", "R" };
-        for (int i = 0; i < Math.Min(4, spells.Length); i++)
-        {
-            var key = ((string?)spells[i]["spellKey"])?.ToUpperInvariant();
-            Add(key != null && keys.Contains(key) ? key : keys[i], spells[i]);
-        }
-        result = result.OrderBy(skill => Array.IndexOf(new[] { "被动", "Q", "W", "E", "R" }, skill.Key)).ToList();
-        return result.ToArray();
-    }
-
     private async Task LoadSkillsAsync(int hero, CancellationToken token)
     {
         var (section, artwork, icons, description) = CreateSkillSection(hero);
@@ -52,7 +21,7 @@ internal sealed partial class ChampionSelectAssistant
         {
             var client = FormMain.Globals.lcuClient?.Client ?? throw new InvalidOperationException("客户端未连接");
             var data = await GetSkillsAsync(client, hero, token);
-            var skills = ParseSkills(data);
+            var skills = ChampionSkill.From(data);
             if (section.IsDisposed || token.IsCancellationRequested)
             {
                 return;
@@ -170,7 +139,7 @@ internal sealed partial class ChampionSelectAssistant
         return data;
     }
 
-    private Button CreateSkillButton(Skill skill)
+    private Button CreateSkillButton(ChampionSkill skill)
     {
         var button = new Button
         {
@@ -220,7 +189,7 @@ internal sealed partial class ChampionSelectAssistant
     private static async Task LoadSkillIconAsync(
         ImageCacheService cache,
         Button button,
-        Skill skill,
+        ChampionSkill skill,
         int hero,
         CancellationToken token
     )

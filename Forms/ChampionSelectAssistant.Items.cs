@@ -1,23 +1,12 @@
 using League.Models;
 using League.Services;
+using League.UIHelpers;
 using Newtonsoft.Json.Linq;
 
 namespace League;
 
 internal sealed partial class ChampionSelectAssistant
 {
-    internal static Rectangle EquipmentEditorBounds(Rectangle client, Rectangle work, Size size)
-    {
-        int width = Math.Min(size.Width, work.Width),
-            height = Math.Min(size.Height, work.Height);
-        return new Rectangle(
-            Math.Clamp(client.Left + (client.Width - width) / 2, work.Left, work.Right - width),
-            Math.Clamp(client.Top + (client.Height - height) / 2, work.Top, work.Bottom - height),
-            width,
-            height
-        );
-    }
-
     private void PositionEquipmentEditor(Form editor, Size? minimum = null)
     {
         Rectangle work = Screen.FromControl(this).WorkingArea,
@@ -53,21 +42,11 @@ internal sealed partial class ChampionSelectAssistant
             Math.Min(minimumSize.Width, work.Width),
             Math.Min(minimumSize.Height, work.Height)
         );
-        editor.Bounds = EquipmentEditorBounds(client, work, editor.Size);
+        editor.Bounds = DialogPlacement.CenteredOn(client, work, editor.Size);
     }
 
-    private string ItemOption(JObject option)
-    {
-        string names = string.Join(
-            " → ",
-            OpggItemSetService
-                .Ids(option)
-                .Select(id => FormMain.Globals.resLoading.GetItemById(id)?.Name ?? id.ToString())
-        );
-        double? win = OpggBuild.Ratio(option["win"], option["play"]),
-            pick = (double?)option["pick_rate"];
-        return $"{names} · 胜率 {(win.HasValue ? win.Value.ToString("P2") : "—")} / 使用率 {(pick.HasValue ? pick.Value.ToString("P2") : "—")} · {(long?)option["play"] ?? 0:N0} 场";
-    }
+    private static string ItemOption(JObject option) =>
+        OpggRecommendations.ItemOption(option, id => FormMain.Globals.resLoading.GetItemById(id)?.Name);
 
     private void AddEquipmentChoices(OpggBuild build, CancellationToken token)
     {

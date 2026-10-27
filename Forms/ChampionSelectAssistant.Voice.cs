@@ -1,4 +1,5 @@
 using League.Services;
+using League.UIHelpers;
 
 namespace League;
 
@@ -120,7 +121,7 @@ internal sealed partial class ChampionSelectAssistant
             Current
         );
         _voiceDialog = dialog;
-        dialog.Bounds = EquipmentEditorBounds(ClientBounds(), Screen.FromControl(this).WorkingArea, dialog.Size);
+        dialog.Bounds = DialogPlacement.CenteredOn(ClientBounds(), Screen.FromControl(this).WorkingArea, dialog.Size);
         dialog.FormClosed += (_, _) =>
         {
             if (_voiceDialog == dialog)

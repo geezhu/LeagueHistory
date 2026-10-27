@@ -22,15 +22,17 @@ internal static class AssistantChecks
         }
 
         var secondary = new Rectangle(-1280, 0, 1280, 720);
-        var center = type.GetMethod("EquipmentEditorBounds", BindingFlags.Static | BindingFlags.NonPublic)!;
-        var centered = (Rectangle)
-            center.Invoke(null, new object[] { new Rectangle(400, 100, 1000, 700), screen, new Size(660, 620) })!;
+        var centered = League.UIHelpers.DialogPlacement.CenteredOn(
+            new Rectangle(400, 100, 1000, 700),
+            screen,
+            new Size(660, 620)
+        );
         if (centered.Location != new Point(570, 140))
         {
             throw new Exception("Equipment editor must center on LOL, not the assistant");
         }
 
-        var fitted = (Rectangle)center.Invoke(null, new object[] { secondary, secondary, new Size(1500, 900) })!;
+        var fitted = League.UIHelpers.DialogPlacement.CenteredOn(secondary, secondary, new Size(1500, 900));
         if (!secondary.Contains(fitted))
         {
             throw new Exception("Equipment editor must fit a small secondary monitor");
@@ -94,23 +96,20 @@ internal static class AssistantChecks
 
     private static void CheckParsing(Type type)
     {
-        var skills = type.GetMethod("ParseSkills", BindingFlags.Static | BindingFlags.NonPublic)!;
         var spellOptions = Newtonsoft.Json.Linq.JArray.Parse(
             "[{\"ids\":[4,14],\"pick_rate\":0.7,\"play\":100,\"win\":50},{\"ids\":[4,12],\"pick_rate\":0.3,\"play\":20,\"win\":12}]"
         );
-        var selectSpells = type.GetMethod("SelectSpellRecommendations", BindingFlags.Static | BindingFlags.NonPublic)!;
         var best = ((Newtonsoft.Json.Linq.JObject?, Newtonsoft.Json.Linq.JObject?))
-            selectSpells.Invoke(null, new object[] { spellOptions })!;
+            League.Models.OpggRecommendations.SelectSpells(spellOptions);
         if ((int?)best.Item1?["ids"]?[1] != 14 || (int?)best.Item2?["ids"]?[1] != 12)
         {
             throw new Exception("Summoner spell usage and win-rate recommendations must be selected independently");
         }
 
         var empty = ((Newtonsoft.Json.Linq.JObject?, Newtonsoft.Json.Linq.JObject?))
-            selectSpells.Invoke(
-                null,
-                new object[] { Newtonsoft.Json.Linq.JArray.Parse("[{\"ids\":[4,12],\"play\":0,\"win\":0}]") }
-            )!;
+            League.Models.OpggRecommendations.SelectSpells(
+                Newtonsoft.Json.Linq.JArray.Parse("[{\"ids\":[4,12],\"play\":0,\"win\":0}]")
+            );
         if (empty.Item1 != null || empty.Item2 != null)
         {
             throw new Exception("Missing spell rates must not be treated as zero-rate recommendations");
@@ -119,7 +118,7 @@ internal static class AssistantChecks
         var data = Newtonsoft.Json.Linq.JObject.Parse(
             "{\"passive\":{\"name\":\"Passive\",\"description\":\"First<br>Second\"},\"spells\":[{\"spellKey\":\"w\",\"name\":\"Shield\"},{\"spellKey\":\"q\",\"name\":\"Strike\"}]}"
         );
-        var parsed = Newtonsoft.Json.Linq.JArray.FromObject(skills.Invoke(null, new object[] { data })!);
+        var parsed = Newtonsoft.Json.Linq.JArray.FromObject(League.Models.ChampionSkill.From(data));
         if (
             parsed.Count != 3
             || (string?)parsed[1]?["Key"] != "Q"
@@ -314,17 +313,16 @@ internal static class AssistantChecks
 
     private static void CheckRuneHighlights(Type type, League.Models.OpggRunes[] schemes)
     {
-        var highlights = type.GetMethod("RuneHighlights", BindingFlags.NonPublic | BindingFlags.Static)!;
         var tagged = new[] { schemes[0] with { PickRate = .6 }, schemes[1] with { PickRate = .4 } };
-        var popular = (string[])highlights.Invoke(null, new object[] { tagged[0], tagged })!;
-        var winner = (string[])highlights.Invoke(null, new object[] { tagged[1], tagged })!;
+        var popular = League.Models.OpggRecommendations.RuneHighlights(tagged[0], tagged);
+        var winner = League.Models.OpggRecommendations.RuneHighlights(tagged[1], tagged);
         if (popular.Length != 1 || popular[0] != "使用率最高" || winner.Length != 1 || winner[0] != "胜率最高")
         {
             throw new Exception("Rune highlights must independently compare wins and usage");
         }
 
         var missing = schemes[0] with { WinRate = null, PickRate = null };
-        if (((string[])highlights.Invoke(null, new object[] { missing, new[] { missing } })!).Length != 0)
+        if (League.Models.OpggRecommendations.RuneHighlights(missing, new[] { missing }).Length != 0)
         {
             throw new Exception("Missing rates must not receive highest labels");
         }
@@ -559,17 +557,11 @@ internal static class AssistantChecks
 
         type.GetField("_hero", flags)!.SetValue(assistant, 0);
         Call("ClearBody");
-        var same = type.GetMethod("SameSpells", BindingFlags.Static | BindingFlags.NonPublic)!;
         bool Same(string first, string second) =>
-            (bool)
-                same.Invoke(
-                    null,
-                    new object[]
-                    {
-                        Newtonsoft.Json.Linq.JObject.Parse(first),
-                        Newtonsoft.Json.Linq.JObject.Parse(second),
-                    }
-                )!;
+            League.Models.OpggRecommendations.SameSpells(
+                Newtonsoft.Json.Linq.JObject.Parse(first),
+                Newtonsoft.Json.Linq.JObject.Parse(second)
+            );
         if (!Same("{\"ids\":[4,14]}", "{\"ids\":[14,4]}") || Same("{\"ids\":[4,14]}", "{\"ids\":[4,12]}"))
         {
             throw new Exception("Identical summoner spell pairs collapse into one card regardless of slot order");

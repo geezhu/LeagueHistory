@@ -6,29 +6,9 @@ namespace League;
 
 internal sealed partial class ChampionSelectAssistant
 {
-    internal static (JObject? Popular, JObject? Winning) SelectSpellRecommendations(JArray options)
-    {
-        var valid = options
-            .OfType<JObject>()
-            .Where(o => o["ids"] is JArray ids && ids.Count == 2 && ids.Values<int>().All(id => id > 0))
-            .ToArray();
-        double? Win(JObject row) => AramMetaIndex.Rate(row["win_rate"]) ?? OpggBuild.Ratio(row["win"], row["play"]);
-        var popular = valid
-            .Where(o => AramMetaIndex.Rate(o["pick_rate"]) != null)
-            .OrderByDescending(o => AramMetaIndex.Rate(o["pick_rate"]))
-            .ThenByDescending(o => (long?)o["play"] ?? 0)
-            .FirstOrDefault();
-        var winning = valid
-            .Where(o => Win(o) is >= 0 and <= 1)
-            .OrderByDescending(Win)
-            .ThenByDescending(o => (long?)o["play"] ?? 0)
-            .FirstOrDefault();
-        return (popular, winning);
-    }
-
     private async Task AddSpellRecommendations(JArray options, CancellationToken token)
     {
-        var selected = SelectSpellRecommendations(options);
+        var selected = OpggRecommendations.SelectSpells(options);
         var columns = new FlowLayoutPanel
         {
             AutoSize = true,
@@ -38,7 +18,7 @@ internal sealed partial class ChampionSelectAssistant
         };
         _body.Controls.Add(columns);
         // One card when the most used pair is also the best winning pair.
-        bool same = SameSpells(selected.Popular, selected.Winning);
+        bool same = OpggRecommendations.SameSpells(selected.Popular, selected.Winning);
         var cards = same
             ? new[] { ("使用率 · 胜率最高", selected.Popular, (bool?)null) }
             : new[] { ("使用率最高", selected.Popular, (bool?)true), ("胜率最高", selected.Winning, (bool?)false) };
@@ -55,7 +35,7 @@ internal sealed partial class ChampionSelectAssistant
             await IconRow(((JArray)option["ids"]!).Values<int>(), "spell", token, card);
             var label = new Label
             {
-                Text = SpellRates(option, pick),
+                Text = OpggRecommendations.SpellRates(option, pick),
                 AutoSize = true,
                 ForeColor = Color.FromArgb(195, 213, 219),
                 Margin = DipPadding(0, 3, 0, 0),
@@ -109,27 +89,6 @@ internal sealed partial class ChampionSelectAssistant
         );
         return card;
     }
-
-    // pick: true shows usage, false shows wins, null (one shared card) shows both.
-    private static string SpellRates(JObject option, bool? pick)
-    {
-        double? pickRate = AramMetaIndex.Rate(option["pick_rate"]),
-            winRate = AramMetaIndex.Rate(option["win_rate"]) ?? OpggBuild.Ratio(option["win"], option["play"]);
-        return pick switch
-        {
-            true => $"使用率 {pickRate:P2}",
-            false => $"胜率 {winRate:P2}",
-            null => $"使用率 {pickRate:P2} · 胜率 {winRate:P2}",
-        };
-    }
-
-    internal static bool SameSpells(JObject? first, JObject? second) =>
-        first != null
-        && second != null
-        && ((JArray)first["ids"]!)
-            .Values<int>()
-            .OrderBy(id => id)
-            .SequenceEqual(((JArray)second["ids"]!).Values<int>().OrderBy(id => id));
 
     private bool _applyingSpells;
 
