@@ -11,18 +11,24 @@ internal sealed class LeagueAnonymousPlayerHost : IAnonymousPlayerHost
     private readonly HttpClient? _connection;
     private readonly SgpSession? _sgp;
 
-    public LeagueAnonymousPlayerHost(Func<HttpClient?> client)
+    private readonly SgpSession? _injectedSgp;
+
+    // 未注入时每次取当前的 Globals.sgpClient。
+    private SgpSession? CurrentSgp => _injectedSgp ?? Globals.sgpClient;
+
+    public LeagueAnonymousPlayerHost(Func<HttpClient?> client, SgpSession? sgp = null)
     {
         _client = client;
+        _injectedSgp = sgp;
         _connection = client();
-        _sgp = Globals.sgpClient;
+        _sgp = CurrentSgp;
         Scope = CurrentScope();
     }
 
     public string Scope { get; }
 
     public bool IsCurrent =>
-        ReferenceEquals(_connection, _client()) && ReferenceEquals(_sgp, Globals.sgpClient) && Scope == CurrentScope();
+        ReferenceEquals(_connection, _client()) && ReferenceEquals(_sgp, CurrentSgp) && Scope == CurrentScope();
 
     public async Task<string?> GetMatchesAsync(
         string puuid,
@@ -60,5 +66,5 @@ internal sealed class LeagueAnonymousPlayerHost : IAnonymousPlayerHost
         return response.Data?.ToString(Formatting.None);
     }
 
-    private static string CurrentScope() => (Globals.sgpClient?.DataScope ?? "") + "|" + Globals.CurrentPuuid;
+    private string CurrentScope() => (CurrentSgp?.DataScope ?? "") + "|" + Globals.CurrentPuuid;
 }

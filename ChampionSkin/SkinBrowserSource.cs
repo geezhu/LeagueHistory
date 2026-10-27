@@ -1,3 +1,5 @@
+using League.Clients;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
@@ -26,25 +28,36 @@ namespace League.ChampionSkin
     /// <summary>The running client: the champion list, the account's skins and their images.</summary>
     public sealed class LcuSkinBrowserSource : ISkinBrowserSource
     {
-        private readonly SkinImageStore _images = new(() => Globals.lcuClient.Client);
+        private readonly SkinImageStore _images;
         private readonly Dictionary<int, JObject?> _championData = new();
+        private readonly LcuSession? _lcu;
+        private readonly ResourceLoading? _resources;
+
+        // 未注入时每次取当前的 Globals 会话和资源。
+        private LcuSession Lcu => _lcu ?? Globals.lcuClient;
+        private ResourceLoading Resources => _resources ?? Globals.resLoading;
+
+        public LcuSkinBrowserSource(LcuSession? lcu = null, ResourceLoading? resources = null)
+        {
+            _lcu = lcu;
+            _resources = resources;
+            _images = new(() => Lcu.Client);
+        }
 
         public async Task<List<ChampionSkinCardModel>> LoadAsync(
             IReadOnlyDictionary<int, int> preferred,
             CancellationToken cancellationToken
         )
         {
-            var champions = Globals.resLoading.ChampionManager;
+            var champions = Resources.ChampionManager;
             await champions.InitializeAsync(forceRefresh: false);
             return SkinCatalog.Build(champions.AllChampions, await LoadOwnedAsync(cancellationToken), preferred);
         }
 
         // Without a client connection the browser still lists champions, each with only the default skin.
-        private static async Task<Dictionary<int, List<SkinThumbItem>>> LoadOwnedAsync(
-            CancellationToken cancellationToken
-        )
+        private async Task<Dictionary<int, List<SkinThumbItem>>> LoadOwnedAsync(CancellationToken cancellationToken)
         {
-            var http = Globals.lcuClient.Client;
+            var http = Lcu.Client;
             if (http == null)
             {
                 AppLog.Shared.Warn(LogCategory.Data, "皮肤浏览：客户端未连接，只显示默认皮肤");
@@ -53,7 +66,7 @@ namespace League.ChampionSkin
 
             try
             {
-                var summoner = await Globals.lcuClient.GetCurrentSummoner(cancellationToken);
+                var summoner = await Lcu.GetCurrentSummoner(cancellationToken);
                 string? summonerId = summoner?["summonerId"]?.ToString();
                 if (string.IsNullOrEmpty(summonerId))
                 {
@@ -74,7 +87,7 @@ namespace League.ChampionSkin
         public async Task<Image?> LoadIconAsync(ChampionSkinCardModel champion, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var shared = await Globals.resLoading.GetChampionIconAsync(champion.ChampionId);
+            var shared = await Resources.GetChampionIconAsync(champion.ChampionId);
             return shared == null ? null : new Bitmap(shared);
         }
 
@@ -116,9 +129,9 @@ namespace League.ChampionSkin
             }
         }
 
-        private static async Task<JObject?> ReadChampionAsync(int championId, CancellationToken cancellationToken)
+        private async Task<JObject?> ReadChampionAsync(int championId, CancellationToken cancellationToken)
         {
-            var http = Globals.lcuClient.Client;
+            var http = Lcu.Client;
             if (http == null)
             {
                 return null;
