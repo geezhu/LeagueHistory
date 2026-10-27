@@ -1,3 +1,4 @@
+using League.Clients;
 using League.Controls;
 using League.Models;
 using League.Services;
@@ -16,10 +17,10 @@ public sealed class PlayerCardUIManager
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public Action<string, long>? RetryRequested { get; set; }
 
-    public PlayerCardUIManager(FormMain form)
+    public PlayerCardUIManager(FormMain form, LcuSession lcu)
         : this(form, form.tableLayoutPanel1)
     {
-        _championTiers = new(form);
+        _championTiers = new(form, lcu);
         form.Disposed += (_, _) => _championTiers.Dispose();
     }
 

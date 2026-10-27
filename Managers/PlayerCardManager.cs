@@ -1,3 +1,4 @@
+using League.Clients;
 using League.Models;
 using League.Networking;
 using League.Parsers;
@@ -15,11 +16,16 @@ public sealed class PlayerCardManager : IDisposable
     private readonly RoomPlayerLoader _loader;
     public long Generation => _loader.Generation;
 
-    public PlayerCardManager(FormMain form, MatchQueryProcessor matchQueryProcessor, PlayerCardFactory factory)
+    public PlayerCardManager(
+        FormMain form,
+        MatchQueryProcessor matchQueryProcessor,
+        PlayerCardFactory factory,
+        LcuSession lcu
+    )
     {
         _factory = factory;
         _matchQueryProcessor = matchQueryProcessor;
-        _uiManager = new PlayerCardUIManager(form);
+        _uiManager = new PlayerCardUIManager(form, lcu);
         _loader = new RoomPlayerLoader(
             FetchAsync,
             _uiManager.DispatchAsync,

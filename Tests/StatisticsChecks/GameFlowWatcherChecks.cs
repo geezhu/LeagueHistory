@@ -58,7 +58,8 @@ internal static class GameFlowWatcherChecks
             using var cards = new PlayerCardManager(
                 owner,
                 processor,
-                new PlayerCardFactory(FormMain.Globals.resLoading)
+                new PlayerCardFactory(FormMain.Globals.resLoading),
+                FormMain.Globals.lcuClient
             );
             var watcher = new GameFlowWatcher(
                 owner,

@@ -10,13 +10,9 @@ public sealed class TeamCardDisplayService
 {
     private readonly ITeamBoard _board;
     private readonly PlayerCardManager _cards;
-    private readonly LcuSession? _lcu;
+    private readonly LcuSession _lcu;
 
-    // 未注入时每次取当前的 Globals.lcuClient。
-    private LcuSession Lcu => _lcu ?? Globals.lcuClient;
-
-    private readonly ResourceLoading? _resources;
-    private ResourceLoading? Resources => _resources ?? Globals.resLoading;
+    private readonly ResourceLoading _resources;
     private readonly ChampionAlerts _championAlerts = new();
     private CancellationTokenSource? _gameSessionLoad;
     private string _selectionQueue = "";
@@ -26,8 +22,8 @@ public sealed class TeamCardDisplayService
     public TeamCardDisplayService(
         ITeamBoard board,
         PlayerCardManager cardManager,
-        LcuSession? lcu = null,
-        ResourceLoading? resources = null
+        LcuSession lcu,
+        ResourceLoading resources
     )
     {
         _resources = resources;
@@ -57,7 +53,7 @@ public sealed class TeamCardDisplayService
         long generation = _cards.Generation;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(8));
-        var session = await Lcu.GetChampSelectSession(deadline.Token);
+        var session = await _lcu.GetChampSelectSession(deadline.Token);
         token.ThrowIfCancellationRequested();
         if (generation != _cards.Generation || session?["myTeam"] is not JArray team || team.Count == 0)
         {
@@ -72,7 +68,7 @@ public sealed class TeamCardDisplayService
         {
             if (string.IsNullOrEmpty(queue) || League.Parsers.PlayerMatchDataFetcher.GetQueueFilter(queue).Length == 0)
             {
-                var game = await Lcu.GetGameSession(deadline.Token);
+                var game = await _lcu.GetGameSession(deadline.Token);
                 string resolved = GameQueues.ForHistory(game?["gameData"]);
                 queue = resolved.Length > 0 ? resolved : queue;
             }
@@ -217,7 +213,7 @@ public sealed class TeamCardDisplayService
         {
             using var live = new Clients.LiveMatchClient();
             var snapshot = await live.GetAsync(token);
-            var known = Resources?.Champions.Champions ?? [];
+            var known = _resources.Champions.Champions ?? [];
             var teams = new Dictionary<int, int>();
             foreach (var player in snapshot.Players)
             {
@@ -252,8 +248,8 @@ public sealed class TeamCardDisplayService
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(8));
-        var summoner = await Lcu.GetCurrentSummoner(deadline.Token);
-        var session = await Lcu.GetGameSession(deadline.Token);
+        var summoner = await _lcu.GetCurrentSummoner(deadline.Token);
+        var session = await _lcu.GetGameSession(deadline.Token);
         token.ThrowIfCancellationRequested();
         if (generation != _cards.Generation)
         {
@@ -321,7 +317,7 @@ public sealed class TeamCardDisplayService
         {
             using var live = new Clients.LiveMatchClient();
             var snapshot = await live.GetAsync(token);
-            var known = Resources?.Champions.Champions ?? [];
+            var known = _resources.Champions.Champions ?? [];
             champions = snapshot
                 .Players.Select(p => Models.LiveChampionIdentity.Resolve(p, known)?.Id ?? 0)
                 .Where(id => id > 0)
@@ -371,7 +367,7 @@ public sealed class TeamCardDisplayService
         var found = _championAlerts.Update(generation, enemies.Select(p => p.Value<int?>("championId") ?? 0), watched);
         if (found.Count > 0)
         {
-            var champions = Resources?.Champions;
+            var champions = _resources.Champions;
             AppLog.Shared.Info(
                 LogCategory.Game,
                 "英雄提醒：敌方有 " + string.Join("、", found.Select(id => champions?.GetById(id)?.Name ?? $"#{id}"))

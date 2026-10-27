@@ -120,12 +120,9 @@ internal sealed class PlayerChampionTierService : IDisposable
     private Task<JObject>? _context;
     private DateTime _contextTime;
     private readonly FormMain _form;
-    private readonly LcuSession? _lcu;
+    private readonly LcuSession _lcu;
 
-    // 未注入时每次取当前的 Globals.lcuClient。
-    private LcuSession? Lcu => _lcu ?? FormMain.Globals.lcuClient;
-
-    public PlayerChampionTierService(FormMain form, LcuSession? lcu = null)
+    public PlayerChampionTierService(FormMain form, LcuSession lcu)
     {
         _form = form;
         _lcu = lcu;
@@ -144,7 +141,7 @@ internal sealed class PlayerChampionTierService : IDisposable
         return _context;
         async Task<JObject> Load()
         {
-            var client = Lcu?.Client ?? throw new InvalidOperationException("客户端未连接");
+            var client = _lcu?.Client ?? throw new InvalidOperationException("客户端未连接");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_life.Token);
             timeout.CancelAfter(TimeSpan.FromSeconds(4));
             return JObject.Parse(await client.GetStringAsync("/lol-gameflow/v1/session", timeout.Token));

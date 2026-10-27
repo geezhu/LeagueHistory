@@ -34,6 +34,8 @@ internal static class TeamCardDisplayChecks
     private static readonly MethodInfo InitializeServices = typeof(LcuSession).GetMethod("InitializeServices", Flags)!;
     private static readonly MethodInfo RosterOnce = PrivateMethod("TryLoadRosterOnceAsync");
     private static readonly MethodInfo TeamsLayout = PrivateMethod("ShowTeamsLayoutAsync");
+    private static readonly FieldInfo ServiceSession = typeof(TeamCardDisplayService).GetField("_lcu", Flags)!;
+    private static TeamCardDisplayService? _service;
     private static readonly MethodInfo GameSessionLoad = PrivateMethod("LoadGameSessionAsync");
 
     public static void Run() => WinFormsCheckHost.Run(Core);
@@ -54,9 +56,16 @@ internal static class TeamCardDisplayChecks
             using var cards = new PlayerCardManager(
                 owner,
                 StatisticsCheckSupport.NewQueryProcessor(),
-                new PlayerCardFactory(FormMain.Globals.resLoading)
+                new PlayerCardFactory(FormMain.Globals.resLoading),
+                FormMain.Globals.lcuClient
             );
-            var service = new TeamCardDisplayService(owner, cards);
+            var service = new TeamCardDisplayService(
+                owner,
+                cards,
+                FormMain.Globals.lcuClient,
+                FormMain.Globals.resLoading
+            );
+            _service = service;
             ChampSelectEntry(owner, service);
             MyTeamCards(owner, service);
             StaleQueueRead(owner, cards, service);
@@ -406,6 +415,8 @@ internal static class TeamCardDisplayChecks
         LcuSessionClient.SetValue(session, client);
         InitializeServices.Invoke(session, null);
         FormMain.Globals.lcuClient = session;
+        // The service got its session when it was built, so it is handed the new one.
+        ServiceSession.SetValue(_service, session);
         return stub;
     }
 

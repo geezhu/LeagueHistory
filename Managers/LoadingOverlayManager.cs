@@ -14,12 +14,10 @@ internal sealed partial class LoadingOverlayManager : IDisposable
     private readonly PlayerChampionTierService _tiers;
     private readonly LiveMatchClient _live = new();
     private readonly LoadingRosterIdentityService _rosterIdentity;
-    private readonly LcuSession? _lcu;
-    private readonly ResourceLoading? _resources;
-
-    // 未注入时每次取当前的 Globals 会话和资源。
-    private LcuSession? Lcu => _lcu ?? FormMain.Globals.lcuClient;
-    private ResourceLoading? Resources => _resources ?? FormMain.Globals.resLoading;
+    private readonly LcuSession _lcu;
+    private readonly ResourceLoading _resources;
+    private LcuSession Lcu => _lcu;
+    private ResourceLoading Resources => _resources;
     private readonly GameBarBridge _gameBar = new();
     private readonly RosterChampionLock _championLock = new();
     private readonly System.Windows.Forms.Timer _poll = new() { Interval = 3000 },
@@ -56,7 +54,7 @@ internal sealed partial class LoadingOverlayManager : IDisposable
     private int _generation;
     private IntPtr _gameWindow;
 
-    public LoadingOverlayManager(FormMain owner, LcuSession? lcu = null, ResourceLoading? resources = null)
+    public LoadingOverlayManager(FormMain owner, LcuSession lcu, ResourceLoading resources)
     {
         _owner = owner;
         _lcu = lcu;

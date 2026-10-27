@@ -1537,11 +1537,13 @@ internal static class LoadingOverlayManagerChecks
             }
 
             League.FormMain.Globals.lcuClient = session;
+            Overlay.Repoint(session);
         }
 
         public void Dispose()
         {
             League.FormMain.Globals.lcuClient = _original;
+            Overlay.Repoint(_original);
             _http?.Dispose();
         }
     }
@@ -1553,6 +1555,8 @@ internal static class LoadingOverlayManagerChecks
     /// <summary>One manager on its own window with every remote client and every sound replaced.</summary>
     private sealed class Overlay : IDisposable
     {
+        // The form hands its session to the overlay when it is built; the checks swap the session afterwards.
+        private static readonly List<Overlay> Live = [];
         private readonly IDisposable? _hotkeys;
         private Func<string> _live = () => LiveBody(true);
         private Action? _liveHook;
@@ -1567,10 +1571,7 @@ internal static class LoadingOverlayManagerChecks
             _hotkeys = ReadField(Owner, "_hotkeyManager") as IDisposable;
             Manager = ReadField(Owner, "_loadingOverlay")!;
             Type = Manager.GetType();
-            // The form hands its session to the overlay; the checks swap Globals afterwards, so the overlay must read it.
-            WriteField(Manager, "_lcu", null);
-            WriteField(Manager, "_resources", null);
-            WriteField(ReadField(Manager, "_tiers")!, "_lcu", null);
+            Live.Add(this);
             StopTimers();
             Config = new LeagueConfig { LoadingOverlayBackend = backend };
             WriteField(Owner, "_appConfig", Config);
@@ -1595,6 +1596,17 @@ internal static class LoadingOverlayManagerChecks
             Replace("_summonerData", new SummonerSpellData(Folder, "16.20"));
             Replace("_spellData", new ChampionSpellData(Folder, "16.20"));
             Replace("_championDetails", OfflineDetails());
+        }
+
+        /// <summary>Hands every overlay still alive the session the checks just put in place.</summary>
+        public static void Repoint(LcuSession session)
+        {
+            foreach (var overlay in Live)
+            {
+                WriteField(overlay.Manager, "_lcu", session);
+                WriteField(ReadField(overlay.Manager, "_tiers")!, "_lcu", session);
+                WriteField(ReadField(overlay.Manager, "_championDetails")!, "_lcu", session);
+            }
         }
 
         public League.FormMain Owner { get; }
@@ -1686,6 +1698,7 @@ internal static class LoadingOverlayManagerChecks
             }
 
             _disposed = true;
+            Live.Remove(this);
             Invoke(Manager, "Dispose", []);
             Bridge.Dispose();
             Owner.Dispose();
@@ -1816,6 +1829,8 @@ internal static class LoadingOverlayManagerChecks
             // CommunityDragon is unreachable here, so recognition reads the stubbed client's champion data.
             var details = new OverlayChampionDetailService(
                 () => TimeSpan.FromMinutes(1),
+                League.FormMain.Globals.lcuClient,
+                League.FormMain.Globals.resLoading,
                 chinese: new ChineseChampionData("16.20", new HttpClient(new StubHandler(_ => Missing())))
             );
             var field = typeof(OverlayChampionDetailService).GetField("_am", Flags)!;

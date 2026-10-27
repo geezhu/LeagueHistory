@@ -100,7 +100,7 @@ namespace League
             );
 
             // 选人阶段卡片管理器
-            _playerCardManager = new PlayerCardManager(this, _matchQueryProcessor, cardFactory);
+            _playerCardManager = new PlayerCardManager(this, _matchQueryProcessor, cardFactory, lcu);
 
             // 游戏流程监视器
             _gameFlowWatcher = new GameFlowWatcher(
