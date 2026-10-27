@@ -741,7 +741,7 @@ namespace League.Controls
         // 分离出实际的刷新逻辑
         private async Task ForceRefreshDataInternal(string puuid)
         {
-            _outcomePager = null;
+            _outcomePagers.Reset();
             // 重置页面状态
             _currentPage = 1;
 

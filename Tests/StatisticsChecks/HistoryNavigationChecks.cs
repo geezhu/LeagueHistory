@@ -341,7 +341,7 @@ internal static class HistoryNavigationChecks
                 "A retired response must stop scanning instead of requesting more old records."
             );
             Check(
-                Field<OutcomeHistoryPager>(view, "_outcomePager").Scanned == 0,
+                Field<OutcomePagerSlot>(view, "_outcomePagers").Current!.Scanned == 0,
                 "A retired response cannot enter the cached record set."
             );
             if (!closing)

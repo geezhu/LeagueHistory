@@ -14,22 +14,14 @@ public partial class MatchTabPageContent
         Dock = DockStyle.Bottom,
     };
     private bool? _selectedWin;
-    private OutcomeHistoryPager? _outcomePager;
-    private string? _outcomeQueue;
-    private string? _outcomePlayer;
+    private readonly OutcomePagerSlot _outcomePagers = new();
 
     private sealed record OutcomePageRequest(string Player, string Queue, bool Win, int Page, int Size);
 
     private async Task<JArray> LoadOutcomePage()
     {
         var request = new OutcomePageRequest(_puuid, _selectedQueueId, _selectedWin!.Value, _currentPage, _pageSize);
-        if (_outcomePager == null || _outcomeQueue != request.Queue || _outcomePlayer != request.Player)
-        {
-            _outcomePager = new OutcomeHistoryPager();
-            _outcomeQueue = request.Queue;
-            _outcomePlayer = request.Player;
-        }
-        var pager = _outcomePager;
+        var pager = _outcomePagers.For(request.Player, request.Queue);
         Task<JArray> Fetch(int offset, int count) => FetchOutcomeRecordsAsync(request, offset, count);
         var result = await pager.LoadPage(request.Player, request.Win, request.Page, request.Size, Fetch);
         EnsureCurrentOutcomeRequest(request);
