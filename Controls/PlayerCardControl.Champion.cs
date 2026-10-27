@@ -1,3 +1,4 @@
+using League.Infrastructure;
 using League.Services;
 
 namespace League.Controls;
@@ -37,7 +38,17 @@ public partial class PlayerCardControl
     private int _tierGeneration,
         _iconGeneration,
         _iconHero;
-    private Func<int, Task<Image?>> _championIconLoader = id => FormMain.Globals.resLoading.GetChampionIconAsync(id);
+    private IGameResources? _resources;
+    private Func<int, Task<Image?>>? _championIconLoader;
+
+    // 未绑定时每次取当前的 Globals.resLoading。
+    private IGameResources? Resources => _resources ?? FormMain.Globals.resLoading;
+
+    // 英雄名和图标来自这份资源；不调用则使用全局资源。
+    public void BindResources(IGameResources resources)
+    {
+        _resources = resources;
+    }
 
     public void BindChampionInfo(Func<int, Task<PlayerChampionTier>> load, Action<int, PlayerChampionTier> open)
     {
@@ -103,7 +114,7 @@ public partial class PlayerCardControl
             _currentHero.Image = null;
             _iconHero = 0;
         }
-        _heroName.Text = id > 0 ? FormMain.Globals.resLoading?.GetChampionById(id)?.Name ?? $"英雄 {id}" : "尚未选择";
+        _heroName.Text = id > 0 ? Resources?.GetChampionById(id)?.Name ?? $"英雄 {id}" : "尚未选择";
         _heroTier.Text = id > 0 ? "梯队读取中…" : "";
         foreach (Control child in _championBar.Controls)
         {
@@ -156,7 +167,7 @@ public partial class PlayerCardControl
     {
         try
         {
-            var image = await _championIconLoader(id);
+            var image = await (_championIconLoader?.Invoke(id) ?? Resources!.GetChampionIconAsync(id));
             if (IsDisposed || CurrentChampionId != id || generation != _iconGeneration)
             {
                 image?.Dispose();

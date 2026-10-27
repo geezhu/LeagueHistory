@@ -55,7 +55,7 @@ namespace League.Parsers
             _resources = resources;
             _plugin = plugin ?? (() => AnonymousPlayerPluginLoader.Current);
             _fetcher = fetcher ?? new PlayerMatchDataFetcher();
-            _parser = new MatchDataParser();
+            _parser = new MatchDataParser(resources);
             _cacheManager = cache ?? new PlayerMatchCacheManager();
             _factory = new PlayerInfoFactory(failedCards ?? new PlayerCardFactory(resources), () => Resources);
         }

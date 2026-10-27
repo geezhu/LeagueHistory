@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
@@ -11,6 +12,16 @@ namespace League.Parsers
     /// </summary>
     public class MatchDataParser
     {
+        private readonly IGameResources? _resources;
+
+        // 未注入时每次取当前的 Globals.resLoading。
+        private IGameResources Resources => _resources ?? Globals.resLoading;
+
+        public MatchDataParser(IGameResources? resources = null)
+        {
+            _resources = resources;
+        }
+
         public async Task<PlayerMatchInfo> ParsePlayerMatchInfo(
             string puuid,
             JArray matches,
@@ -360,7 +371,7 @@ namespace League.Parsers
             string cleanName = championName.Replace(" ", "").Replace("'", "");
             if (!MatchQueryProcessor._imageCache.TryGetValue(cleanName, out var image))
             {
-                image = await Globals.resLoading.GetChampionIconAsync(championId).WaitAsync(cancellationToken);
+                image = await Resources.GetChampionIconAsync(championId).WaitAsync(cancellationToken);
                 if (image != null)
                 {
                     MatchQueryProcessor._imageCache.TryAdd(cleanName, image);

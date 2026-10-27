@@ -1,4 +1,5 @@
 using League.Controls;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using League.Tests.Support;
@@ -541,6 +542,35 @@ public class PlayerCardControlTests
     }
 
     [Fact]
+    public void BindResources_KnownChampion_NamesTheHeroFromThoseResources()
+    {
+        UiHost.Run(host =>
+        {
+            var card = Card(host);
+            card.BindResources(new NamedChampionResources("亚索"));
+
+            card.SetPlayerInfo("玩家#1234", "", "", null!, "公开", [], Color.Black, 0, 99);
+
+            Assert.Contains("亚索", Labels(card));
+        });
+    }
+
+    [Fact]
+    public void BindResources_ChampionSelected_AsksThoseResourcesForTheIcon()
+    {
+        UiHost.Run(async host =>
+        {
+            var resources = new NamedChampionResources("亚索");
+            var card = Card(host);
+            card.BindResources(resources);
+
+            card.SetPlayerInfo("玩家#1234", "", "", null!, "公开", [], Color.Black, 0, 99);
+
+            Assert.Equal(99, await resources.IconRequested.Task);
+        });
+    }
+
+    [Fact]
     public void BindChampionInfo_LoadedTier_ShowsTheTierAndItsWinRate()
     {
         UiHost.Run(host =>
@@ -662,4 +692,32 @@ public class PlayerCardControlTests
 
     private static IEnumerable<Control> Descendants(Control parent) =>
         parent.Controls.Cast<Control>().SelectMany(child => new[] { child }.Concat(Descendants(child)));
+
+    /// <summary>Knows every champion by one name and reports the first icon it is asked for.</summary>
+    private sealed class NamedChampionResources(string championName) : IGameResources
+    {
+        public TaskCompletionSource<int> IconRequested { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Champion? GetChampionById(int champId) => new() { Id = champId, Name = championName };
+
+        public Task<Image?> GetChampionIconAsync(int champId)
+        {
+            IconRequested.TrySetResult(champId);
+            return Task.FromResult<Image?>(null);
+        }
+
+        public Task<(Image? image, string name, string description)> GetChampionInfoAsync(int champId) => Empty();
+
+        public Task<(Image? image, string name, string description)> GetItemInfoAsync(int itemId) => Empty();
+
+        public Task<(Image? image, string name, string description)> GetSpellInfoAsync(int spellId) => Empty();
+
+        public Task<(Image? image, string name, string description)> GetRuneInfoAsync(int runeId) => Empty();
+
+        public Task<(Image? image, string name, string description)> GetAugmentInfoAsync(int id) => Empty();
+
+        private static Task<(Image? image, string name, string description)> Empty() =>
+            Task.FromResult<(Image?, string, string)>((null, string.Empty, string.Empty));
+    }
 }
