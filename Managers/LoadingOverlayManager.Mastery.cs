@@ -85,7 +85,7 @@ internal sealed partial class LoadingOverlayManager
         }
 
         string? json = await plugin.GetMasteryAsync(
-            AnonymousPlayerPluginLoader.CreateHost(() => FormMain.Globals.lcuClient?.Client),
+            AnonymousPlayerPluginLoader.CreateHost(() => Lcu?.Client),
             _roster?.GameId ?? "",
             player.ChampionId,
             _life.Token

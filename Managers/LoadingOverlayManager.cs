@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using League.Clients;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
@@ -12,7 +13,13 @@ internal sealed partial class LoadingOverlayManager : IDisposable
     private readonly FormMain _owner;
     private readonly PlayerChampionTierService _tiers;
     private readonly LiveMatchClient _live = new();
-    private readonly LoadingRosterIdentityService _rosterIdentity = new(() => FormMain.Globals.lcuClient?.Client);
+    private readonly LoadingRosterIdentityService _rosterIdentity;
+    private readonly LcuSession? _lcu;
+    private readonly ResourceLoading? _resources;
+
+    // 未注入时每次取当前的 Globals 会话和资源。
+    private LcuSession? Lcu => _lcu ?? FormMain.Globals.lcuClient;
+    private ResourceLoading? Resources => _resources ?? FormMain.Globals.resLoading;
     private readonly GameBarBridge _gameBar = new();
     private readonly RosterChampionLock _championLock = new();
     private readonly System.Windows.Forms.Timer _poll = new() { Interval = 3000 },
@@ -49,10 +56,13 @@ internal sealed partial class LoadingOverlayManager : IDisposable
     private int _generation;
     private IntPtr _gameWindow;
 
-    public LoadingOverlayManager(FormMain owner)
+    public LoadingOverlayManager(FormMain owner, LcuSession? lcu = null, ResourceLoading? resources = null)
     {
         _owner = owner;
-        _tiers = new(owner);
+        _lcu = lcu;
+        _resources = resources;
+        _rosterIdentity = new(() => Lcu?.Client);
+        _tiers = new(owner, lcu);
         _championDetails = new(() =>
             TimeSpan.FromMinutes(Math.Clamp(_owner.GetAppConfig()?.AramMetaCacheMinutes ?? 1440, 1, 10080))
         );
@@ -195,8 +205,7 @@ internal sealed partial class LoadingOverlayManager : IDisposable
         ChatSendDiagnostics.Shared.Report("overlay", reason);
     }
 
-    private string Champion(int id) =>
-        FormMain.Globals.resLoading?.GetChampionById(id)?.Name ?? (id > 0 ? $"英雄 {id}" : "英雄待确认");
+    private string Champion(int id) => Resources?.GetChampionById(id)?.Name ?? (id > 0 ? $"英雄 {id}" : "英雄待确认");
 
     private string Details(LoadingPlayer player)
     {
@@ -275,7 +284,7 @@ internal sealed partial class LoadingOverlayManager : IDisposable
             return;
         }
 
-        var client = FormMain.Globals.lcuClient?.Client;
+        var client = Lcu?.Client;
         if (client == null)
         {
             _phase = "";
@@ -421,9 +430,7 @@ internal sealed partial class LoadingOverlayManager : IDisposable
                         flow,
                         _own,
                         live,
-                        p =>
-                            LiveChampionIdentity.Resolve(p, FormMain.Globals.resLoading?.Champions.Champions ?? [])?.Id
-                            ?? 0,
+                        p => LiveChampionIdentity.Resolve(p, Resources?.Champions.Champions ?? [])?.Id ?? 0,
                         token
                     );
                     int normalized = PlayerChampionTier.NormalizeQueue(roster.Queue, live.Mode);
@@ -483,7 +490,7 @@ internal sealed partial class LoadingOverlayManager : IDisposable
     {
         if (liveSnapshot != null)
         {
-            var catalog = FormMain.Globals.resLoading?.Champions.Champions ?? [];
+            var catalog = Resources?.Champions.Champions ?? [];
             var unknown = liveSnapshot.Players.Where(p => LiveChampionIdentity.Resolve(p, catalog) == null).ToArray();
             string issue =
                 unknown.Length == 0
@@ -555,14 +562,14 @@ internal sealed partial class LoadingOverlayManager : IDisposable
 
     private async Task LoadIcon(int id)
     {
-        if (_icons.ContainsKey(id) || !_iconRequests.Add(id) || FormMain.Globals.resLoading == null)
+        if (_icons.ContainsKey(id) || !_iconRequests.Add(id) || Resources == null)
         {
             return;
         }
 
         try
         {
-            var icon = await FormMain.Globals.resLoading.GetChampionIconAsync(id);
+            var icon = await Resources.GetChampionIconAsync(id);
             if (_disposed)
             {
                 icon?.Dispose();

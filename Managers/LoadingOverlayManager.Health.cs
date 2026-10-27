@@ -87,9 +87,7 @@ internal sealed partial class LoadingOverlayManager
             return cached;
         }
 
-        var item =
-            FormMain.Globals.resLoading?.GetItemById(id)
-            ?? (id >= 100000 ? FormMain.Globals.resLoading?.GetItemById(id % 10000) : null);
+        var item = Resources?.GetItemById(id) ?? (id >= 100000 ? Resources?.GetItemById(id % 10000) : null);
         var stats = ItemStats.Parse(item?.Description);
         // An item list that has not loaded yet is not cached, so its stats appear once it has.
         if (item != null)

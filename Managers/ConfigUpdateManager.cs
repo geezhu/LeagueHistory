@@ -1,6 +1,8 @@
 ﻿using System.Diagnostics;
 using System.IO.Compression;
+using League.Clients;
 using League.Controls;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using League.UIState;
@@ -15,6 +17,12 @@ namespace League.Managers
     public class ConfigUpdateManager
     {
         private readonly FormMain _mainForm; // 新增：保存主窗体引用
+        private readonly LcuSession? _lcu;
+        private readonly IGameResources? _resources;
+
+        // 未注入时每次取当前的 Globals 会话和资源。
+        private LcuSession Lcu => _lcu ?? Globals.lcuClient;
+        private IGameResources Resources => _resources ?? Globals.resLoading;
 
         /// <summary>
         /// 增加超时时间（连接 + 整体）
@@ -35,9 +43,11 @@ namespace League.Managers
         private LeagueConfig? _config;
 
         // 修改构造函数（或加一个重载）
-        public ConfigUpdateManager(FormMain mainForm)
+        public ConfigUpdateManager(FormMain mainForm, LcuSession? lcu = null, IGameResources? resources = null)
         {
             _mainForm = mainForm;
+            _lcu = lcu;
+            _resources = resources;
         }
 
         static ConfigUpdateManager()
@@ -469,13 +479,13 @@ exit";
         {
             try
             {
-                await Globals.lcuClient.GetSummonerByNameAsync("fake_prewarm#0000");
+                await Lcu.GetSummonerByNameAsync("fake_prewarm#0000");
             }
             catch { }
 
             try
             {
-                await Globals.lcuClient.GetCurrentRankedStatsAsync("fake-prewarm-puuid");
+                await Lcu.GetCurrentRankedStatsAsync("fake-prewarm-puuid");
             }
             catch { }
         }
@@ -487,7 +497,7 @@ exit";
         {
             try
             {
-                await Globals.resLoading.GetChampionInfoAsync(1);
+                await Resources.GetChampionInfoAsync(1);
                 await Profileicon.GetProfileIconAsync(1);
             }
             catch { }

@@ -53,8 +53,8 @@ internal sealed partial class LoadingOverlayManager
         _summonerTimers = [];
     }
 
-    private static int ItemValue(LiveMatchItem item) =>
-        FormMain.Globals.resLoading?.GetItemById(item.Id)?.PriceTotal is int total and > 0 ? total : item.Price;
+    private int ItemValue(LiveMatchItem item) =>
+        Resources?.GetItemById(item.Id)?.PriceTotal is int total and > 0 ? total : item.Price;
 
     private void UpdateLive(LoadingRoster roster, LiveMatchSnapshot? snapshot)
     {
@@ -239,10 +239,7 @@ internal sealed partial class LoadingOverlayManager
             var input = await ReadLivePanelInputAsync(roster, snapshot, insight, timeout.Token);
             var data = new JObject
             {
-                ["sections"] = LivePanelSections.Build(
-                    input,
-                    id => FormMain.Globals.resLoading?.GetItemById(id)?.Name ?? $"装备 {id}"
-                ),
+                ["sections"] = LivePanelSections.Build(input, id => Resources?.GetItemById(id)?.Name ?? $"装备 {id}"),
             };
             // Images are cached by the detail service; the revision covers text only, so a redraw follows real changes.
             string revision = Convert.ToHexString(

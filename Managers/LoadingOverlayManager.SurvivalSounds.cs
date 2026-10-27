@@ -36,7 +36,7 @@ internal sealed partial class LoadingOverlayManager
         if (_survivalAlerts.Update(players) is { } alert)
         {
             var player = roster.Players.First(p => p.Key == alert.Key);
-            string item = FormMain.Globals.resLoading?.GetItemById(alert.Item)?.Name ?? alert.Item.ToString();
+            string item = Resources?.GetItemById(alert.Item)?.Name ?? alert.Item.ToString();
             // Each sound is logged with whose purchase it was, so a sound nobody expected can be traced.
             ChatSendDiagnostics.Shared.Report(
                 "item-sound",

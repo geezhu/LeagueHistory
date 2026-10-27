@@ -1,3 +1,4 @@
+using League.Clients;
 using League.Models;
 using League.Services;
 using static League.FormMain;
@@ -11,14 +12,20 @@ namespace League.Managers
         private IReadOnlyDictionary<Keys, GameHotkeyAction> _actions = new Dictionary<Keys, GameHotkeyAction>();
         private bool _disposed;
 
+        private readonly LcuSession? _lcu;
+
+        // 未注入时每次取当前的 Globals.lcuClient。
+        private LcuSession Lcu => _lcu ?? Globals.lcuClient;
+
         public event Action? OnMyTeamHotkey;
         public event Action? OnFullTeamHotkey;
         public event Action? OnChampSelectF7;
 
         /// <summary>Nothing is registered until <see cref="ApplyConfig"/> names the shortcuts.</summary>
-        public HotkeyManager(FormMain mainForm)
+        public HotkeyManager(FormMain mainForm, LcuSession? lcu = null)
         {
             _mainForm = mainForm ?? throw new ArgumentNullException(nameof(mainForm));
+            _lcu = lcu;
             Services.ChatSendDiagnostics.Shared.Report(
                 "permission",
                 Services.GameInputService.HasInputPermission()
@@ -133,7 +140,7 @@ namespace League.Managers
         {
             try
             {
-                string phase = await Task.Run(async () => await Globals.lcuClient.GetGameflowPhase())
+                string phase = await Task.Run(async () => await Lcu.GetGameflowPhase())
                     .WaitAsync(TimeSpan.FromSeconds(3));
                 AppLog.Shared.State(LogCategory.Automation, "hotkey-phase", "正常");
                 return phase;

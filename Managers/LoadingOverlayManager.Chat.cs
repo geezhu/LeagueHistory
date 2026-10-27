@@ -201,7 +201,7 @@ internal sealed partial class LoadingOverlayManager
         var entries = AugmentChatMessage.Select(
             rows,
             request.Augments ?? [],
-            id => FormMain.Globals.resLoading?.GetAugmentById(id)?.Name
+            id => Resources?.GetAugmentById(id)?.Name
         );
         if (entries.Length == 0)
         {
