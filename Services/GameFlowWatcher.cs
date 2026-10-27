@@ -164,7 +164,7 @@ namespace League.Services
                         _autoPickService.Stop();
                         _cardDisplayService.ClearSnapshots();
                         Debug.WriteLine($"[GameEnd Trigger] 检测到结束阶段: {phase}, previous={previousPhase}");
-                        int queueId = int.TryParse(Globals.CurrGameMod, out int parsedQueue) ? parsedQueue : 0;
+                        int queueId = int.TryParse(_host.GameMode, out int parsedQueue) ? parsedQueue : 0;
                         await HandleGameEnd(previousPhase); // 即使 previousPhase 为空也尝试处理
                         // 游戏一结束就打开面板，每局一次；赛后点赞界面可能停留近一分钟，不等结算界面。
                         if (
@@ -181,7 +181,7 @@ namespace League.Services
                         _cardDisplayService.ClearSnapshots();
                         if (_cleanupService.ShouldReturnToLobby())
                         {
-                            Debug.WriteLine($"[Lobby] 检测到刚结束游戏，开始返回模式 {Globals.CurrGameMod}");
+                            Debug.WriteLine($"[Lobby] 检测到刚结束游戏，开始返回模式 {_host.GameMode}");
 
                             await _cleanupService.ReturnToSpecificLobbyAsync();
                         }
@@ -258,11 +258,11 @@ namespace League.Services
             if (shouldHandle)
             {
                 // 给游戏结束打一个标记
-                if (!string.IsNullOrEmpty(Globals.CurrGameMod))
+                if (!string.IsNullOrEmpty(_host.GameMode))
                 {
                     _cleanupService.MarkGameJustEnded();
 
-                    Debug.WriteLine($"[HandleGameEnd] 已标记游戏结束，等待Lobby后返回模式 {Globals.CurrGameMod}");
+                    Debug.WriteLine($"[HandleGameEnd] 已标记游戏结束，等待Lobby后返回模式 {_host.GameMode}");
                 }
 
                 await _cleanupService.HandleGameEndAsync(previousPhase);

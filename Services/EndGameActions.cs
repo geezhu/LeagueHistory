@@ -12,10 +12,13 @@ namespace League.Services
     public class EndGameActions
     {
         private readonly LcuSession _lcuSession;
+        private readonly Func<string?> _gameMode;
 
-        public EndGameActions(LcuSession lcuSession)
+        /// <param name="gameMode">The current game's queue id; the global one unless the caller supplies its own.</param>
+        public EndGameActions(LcuSession lcuSession, Func<string?>? gameMode = null)
         {
             _lcuSession = lcuSession ?? throw new ArgumentNullException(nameof(lcuSession));
+            _gameMode = gameMode ?? (() => Globals.CurrGameMod);
         }
 
         private async Task PostAsync(string endpoint, object? body = null)
@@ -82,11 +85,8 @@ namespace League.Services
             {
                 await Task.Delay(500);
 
-                if (
-                    !string.IsNullOrEmpty(Globals.CurrGameMod)
-                    && int.TryParse(Globals.CurrGameMod, out int queueId)
-                    && queueId > 0
-                )
+                string? gameMode = _gameMode();
+                if (!string.IsNullOrEmpty(gameMode) && int.TryParse(gameMode, out int queueId) && queueId > 0)
                 {
                     await PostAsync("/lol-lobby/v2/lobby", new { queueId });
                     Debug.WriteLine($"[EndGameActions] ✅ 返回指定模式大厅 queueId = {queueId}");
@@ -94,7 +94,7 @@ namespace League.Services
                 else
                 {
                     await PostAsync("/lol-gameflow/v1/session/request-lobby");
-                    Debug.WriteLine("[EndGameActions] ⚠️ CurrGameMod为空，使用通用返回大厅");
+                    Debug.WriteLine("[EndGameActions] ⚠️ 游戏模式为空，使用通用返回大厅");
                 }
             }
             catch (Exception ex)

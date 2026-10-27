@@ -520,8 +520,7 @@ namespace League
                 return;
             }
 
-            Globals.CurrentPuuid = puuid;
-            Globals.CurrentSummonerName = summoner["gameName"]?.ToString();
+            Globals.SetCurrentSummoner(puuid, summoner["gameName"]?.ToString());
 
             _chatMessageBuilder?.SetMyPuuid(Globals.CurrentPuuid);
 
@@ -1084,10 +1083,28 @@ namespace League
             public static LcuSession lcuClient = new LcuSession();
             public static SgpSession sgpClient = new SgpSession();
             public static ResourceLoading resLoading = new ResourceLoading();
-            public static string? CurrentSummonerId;
-            public static string? CurrentPuuid;
             public static string? CurrGameMod;
-            public static string? CurrentSummonerName; // 纯 displayName（不带 #）
+
+            // 当前玩家的 PUUID 和名称总是一起换：读到的一对不会一半属于上一个账号。
+            private sealed record PlayerIdentity(string? Puuid, string? Name);
+
+            private static volatile PlayerIdentity _currentPlayer = new(null, null);
+
+            public static string? CurrentPuuid
+            {
+                get => _currentPlayer.Puuid;
+                set => _currentPlayer = _currentPlayer with { Puuid = value };
+            }
+
+            /// <summary>纯 displayName（不带 #）。</summary>
+            public static string? CurrentSummonerName
+            {
+                get => _currentPlayer.Name;
+                set => _currentPlayer = _currentPlayer with { Name = value };
+            }
+
+            public static void SetCurrentSummoner(string? puuid, string? name) =>
+                _currentPlayer = new PlayerIdentity(puuid, name);
 
             // 新增这行：全局保存 WebSocket 客户端
             //public static LcuWebSocketClient? WsClient;

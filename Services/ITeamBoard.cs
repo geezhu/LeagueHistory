@@ -15,6 +15,9 @@ public interface ITeamBoard
 
     JArray? CachedEnemyTeam { get; set; }
 
+    /// <summary>当前对局的队列 ID（字符串）；游戏结束后用它回到同模式大厅，没有对局时为空。</summary>
+    string? GameMode { get; set; }
+
     /// <summary>撤掉等待提示并显示两队卡片布局。</summary>
     void ShowTeamsLayout();
 

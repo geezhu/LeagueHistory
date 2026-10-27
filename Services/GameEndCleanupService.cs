@@ -30,7 +30,7 @@ namespace League.Services
             _host = host;
             _cardManager = cardManager;
             _uiManager = uiManager;
-            _endGameActions = new EndGameActions(Globals.lcuClient);
+            _endGameActions = new EndGameActions(Globals.lcuClient, () => host.GameMode);
         }
 
         public async Task HandleGameEndAsync(string? previousPhase)

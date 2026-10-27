@@ -27,6 +27,8 @@ public sealed class FakeGameFlowHost : IGameFlowHost
 
     public JArray? CachedEnemyTeam { get; set; }
 
+    public string? GameMode { get; set; }
+
     public Control Window => throw new NotSupportedException("The fake host has no window.");
 
     public LeagueConfig? GetAppConfig()

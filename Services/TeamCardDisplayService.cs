@@ -271,12 +271,12 @@ public sealed class TeamCardDisplayService
         }
 
         // Returning to the lobby after the game needs the client's own queue; the cards use the one for statistics.
-        Globals.CurrGameMod = data?["queue"]?.Value<string>("id") ?? "";
+        _board.GameMode = data?["queue"]?.Value<string>("id") ?? "";
         string queue = GameQueues.ForHistory(data);
         AppLog.Shared.State(
             LogCategory.Game,
             "game-queue",
-            $"对局队列 {Globals.CurrGameMod}（统计按 {queue}），双方 {one.Count}+{two.Count} 人"
+            $"对局队列 {_board.GameMode}（统计按 {queue}），双方 {one.Count}+{two.Count} 人"
         );
         var resolved = RoomPlayerLoader.ResolveGameTeams((JObject)data!, liveTeams);
         var ours = inOne ? resolved.One : resolved.Two;

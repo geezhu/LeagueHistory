@@ -8,16 +8,16 @@ namespace League.Services
 {
     public class GameChatSender
     {
-        private readonly FormMain _mainForm;
+        private readonly IChatSendHost _host;
         private ChatMessageBuilder? _chatMessageBuilder;
         private bool _isSendingMessage = false;
 
         private const int MaxWaitMs = 1000;
         private const int RetryIntervalMs = 350;
 
-        public GameChatSender(FormMain mainForm, ChatMessageBuilder? chatMessageBuilder)
+        public GameChatSender(IChatSendHost host, ChatMessageBuilder? chatMessageBuilder)
         {
-            _mainForm = mainForm ?? throw new ArgumentNullException(nameof(mainForm));
+            _host = host ?? throw new ArgumentNullException(nameof(host));
             _chatMessageBuilder = chatMessageBuilder;
         }
 
@@ -41,7 +41,7 @@ namespace League.Services
                 progress?.Invoke(stage, message);
             }
 
-            if (_mainForm.IsDisposed || !CanStartSend(Report, stillCurrent, cancellationToken))
+            if (_host.IsClosing || !CanStartSend(Report, stillCurrent, cancellationToken))
             {
                 return;
             }
@@ -53,7 +53,7 @@ namespace League.Services
             {
                 Report("loading", "正在读取对局和统计数据，最长等待 25 秒。");
                 var messages = await build(timeout.Token);
-                if (messages.Count == 0 || _mainForm.IsDisposed)
+                if (messages.Count == 0 || _host.IsClosing)
                 {
                     return;
                 }
@@ -175,7 +175,7 @@ namespace League.Services
                 {
                     var current = GameInputService.GetGameForegroundState();
                     stopped =
-                        _mainForm.IsDisposed ? "程序正在关闭"
+                        _host.IsClosing ? "程序正在关闭"
                         : timeout.IsCancellationRequested ? "发送超时"
                         : stillCurrent?.Invoke() == false ? "对局或发送请求已变化"
                         : !current.IsGame ? current.Reason
@@ -210,16 +210,16 @@ namespace League.Services
 
             if (!isCustomMode)
             {
-                var myTeam = _mainForm._cachedMyTeam;
+                var myTeam = _host.CachedMyTeam;
                 if (myTeam == null || myTeam.Count == 0)
                 {
                     var session = await Globals.lcuClient.GetChampSelectSession();
                     if (session != null)
                     {
-                        _mainForm._cachedMyTeam = session["myTeam"] as JArray;
+                        _host.CachedMyTeam = session["myTeam"] as JArray;
                     }
 
-                    myTeam = _mainForm._cachedMyTeam;
+                    myTeam = _host.CachedMyTeam;
                 }
 
                 if (myTeam == null || myTeam.Count == 0)
@@ -269,11 +269,11 @@ namespace League.Services
                 return;
             }
 
-            var config = _mainForm.GetAppConfig();
+            var config = _host.GetAppConfig();
             bool useChampionName = config?.UseChampionNameWhenSending ?? true;
 
-            JArray? myTeam = await EnsureTeamDataReadyAsync(_mainForm._cachedMyTeam, true);
-            JArray? enemyTeam = isFullTeam ? await EnsureTeamDataReadyAsync(_mainForm._cachedEnemyTeam, false) : null;
+            JArray? myTeam = await EnsureTeamDataReadyAsync(_host.CachedMyTeam, true);
+            JArray? enemyTeam = isFullTeam ? await EnsureTeamDataReadyAsync(_host.CachedEnemyTeam, false) : null;
 
             if (myTeam?.Count == 0 || (isFullTeam && enemyTeam?.Count == 0))
             {
@@ -326,7 +326,7 @@ namespace League.Services
             {
                 attempt++;
                 var infos =
-                    _mainForm._playerCardManager?.GetAllCachedPlayerInfos() ?? new Dictionary<long, PlayerMatchInfo>();
+                    _host.CachedPlayerInfos;
 
                 readyCount = 0;
                 foreach (var p in team)
@@ -358,16 +358,8 @@ namespace League.Services
 
         private async Task<(bool isCustomMode, string msg)> GetUiSendStateAsync()
         {
-            bool isCustomMode = false;
-            string msg = "";
-
-            await _mainForm.InvokeIfRequiredAsync(async () =>
-            {
-                isCustomMode = _mainForm.GetSendMode();
-                msg = _mainForm.GetCustomSendContent();
-            });
-
-            return (isCustomMode, msg);
+            var (isCustomMode, content) = await _host.ReadSendSettingsAsync();
+            return (isCustomMode, content);
         }
 
         private async Task SendMessageAsync(string msg, bool isChampSelect)
