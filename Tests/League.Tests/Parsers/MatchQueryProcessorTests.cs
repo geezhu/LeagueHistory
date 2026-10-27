@@ -1,3 +1,6 @@
+using League.Clients;
+using League.Managers;
+using League.Models;
 using League.Parsers;
 using League.Tests.Support;
 using Newtonsoft.Json.Linq;
@@ -5,32 +8,20 @@ using Newtonsoft.Json.Linq;
 namespace League.Tests.Parsers;
 
 /// <summary>
-/// The processor that turns a player card into a player's history. Only the checks reachable through the public
-/// surface are migrated here.
+/// The processor that turns a player card into a player's history. Its resources, data fetcher, failed-card factory
+/// and cache come in through the constructor, so the hidden-player rule, the cache hit and the retry give-up path are
+/// driven through the public surface. The behaviour averages and the rank text sit behind a successful fetch and are
+/// still checked by <c>Tests/StatisticsChecks/MatchQueryProcessorChecks.cs</c>.
 /// <para>
-/// Everything past <c>EnsureFactoryInitialized</c> cannot be reached from a test without injecting a
-/// <c>PlayerCardManager</c>, and the only way to do that is the internal <c>SetPlayerCardManager</c>. That takes out
-/// the hidden-player rule, the history size reaching the data layer, the cache hit, the champion name and avatar
-/// lookups, the behaviour averages and the rank text — all of which
-/// <c>Tests/StatisticsChecks/MatchQueryProcessorChecks.cs</c> still drives through reflection. Migrating those needs
-/// a public seam on the processor first.
-/// </para>
-/// <para>
-/// The expectations come from that same check class. This class joins the process-wide state collection because it
-/// constructs a processor, which owns a process-wide image cache and writes through <c>AppLog.Shared</c> when a fetch
-/// fails. It deliberately does not swap <c>Globals</c>: no code it can reach reads it, because the factory guard
-/// throws before the champion and queue lookups.
+/// This class joins the process-wide state collection because the processor owns a process-wide image cache and writes
+/// through <c>AppLog.Shared</c> when a fetch fails. Every dependency a test reaches is injected, so it does not swap
+/// <c>Globals</c>. The anonymous player plugin is pinned to "absent" because a development machine may have the real
+/// DLL installed, which would answer for hidden cards.
 /// </para>
 /// </summary>
 [Collection(EnvironmentCollection.Name)]
 public class MatchQueryProcessorTests
 {
-    /// <summary>
-    /// The whole no-argument surface at once: a processor can be built and both cache-clearing entry points accept a
-    /// call on it. <c>SetMatchHistoryCount</c> forwards to <c>ClearPlayerMatchCache</c>, so a broken cache would
-    /// surface here. Which size it settles on, and what the cache does with a filled entry, are not observable from
-    /// outside — see the gap note.
-    /// </summary>
     [Fact]
     public void PublicSurface_NoArguments_IsAccepted()
     {
@@ -45,7 +36,7 @@ public class MatchQueryProcessorTests
     [Fact]
     public async Task FetchPlayerMatchInfoAsync_MissingPlayerCard_IsRefused()
     {
-        var processor = new MatchQueryProcessor();
+        var processor = NewProcessor();
 
         await Assert.ThrowsAsync<ArgumentNullException>(() => processor.FetchPlayerMatchInfoAsync(null!));
     }
@@ -53,7 +44,7 @@ public class MatchQueryProcessorTests
     [Fact]
     public async Task FetchPlayerMatchInfoAsync_CancelledRead_IsRefused()
     {
-        var processor = new MatchQueryProcessor();
+        var processor = NewProcessor();
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
 
@@ -62,44 +53,130 @@ public class MatchQueryProcessorTests
         );
     }
 
-    [Fact]
-    public async Task FetchPlayerMatchInfoAsync_WithoutACardManager_RefusesToFetch()
+    [Theory]
+    [InlineData(0, "a-real-puuid")]
+    [InlineData(7, "")]
+    [InlineData(7, "OBFUSCATED_abc")]
+    [InlineData(7, "HIDDEN_abc")]
+    public async Task FetchPlayerMatchInfoAsync_UnidentifiableCard_ReturnsHiddenCard(long summonerId, string puuid)
     {
-        var processor = new MatchQueryProcessor();
+        var processor = NewProcessor();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            processor.FetchPlayerMatchInfoAsync(PlayerCard(7, "p-0000000001"))
-        );
+        var info = await processor.FetchPlayerMatchInfoAsync(PlayerCard(summonerId, puuid));
+
+        Assert.Equal("隐藏玩家", info.Player.GameName);
     }
 
-    /// <summary>
-    /// The safe layer swallows the inner failure and gives up on the factory instead, which without a card manager is
-    /// null. The thrown <see cref="NullReferenceException"/> is the evidence that a summary attempt happened: a
-    /// cancelled read or a refused argument would have surfaced as their own type instead.
-    /// </summary>
     [Fact]
-    public async Task SafeFetchPlayerMatchInfoAsync_WithoutACardManager_TakesTheRetryPath()
+    public async Task FetchPlayerMatchInfoAsync_MarkedHidden_ReturnsHiddenCard()
     {
-        var processor = new MatchQueryProcessor();
+        var processor = NewProcessor();
+        var card = PlayerCard(7, "a-real-puuid");
+        card["nameVisibilityType"] = "HIDDEN";
 
-        await Assert.ThrowsAsync<NullReferenceException>(() =>
-            processor.SafeFetchPlayerMatchInfoAsync(PlayerCard(7, "p-0000000001"), retryTimes: 0)
-        );
+        var info = await processor.FetchPlayerMatchInfoAsync(card);
+
+        Assert.Equal("隐藏玩家", info.Player.GameName);
     }
 
-    /// <summary>
-    /// A card the client marks hidden returns before the retry loop, so the two paths are told apart by where the
-    /// factory is reached from rather than by how long either one waits.
-    /// </summary>
     [Fact]
-    public async Task SafeFetchPlayerMatchInfoAsync_HiddenCard_DoesNotTakeTheRetryPath()
+    public async Task FetchPlayerMatchInfoAsync_CachedPlayer_ReturnsCopyForTheAskedChampion()
     {
-        var processor = new MatchQueryProcessor();
+        var cache = new PlayerMatchCacheManager();
+        var cached = CachedPlayer(7, "p-0000000001");
+        cache.CachePlayerMatch(7, ":20", cached);
+        var processor = NewProcessor(cache: cache);
+
+        var hit = await processor.FetchPlayerMatchInfoAsync(PlayerCard(7, "p-0000000001"), queueOverride: "");
+
+        Assert.NotSame(cached, hit);
+        Assert.Equal(103, hit.Player.ChampionId);
+        Assert.Equal("p-0000000001", hit.Player.Puuid);
+    }
+
+    [Fact]
+    public async Task FetchPlayerMatchInfoAsync_CachedPlayer_ReportsTheCacheHitStages()
+    {
+        var cache = new PlayerMatchCacheManager();
+        cache.CachePlayerMatch(7, ":20", CachedPlayer(7, "p-0000000001"));
+        var processor = NewProcessor(cache: cache);
+        var stages = new List<string>();
+
+        await processor.FetchPlayerMatchInfoAsync(PlayerCard(7, "p-0000000001"), queueOverride: "", stage: stages.Add);
+
+        Assert.Equal(["queue", "cache-hit"], stages);
+    }
+
+    [Fact]
+    public async Task FetchPlayerMatchInfoAsync_CachedPlayerWithQueueOverride_CarriesNoAvatar()
+    {
+        var cache = new PlayerMatchCacheManager();
+        cache.CachePlayerMatch(7, ":20", CachedPlayer(7, "p-0000000001"));
+        var processor = NewProcessor(cache: cache);
+
+        var hit = await processor.FetchPlayerMatchInfoAsync(PlayerCard(7, "p-0000000001"), queueOverride: "");
+
+        Assert.Null(hit.Player.Avatar);
+    }
+
+    [Fact]
+    public void ClearPlayerMatchCache_FilledCache_DropsTheCachedPlayer()
+    {
+        var cache = new PlayerMatchCacheManager();
+        cache.CachePlayerMatch(7, ":20", CachedPlayer(7, "p-0000000001"));
+        var processor = NewProcessor(cache: cache);
+
+        processor.ClearPlayerMatchCache();
+
+        Assert.False(cache.TryGetPlayerMatch(7, ":20", out _));
+    }
+
+    [Fact]
+    public async Task SafeFetchPlayerMatchInfoAsync_HiddenCard_ReturnsHiddenCardWithoutRetrying()
+    {
+        var processor = NewProcessor();
         var hidden = PlayerCard(7, "p-0000000001");
         hidden["nameVisibilityType"] = "HIDDEN";
 
-        await Assert.ThrowsAsync<NullReferenceException>(() => processor.SafeFetchPlayerMatchInfoAsync(hidden));
+        var info = await processor.SafeFetchPlayerMatchInfoAsync(hidden);
+
+        Assert.Equal("隐藏玩家", info.Player.GameName);
     }
+
+    [Fact]
+    public async Task SafeFetchPlayerMatchInfoAsync_ClientNotConnected_GivesUpWithFailedCard()
+    {
+        var processor = NewProcessor();
+
+        var info = await processor.SafeFetchPlayerMatchInfoAsync(PlayerCard(7, "p-0000000001"), retryTimes: 0);
+
+        Assert.Equal("失败", info.Player.GameName);
+    }
+
+    private static MatchQueryProcessor NewProcessor(PlayerMatchCacheManager? cache = null)
+    {
+        var resources = new FakeGameResources();
+        return new MatchQueryProcessor(
+            resources,
+            new PlayerMatchDataFetcher(new LcuSession(), null),
+            new PlayerCardFactory(resources),
+            cache,
+            () => null
+        );
+    }
+
+    private static PlayerMatchInfo CachedPlayer(long summonerId, string puuid) =>
+        new()
+        {
+            Player = new PlayerInfo
+            {
+                SummonerId = summonerId,
+                Puuid = puuid,
+                GameName = "甲",
+                ChampionId = 1,
+            },
+            WinHistory = [true, false],
+        };
 
     private static JObject PlayerCard(long summonerId, string puuid) =>
         new()

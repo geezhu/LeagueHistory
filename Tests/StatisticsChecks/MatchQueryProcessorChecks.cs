@@ -1,7 +1,5 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using League.Controls;
-using League.Managers;
 using League.Models;
 using League.Parsers;
 using Newtonsoft.Json.Linq;
@@ -10,7 +8,7 @@ using static StatisticsCheckSupport;
 /// <summary>
 /// The processor that turns a player card into a player's history: the hidden-player rule, the history size, the
 /// cached copy handed back for a new champion, the behaviour summary derived from recent games and the rank text.
-/// The card manager is stood in for, so nothing reaches the client.
+/// Nothing reaches the client.
 /// </summary>
 internal static class MatchQueryProcessorChecks
 {
@@ -22,7 +20,7 @@ internal static class MatchQueryProcessorChecks
         BehaviourChecks();
         RankTextChecks();
         Console.WriteLine(
-            "PASS: the history size, the missing card manager guard, the hidden-player rule, the cached copy, "
+            "PASS: the history size, the hidden-player rule, the cached copy, "
                 + "the behaviour averages and the rank text."
         );
     }
@@ -36,15 +34,6 @@ internal static class MatchQueryProcessorChecks
         Check(HistoryCount(processor) == 20, "An unsupported history size falls back to twenty");
         processor.SetMatchHistoryCount(50);
         Check(HistoryCount(processor) == 50, "The size can be set again");
-
-        Check(
-            Fails(processor, "EnsureFactoryInitialized", typeof(InvalidOperationException)),
-            "A processor without a card manager refuses to fetch anything"
-        );
-
-        SetManager.Invoke(processor, [RuntimeHelpers.GetUninitializedObject(typeof(PlayerCardManager))]);
-        EnsureFactory.Invoke(processor, null);
-        Check(true, "A processor with a card manager is ready");
 
         Check(await Rejects(() => processor.FetchPlayerMatchInfoAsync(null!)), "A missing player card is refused");
 
@@ -72,7 +61,6 @@ internal static class MatchQueryProcessorChecks
     private static async Task CacheHitChecks()
     {
         var processor = new MatchQueryProcessor();
-        SetManager.Invoke(processor, [RuntimeHelpers.GetUninitializedObject(typeof(PlayerCardManager))]);
         var cache = (PlayerMatchCacheManager)CacheField.GetValue(processor)!;
         var cached = new PlayerMatchInfo
         {
@@ -175,19 +163,6 @@ internal static class MatchQueryProcessorChecks
 
     private static int HistoryCount(MatchQueryProcessor processor) => (int)HistoryCountField.GetValue(processor)!;
 
-    private static bool Fails(MatchQueryProcessor processor, string method, Type expected)
-    {
-        try
-        {
-            Method(method).Invoke(processor, null);
-            return false;
-        }
-        catch (TargetInvocationException ex)
-        {
-            return ex.InnerException?.GetType() == expected;
-        }
-    }
-
     private static async Task<bool> Rejects(Func<Task> action)
     {
         try
@@ -204,16 +179,9 @@ internal static class MatchQueryProcessorChecks
     private static MethodInfo Method(string name) =>
         typeof(MatchQueryProcessor).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-    private static readonly MethodInfo EnsureFactory = Method("EnsureFactoryInitialized");
-
     private static readonly MethodInfo Behaviour = Method("CalculatePlayerBehavior");
 
     private static readonly MethodInfo FormatRank = Method("GetFormattedRank");
-
-    private static readonly MethodInfo SetManager = typeof(MatchQueryProcessor).GetMethod(
-        "SetPlayerCardManager",
-        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public
-    )!;
 
     private static readonly MethodInfo Hidden = typeof(MatchQueryProcessor).GetMethod(
         "IsHiddenPlayer",

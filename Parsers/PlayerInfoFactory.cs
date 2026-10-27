@@ -1,21 +1,24 @@
-﻿using League.Managers;
+﻿using League.Infrastructure;
+using League.Managers;
 using League.Models;
-using static League.FormMain;
 
 namespace League.Parsers
 {
     public class PlayerInfoFactory
     {
-        private readonly PlayerCardManager _playerCardManager;
+        private readonly PlayerCardFactory _failedCards;
+        private readonly Func<IGameResources> _resources;
 
-        public PlayerInfoFactory(PlayerCardManager playerCardManager)
+        // resources 用委托：未注入资源时调用方每次取当前的 Globals.resLoading。
+        public PlayerInfoFactory(PlayerCardFactory failedCards, Func<IGameResources> resources)
         {
-            _playerCardManager = playerCardManager;
+            _failedCards = failedCards;
+            _resources = resources;
         }
 
         public PlayerMatchInfo CreateHiddenPlayerInfo(long summonerId, int championId)
         {
-            string championName = Globals.resLoading.GetChampionById(championId)?.Name ?? "Unknown";
+            string championName = _resources().GetChampionById(championId)?.Name ?? "Unknown";
             Image championIcon = LoadDefaultImage();
 
             return new PlayerMatchInfo
@@ -40,7 +43,7 @@ namespace League.Parsers
 
         public PlayerMatchInfo CreateFailedPlayerInfo(long summonerId, int championId)
         {
-            return _playerCardManager.CreateFailedPlayerInfo(summonerId, championId);
+            return _failedCards.CreateFailedPlayerInfo(summonerId, championId);
         }
 
         private Image LoadDefaultImage()

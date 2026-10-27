@@ -20,10 +20,10 @@ namespace League.Parsers
         private readonly MatchDataParser _parser;
         private readonly PlayerMatchCacheManager _cacheManager;
 
-        // PlayerInfoFactory 不设为 readonly，因为需要延迟初始化
-        private PlayerInfoFactory _factory;
+        private readonly PlayerInfoFactory _factory;
 
-        private PlayerCardManager _playerCardManager;
+        // 隐藏玩家的战绩由可选的本机插件提供；返回 null 表示没有插件。
+        private readonly Func<NativeAnonymousPlayerPlugin?> _plugin;
         private int _matchHistoryCount = 20;
 
         public void SetMatchHistoryCount(int count)
@@ -43,27 +43,21 @@ namespace League.Parsers
         // 未注入时每次取当前的 Globals.resLoading：客户端重连会换掉它。
         private IGameResources Resources => _resources ?? Globals.resLoading;
 
-        public MatchQueryProcessor(IGameResources? resources = null)
+        // fetcher 和 failedCards 未注入时各自回退到 Globals，迁移完成后再去掉回退。
+        public MatchQueryProcessor(
+            IGameResources? resources = null,
+            PlayerMatchDataFetcher? fetcher = null,
+            PlayerCardFactory? failedCards = null,
+            PlayerMatchCacheManager? cache = null,
+            Func<NativeAnonymousPlayerPlugin?>? plugin = null
+        )
         {
             _resources = resources;
-            _fetcher = new PlayerMatchDataFetcher();
+            _plugin = plugin ?? (() => AnonymousPlayerPluginLoader.Current);
+            _fetcher = fetcher ?? new PlayerMatchDataFetcher();
             _parser = new MatchDataParser();
-            _cacheManager = new PlayerMatchCacheManager();
-
-            // 构造函数中暂不创建 Factory，等 SetPlayerCardManager 时再初始化
-        }
-
-        /// <summary>
-        /// 必须在外部调用此方法注入 PlayerCardManager
-        /// </summary>
-        internal void SetPlayerCardManager(PlayerCardManager manager)
-        {
-            _playerCardManager = manager ?? throw new ArgumentNullException(nameof(manager));
-
-            // 在此处初始化 Factory
-            _factory = new PlayerInfoFactory(_playerCardManager);
-
-            Debug.WriteLine("[MatchQueryProcessor] PlayerCardManager 已注入，Factory 初始化完成");
+            _cacheManager = cache ?? new PlayerMatchCacheManager();
+            _factory = new PlayerInfoFactory(failedCards ?? new PlayerCardFactory(resources), () => Resources);
         }
 
         public async Task<PlayerMatchInfo> SafeFetchPlayerMatchInfoAsync(JToken playerData, int retryTimes = 2)
@@ -137,8 +131,6 @@ namespace League.Parsers
             {
                 throw new ArgumentNullException(nameof(playerData));
             }
-
-            EnsureFactoryInitialized(); // 确保 Factory 已初始化
 
             long summonerId = playerData["summonerId"]?.Value<long>() ?? 0;
             string puuid = playerData["puuid"]?.ToString() ?? "";
@@ -258,7 +250,7 @@ namespace League.Parsers
         // 没有插件时，名称隐藏的玩家只显示隐藏卡片，不重试也不查询战绩。
         private async Task<PlayerMatchInfo> FetchHiddenPlayerAsync(JToken playerData, long summonerId, int championId)
         {
-            if (AnonymousPlayerPluginLoader.Current == null)
+            if (_plugin() == null)
             {
                 return _factory.CreateHiddenPlayerInfo(summonerId, championId);
             }
@@ -283,7 +275,7 @@ namespace League.Parsers
             CancellationToken cancellationToken
         )
         {
-            var plugin = AnonymousPlayerPluginLoader.Current;
+            var plugin = _plugin();
             if (plugin == null)
             {
                 return null;
@@ -431,22 +423,6 @@ namespace League.Parsers
 
             b.ShortGameCount = shortCount;
             b.BehaviorSummary = BehaviorTags.Summary(b);
-        }
-
-        /// <summary>
-        /// 确保 Factory 已初始化，防止空引用
-        /// </summary>
-        private void EnsureFactoryInitialized()
-        {
-            if (_factory == null)
-            {
-                if (_playerCardManager == null)
-                {
-                    throw new InvalidOperationException("PlayerCardManager 未注入，请先调用 SetPlayerCardManager 方法");
-                }
-
-                _factory = new PlayerInfoFactory(_playerCardManager);
-            }
         }
 
         private string GetFormattedRank(Dictionary<string, RankedStats> rankedStats, string queueType)

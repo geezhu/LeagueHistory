@@ -19,7 +19,6 @@ public sealed class PlayerCardManager : IDisposable
     {
         _matchQueryProcessor = matchQueryProcessor;
         _uiManager = new PlayerCardUIManager(form);
-        matchQueryProcessor.SetPlayerCardManager(this);
         _loader = new RoomPlayerLoader(
             FetchAsync,
             _uiManager.DispatchAsync,

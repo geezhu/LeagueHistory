@@ -1,4 +1,5 @@
-﻿using League.Models;
+﻿using League.Infrastructure;
+using League.Models;
 using Newtonsoft.Json.Linq;
 using static League.FormMain;
 
@@ -6,12 +7,22 @@ namespace League.Managers
 {
     public class PlayerCardFactory
     {
+        private readonly IGameResources? _resources;
+
+        // 未注入时每次取当前的 Globals.resLoading。
+        private IGameResources Resources => _resources ?? Globals.resLoading;
+
+        public PlayerCardFactory(IGameResources? resources = null)
+        {
+            _resources = resources;
+        }
+
         public PlayerMatchInfo CreateLoadingPlayerInfo(JToken p)
         {
             long summonerId = p["summonerId"]?.Value<long>() ?? 0;
             int championId = p["championId"]?.Value<int>() ?? 0;
 
-            string championName = Globals.resLoading.GetChampionById(championId)?.Name ?? "Unknown";
+            string championName = Resources.GetChampionById(championId)?.Name ?? "Unknown";
 
             // 【关键修复】提前加载头像（隐藏玩家也需要）
             Image avatar = LoadErrorImage();
@@ -40,7 +51,7 @@ namespace League.Managers
 
         public PlayerMatchInfo CreateHiddenPlayerInfo(long summonerId, int championId)
         {
-            string championName = Globals.resLoading.GetChampionById(championId)?.Name ?? "未知英雄";
+            string championName = Resources.GetChampionById(championId)?.Name ?? "未知英雄";
             Image championIcon = LoadErrorImage();
 
             return new PlayerMatchInfo
@@ -65,7 +76,7 @@ namespace League.Managers
 
         public PlayerMatchInfo CreateFailedPlayerInfo(long summonerId, int championId, string puuid = "")
         {
-            string championName = Globals.resLoading.GetChampionById(championId)?.Name ?? "Unknown";
+            string championName = Resources.GetChampionById(championId)?.Name ?? "Unknown";
             Image championIcon = LoadErrorImage();
 
             if (summonerId == 0)
