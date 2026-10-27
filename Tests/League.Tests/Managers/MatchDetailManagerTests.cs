@@ -29,7 +29,7 @@ public class MatchDetailManagerTests : IClassFixture<MatchDetailManagerTests.Win
                         ShutdownTasks = new NoShutdownTask(),
                     }
                 );
-                Manager = new MatchDetailManager(Main);
+                Manager = new MatchDetailManager(Main, FormMain.Globals.lcuClient);
             });
         }
 

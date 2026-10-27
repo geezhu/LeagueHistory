@@ -14,12 +14,9 @@ namespace League.Managers
     public class MatchDetailManager
     {
         private readonly FormMain _form;
-        private readonly LcuSession? _lcu;
+        private readonly LcuSession _lcu;
 
-        // 未注入时每次取当前的 Globals.lcuClient。
-        private LcuSession Lcu => _lcu ?? Globals.lcuClient;
-
-        public MatchDetailManager(FormMain form, LcuSession? lcu = null)
+        public MatchDetailManager(FormMain form, LcuSession lcu)
         {
             _form = form;
             _lcu = lcu;
@@ -81,13 +78,13 @@ namespace League.Managers
                 return;
             }
 
-            switch (await Lcu.DownloadReplayAsync(matchInfo.GameId))
+            switch (await _lcu.DownloadReplayAsync(matchInfo.GameId))
             {
                 case ReplayDownloadResult.Success:
                 case ReplayDownloadResult.AlreadyExists:
                     matchInfo.IsReplayDownloaded = true;
                     matchPanel.Invalidate();
-                    if (!await Lcu.PlayReplayAsync(matchInfo.GameId))
+                    if (!await _lcu.PlayReplayAsync(matchInfo.GameId))
                     {
                         ShowReplayPlayError();
                     }
@@ -112,7 +109,7 @@ namespace League.Managers
         /// </summary>
         private async Task PlayExistingReplay(MatchInfo matchInfo)
         {
-            if (await Lcu.PlayReplayAsync(matchInfo.GameId))
+            if (await _lcu.PlayReplayAsync(matchInfo.GameId))
             {
                 MessageBox.Show("回放启动成功！", "播放成功", MessageBoxButtons.OK, MessageBoxIcon.Asterisk);
             }

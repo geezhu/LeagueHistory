@@ -1,3 +1,4 @@
+using League.Clients;
 using League.Managers;
 using static StatisticsCheckSupport;
 
@@ -40,7 +41,7 @@ internal static class MatchDetailManagerChecks
     public static void Run()
     {
         // The mode list does not touch the form, so the manager is built without one and no hotkey is ever armed.
-        var manager = new MatchDetailManager(null!);
+        var manager = new MatchDetailManager(null!, new LcuSession());
 
         Check(!manager.IsSummonersRiftOrAram(null!), "A missing queue tag has no detail view");
         Check(
