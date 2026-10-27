@@ -35,8 +35,8 @@ internal static class SkinBrowserSourceChecks
     public static async Task RunAsync()
     {
         string root = Temporary();
-        var previousSession = FormMain.Globals.lcuClient;
-        var previousResources = FormMain.Globals.resLoading;
+        var previousSession = LegacyGlobals.lcuClient;
+        var previousResources = LegacyGlobals.resLoading;
         try
         {
             await WithoutClientAsync(root);
@@ -45,8 +45,8 @@ internal static class SkinBrowserSourceChecks
         }
         finally
         {
-            FormMain.Globals.lcuClient = previousSession;
-            FormMain.Globals.resLoading = previousResources;
+            LegacyGlobals.lcuClient = previousSession;
+            LegacyGlobals.resLoading = previousResources;
             Cleanup(root);
         }
 
@@ -60,8 +60,8 @@ internal static class SkinBrowserSourceChecks
 
     private static async Task WithoutClientAsync(string root)
     {
-        FormMain.Globals.lcuClient = new LcuSession();
-        FormMain.Globals.resLoading = Resources(root, new Stub(Refusing), Champions());
+        LegacyGlobals.lcuClient = new LcuSession();
+        LegacyGlobals.resLoading = Resources(root, new Stub(Refusing), Champions());
         var source = Source(root);
 
         var models = await source.LoadAsync(new Dictionary<int, int>(), CancellationToken.None);
@@ -99,8 +99,8 @@ internal static class SkinBrowserSourceChecks
     private static async Task WithClientAsync(string root)
     {
         var stub = new Stub(Route);
-        FormMain.Globals.lcuClient = StubSession(stub);
-        FormMain.Globals.resLoading = Resources(root, stub, Champions());
+        LegacyGlobals.lcuClient = StubSession(stub);
+        LegacyGlobals.resLoading = Resources(root, stub, Champions());
         var source = Source(root);
 
         var models = await source.LoadAsync(new Dictionary<int, int> { [99] = 99001 }, CancellationToken.None);
@@ -278,8 +278,8 @@ internal static class SkinBrowserSourceChecks
 
     private static async Task ExpectOwnedAsync(string root, Stub stub, string message)
     {
-        FormMain.Globals.lcuClient = StubSession(stub);
-        FormMain.Globals.resLoading = Resources(root, stub, Champions());
+        LegacyGlobals.lcuClient = StubSession(stub);
+        LegacyGlobals.resLoading = Resources(root, stub, Champions());
         var models = await Source(root).LoadAsync(new Dictionary<int, int>(), CancellationToken.None);
         Check(models.Count == 4 && models.All(m => !m.IsOwned && m.Skins.Count == 1), message);
     }
@@ -292,8 +292,8 @@ internal static class SkinBrowserSourceChecks
         string splashes = Path.Combine(root, "splashes");
         Directory.CreateDirectory(tiles);
         Directory.CreateDirectory(splashes);
-        var source = new LcuSkinBrowserSource(FormMain.Globals.lcuClient, FormMain.Globals.resLoading);
-        Set(source, "_images", new SkinImageStore(() => FormMain.Globals.lcuClient.Client, tiles, splashes));
+        var source = new LcuSkinBrowserSource(LegacyGlobals.lcuClient, LegacyGlobals.resLoading);
+        Set(source, "_images", new SkinImageStore(() => LegacyGlobals.lcuClient.Client, tiles, splashes));
         return source;
     }
 

@@ -42,8 +42,8 @@ internal static class TeamCardDisplayChecks
 
     private static void Core()
     {
-        var previousSession = FormMain.Globals.lcuClient;
-        var previousResources = FormMain.Globals.resLoading;
+        var previousSession = LegacyGlobals.lcuClient;
+        var previousResources = LegacyGlobals.resLoading;
         var previousMod = FormMain.Globals.CurrGameMod;
         using var owner = new FormMain();
         ((IDisposable)HotkeyManager.GetValue(owner)!).Dispose();
@@ -52,18 +52,18 @@ internal static class TeamCardDisplayChecks
         {
             _ = owner.Handle; // the cards marshal every render through this window
             // An empty champion catalog keeps the conflicting-roster path deterministic even when a game is running.
-            FormMain.Globals.resLoading = new ResourceLoading();
+            LegacyGlobals.resLoading = new ResourceLoading();
             using var cards = new PlayerCardManager(
                 owner,
                 StatisticsCheckSupport.NewQueryProcessor(),
-                new PlayerCardFactory(FormMain.Globals.resLoading),
-                FormMain.Globals.lcuClient
+                new PlayerCardFactory(LegacyGlobals.resLoading),
+                LegacyGlobals.lcuClient
             );
             var service = new TeamCardDisplayService(
                 owner,
                 cards,
-                FormMain.Globals.lcuClient,
-                FormMain.Globals.resLoading
+                LegacyGlobals.lcuClient,
+                LegacyGlobals.resLoading
             );
             _service = service;
             ChampSelectEntry(owner, service);
@@ -75,8 +75,8 @@ internal static class TeamCardDisplayChecks
         }
         finally
         {
-            FormMain.Globals.lcuClient = previousSession;
-            FormMain.Globals.resLoading = previousResources;
+            LegacyGlobals.lcuClient = previousSession;
+            LegacyGlobals.resLoading = previousResources;
             FormMain.Globals.CurrGameMod = previousMod;
         }
 
@@ -302,34 +302,34 @@ internal static class TeamCardDisplayChecks
 
     private static void FailedRoster(PlayerCardManager cards, TeamCardDisplayService service)
     {
-        var previous = FormMain.Globals.lcuClient;
+        var previous = LegacyGlobals.lcuClient;
         using (var cancellation = new CancellationTokenSource())
         {
             // A session without its services: the first roster read throws instead of answering.
-            FormMain.Globals.lcuClient = new LcuSession();
+            LegacyGlobals.lcuClient = new LcuSession();
             var task = GameSessionTask(service, cards.Generation, cancellation.Token, false);
             Await(cancellation.CancelAsync());
             Await(task);
         }
-        FormMain.Globals.lcuClient = previous;
+        LegacyGlobals.lcuClient = previous;
         Check(true, "A failing roster read stops the load instead of retrying forever");
     }
 
     /// <summary>After a failed attempt the load waits, then gives up once a newer session exists.</summary>
     private static void AbandonedRoster(FormMain owner, PlayerCardManager cards, TeamCardDisplayService service)
     {
-        var previous = FormMain.Globals.lcuClient;
+        var previous = LegacyGlobals.lcuClient;
         owner._cachedMyTeam = new JArray(new JObject());
         try
         {
-            FormMain.Globals.lcuClient = new LcuSession();
+            LegacyGlobals.lcuClient = new LcuSession();
             var task = GameSessionTask(service, cards.Generation, CancellationToken.None, false);
             cards.BeginSession(); // The retry is abandoned while the failed attempt waits.
             Await(task);
         }
         finally
         {
-            FormMain.Globals.lcuClient = previous;
+            LegacyGlobals.lcuClient = previous;
         }
 
         Check(owner._cachedMyTeam!.Count == 1, "An abandoned load never touches the roster");
@@ -414,7 +414,7 @@ internal static class TeamCardDisplayChecks
         var session = new LcuSession();
         LcuSessionClient.SetValue(session, client);
         InitializeServices.Invoke(session, null);
-        FormMain.Globals.lcuClient = session;
+        LegacyGlobals.lcuClient = session;
         // The service got its session when it was built, so it is handed the new one.
         ServiceSession.SetValue(_service, session);
         return stub;

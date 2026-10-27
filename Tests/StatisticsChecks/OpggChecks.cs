@@ -307,7 +307,7 @@ internal static class OpggChecks
         CheckNavigation(type, flags);
         CheckFilters(view, type, flags);
         CheckRankings(view, form, type, flags);
-        var resource = League.FormMain.Globals.resLoading.Runes;
+        var resource = LegacyGlobals.resLoading.Runes;
         var savedStyles = resource.Styles.ToArray();
         try
         {
@@ -461,7 +461,7 @@ internal static class OpggChecks
     private static OpggBuild PrepareRuneStyles()
     {
         var build = OpggBuild.Parse(Fixture("aram"), new("global", "aram", "all", "none", 103));
-        var resource = League.FormMain.Globals.resLoading.Runes;
+        var resource = LegacyGlobals.resLoading.Runes;
         var plan = build.Runes[0];
         resource.Styles[plan.Primary] = new(
             plan.Primary,

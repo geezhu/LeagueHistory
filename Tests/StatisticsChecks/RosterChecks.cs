@@ -21,7 +21,7 @@ internal static class RosterChecks
         using var assistant = (Form)
             Activator.CreateInstance(
                 type,
-                new object[] { owner, League.FormMain.Globals.lcuClient, League.FormMain.Globals.resLoading }
+                new object[] { owner, LegacyGlobals.lcuClient, LegacyGlobals.resLoading }
             )!;
         ((System.Windows.Forms.Timer)type.GetField("_timer", flags)!.GetValue(assistant)!).Stop();
         int requests = 0;

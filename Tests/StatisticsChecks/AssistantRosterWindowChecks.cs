@@ -31,8 +31,8 @@ internal static class AssistantRosterWindowChecks
 
     public static void Run()
     {
-        var previousResources = FormMain.Globals.resLoading;
-        FormMain.Globals.resLoading = new ResourceLoading();
+        var previousResources = LegacyGlobals.resLoading;
+        LegacyGlobals.resLoading = new ResourceLoading();
         try
         {
             Rendering();
@@ -43,7 +43,7 @@ internal static class AssistantRosterWindowChecks
         }
         finally
         {
-            FormMain.Globals.resLoading = previousResources;
+            LegacyGlobals.resLoading = previousResources;
         }
 
         Console.WriteLine(

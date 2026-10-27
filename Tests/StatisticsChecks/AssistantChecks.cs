@@ -77,7 +77,7 @@ internal static class AssistantChecks
         using var assistant = (Form)
             Activator.CreateInstance(
                 type,
-                new object[] { owner, League.FormMain.Globals.lcuClient, League.FormMain.Globals.resLoading }
+                new object[] { owner, LegacyGlobals.lcuClient, LegacyGlobals.resLoading }
             )!;
         CheckFilters(assistant, type, flags);
         CheckNotices(assistant, type, flags);
@@ -337,7 +337,7 @@ internal static class AssistantChecks
         League.Models.OpggRunes[] schemes
     )
     {
-        var resources = League.FormMain.Globals.resLoading.Runes;
+        var resources = LegacyGlobals.resLoading.Runes;
         var original = resources.Runes.ToArray();
         resources.Runes.Clear();
         resources.Runes.Add(

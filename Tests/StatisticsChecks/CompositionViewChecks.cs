@@ -177,8 +177,8 @@ internal static class CompositionViewChecks
             Activator.CreateInstance(
                 type,
                 owner,
-                League.FormMain.Globals.lcuClient,
-                League.FormMain.Globals.resLoading
+                LegacyGlobals.lcuClient,
+                LegacyGlobals.resLoading
             )!;
         T Field<T>(string name) => (T)type.GetField(name, Flags)!.GetValue(assistant)!;
         void Set(string name, object value) => type.GetField(name, Flags)!.SetValue(assistant, value);

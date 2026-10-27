@@ -111,8 +111,8 @@ internal static class ProfilePresentationChecks
     private static void SummaryAndGallery()
     {
         Check(
-            League.FormMain.Globals.resLoading.GetChampionById(FirstChampion) == null
-                && League.FormMain.Globals.resLoading.GetChampionById(SecondChampion) == null,
+            LegacyGlobals.resLoading.GetChampionById(FirstChampion) == null
+                && LegacyGlobals.resLoading.GetChampionById(SecondChampion) == null,
             "Synthetic champions avoid public artwork requests."
         );
         var records = new JArray(Mastery(FirstChampion), Mastery(SecondChampion, 20000));

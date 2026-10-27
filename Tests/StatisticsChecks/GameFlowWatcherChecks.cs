@@ -41,7 +41,7 @@ internal static class GameFlowWatcherChecks
 
     private static void Core()
     {
-        var previous = FormMain.Globals.lcuClient;
+        var previous = LegacyGlobals.lcuClient;
         var previousMod = FormMain.Globals.CurrGameMod;
         var previousRefresh = RefreshState.ForceMatchRefresh;
         using var owner = new FormMain();
@@ -58,16 +58,16 @@ internal static class GameFlowWatcherChecks
             using var cards = new PlayerCardManager(
                 owner,
                 processor,
-                new PlayerCardFactory(FormMain.Globals.resLoading),
-                FormMain.Globals.lcuClient
+                new PlayerCardFactory(LegacyGlobals.resLoading),
+                LegacyGlobals.lcuClient
             );
             var watcher = new GameFlowWatcher(
                 owner,
                 ui,
                 cards,
                 processor,
-                FormMain.Globals.lcuClient,
-                FormMain.Globals.resLoading
+                LegacyGlobals.lcuClient,
+                LegacyGlobals.resLoading
             );
 
             NotReady(watcher, ui);
@@ -83,7 +83,7 @@ internal static class GameFlowWatcherChecks
         finally
         {
             ((AsyncPoller)LcuPoller.GetValue(owner)!).Stop();
-            FormMain.Globals.lcuClient = previous;
+            LegacyGlobals.lcuClient = previous;
             FormMain.Globals.CurrGameMod = previousMod;
             RefreshState.ForceMatchRefresh = previousRefresh;
         }
@@ -195,7 +195,7 @@ internal static class GameFlowWatcherChecks
         // The watcher's disconnect path asks the window to poll for a client again; without a connection manager that
         // poll fails immediately instead of looking for the player's real client process.
         ConnectionManager.SetValue(session, null);
-        FormMain.Globals.lcuClient = session;
+        LegacyGlobals.lcuClient = session;
     }
 
     private sealed class Stub : HttpMessageHandler

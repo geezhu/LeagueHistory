@@ -3,12 +3,12 @@ internal static class StatisticsCheckSupport
     /// <summary>A processor over the current globals; the checks that swap <c>Globals</c> do so before they call this.</summary>
     public static League.Parsers.MatchQueryProcessor NewQueryProcessor()
     {
-        var resources = League.FormMain.Globals.resLoading;
+        var resources = LegacyGlobals.resLoading;
         return new League.Parsers.MatchQueryProcessor(
             resources,
             new League.Parsers.PlayerMatchDataFetcher(
-                League.FormMain.Globals.lcuClient,
-                League.FormMain.Globals.sgpClient
+                LegacyGlobals.lcuClient,
+                LegacyGlobals.sgpClient
             ),
             new League.Managers.PlayerCardFactory(resources)
         );

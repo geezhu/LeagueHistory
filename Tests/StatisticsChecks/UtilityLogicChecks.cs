@@ -186,7 +186,7 @@ internal static class UtilityLogicChecks
 
     private static void QueueModeNames()
     {
-        var parser = new MatchDataParser(League.FormMain.Globals.resLoading);
+        var parser = new MatchDataParser(LegacyGlobals.resLoading);
         string Mode(string json) => (string)ExtractGameMode.Invoke(parser, [JObject.Parse(json)])!;
 
         Check(Mode("""{"queueId":420}""") == "单双排", "A ranked queue id names its mode");

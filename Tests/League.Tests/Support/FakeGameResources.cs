@@ -5,7 +5,7 @@ namespace League.Tests.Support;
 
 /// <summary>
 /// Answers every resource lookup with no image, a fixed champion name and spell and item names built from their ids, so a parser can run without
-/// <c>Globals.resLoading</c>, a client or the network.
+/// the main window's resources, a client or the network.
 /// </summary>
 public sealed class FakeGameResources : IGameResources
 {

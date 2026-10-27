@@ -19,10 +19,10 @@ namespace League
 {
     public partial class FormMain : Form, IGameServicesHost
     {
-        // 窗体创建时从 Globals 取一次会话和资源，之后窗体及其 partial 都用这三个字段。
-        private readonly LcuSession _lcu = Globals.lcuClient;
-        private readonly SgpSession _sgp = Globals.sgpClient;
-        private readonly ResourceLoading _resources = Globals.resLoading;
+        // 窗体拥有会话和资源：它把这三样传给自己创建的服务，并作为宿主交给窗体里的控件。
+        private readonly LcuSession _lcu = new();
+        private readonly SgpSession _sgp = new();
+        private readonly ResourceLoading _resources = new();
 
         LcuSession IGameServicesHost.Lcu => _lcu;
 
@@ -1115,9 +1115,6 @@ namespace League
         #region 静态全局类
         public static class Globals
         {
-            public static LcuSession lcuClient = new LcuSession();
-            public static SgpSession sgpClient = new SgpSession();
-            public static ResourceLoading resLoading = new ResourceLoading();
             public static string? CurrGameMod;
 
             // 当前玩家的 PUUID 和名称总是一起换：读到的一对不会一半属于上一个账号。

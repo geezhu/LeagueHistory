@@ -14,11 +14,11 @@ internal static class PlayerCardFactoryChecks
 {
     public static void Run()
     {
-        var previous = FormMain.Globals.resLoading;
+        var previous = LegacyGlobals.resLoading;
         try
         {
-            FormMain.Globals.resLoading = Resources();
-            var factory = new PlayerCardFactory(FormMain.Globals.resLoading);
+            LegacyGlobals.resLoading = Resources();
+            var factory = new PlayerCardFactory(LegacyGlobals.resLoading);
 
             Loading(factory);
             Hidden(factory);
@@ -26,7 +26,7 @@ internal static class PlayerCardFactoryChecks
         }
         finally
         {
-            FormMain.Globals.resLoading = previous;
+            LegacyGlobals.resLoading = previous;
         }
 
         Console.WriteLine(

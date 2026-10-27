@@ -1,3 +1,4 @@
+using League.Clients;
 using League.Managers;
 using League.Services;
 using League.Tests.Support;
@@ -29,7 +30,7 @@ public class MatchDetailManagerTests : IClassFixture<MatchDetailManagerTests.Win
                         ShutdownTasks = new NoShutdownTask(),
                     }
                 );
-                Manager = new MatchDetailManager(Main, FormMain.Globals.lcuClient);
+                Manager = new MatchDetailManager(Main, new LcuSession());
             });
         }
 

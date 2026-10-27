@@ -509,7 +509,7 @@ internal static class LoadingOverlayManagerChecks
 
     private static void ItemStatsEdges(Overlay overlay)
     {
-        var items = League.FormMain.Globals.resLoading.Items.Items;
+        var items = LegacyGlobals.resLoading.Items.Items;
         items.Add(
             new Item
             {
@@ -616,7 +616,7 @@ internal static class LoadingOverlayManagerChecks
         string file = Path.Combine(folder, "Lux.png");
         Directory.CreateDirectory(folder);
         WriteIcon(file);
-        var champions = League.FormMain.Globals.resLoading.Champions.Champions;
+        var champions = LegacyGlobals.resLoading.Champions.Champions;
         try
         {
             champions.Add(new Champion { Id = 99, Name = "Lux" });
@@ -1521,7 +1521,7 @@ internal static class LoadingOverlayManagerChecks
         /// <param name="slow">Whether the client answers late, so the poll can be interrupted.</param>
         public LcuStub(Func<HttpRequestMessage, HttpResponseMessage>? respond, bool slow = false)
         {
-            _original = League.FormMain.Globals.lcuClient;
+            _original = LegacyGlobals.lcuClient;
             var session = new LcuSession();
             if (respond != null)
             {
@@ -1536,13 +1536,13 @@ internal static class LoadingOverlayManagerChecks
                 replaced.Dispose();
             }
 
-            League.FormMain.Globals.lcuClient = session;
+            LegacyGlobals.lcuClient = session;
             Overlay.Repoint(session);
         }
 
         public void Dispose()
         {
-            League.FormMain.Globals.lcuClient = _original;
+            LegacyGlobals.lcuClient = _original;
             Overlay.Repoint(_original);
             _http?.Dispose();
         }
@@ -1572,6 +1572,9 @@ internal static class LoadingOverlayManagerChecks
             Manager = ReadField(Owner, "_loadingOverlay")!;
             Type = Manager.GetType();
             Live.Add(this);
+            // The form owns a session of its own; the stub the check put in place before building it replaces it.
+            Repoint(LegacyGlobals.lcuClient);
+            WriteField(Manager, "_resources", LegacyGlobals.resLoading);
             StopTimers();
             Config = new LeagueConfig { LoadingOverlayBackend = backend };
             WriteField(Owner, "_appConfig", Config);
@@ -1829,8 +1832,8 @@ internal static class LoadingOverlayManagerChecks
             // CommunityDragon is unreachable here, so recognition reads the stubbed client's champion data.
             var details = new OverlayChampionDetailService(
                 () => TimeSpan.FromMinutes(1),
-                League.FormMain.Globals.lcuClient,
-                League.FormMain.Globals.resLoading,
+                LegacyGlobals.lcuClient,
+                LegacyGlobals.resLoading,
                 chinese: new ChineseChampionData("16.20", new HttpClient(new StubHandler(_ => Missing())))
             );
             var field = typeof(OverlayChampionDetailService).GetField("_am", Flags)!;

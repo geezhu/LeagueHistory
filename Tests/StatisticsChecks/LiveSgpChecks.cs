@@ -86,7 +86,7 @@ internal static class LiveSgpChecks
         long expectedGameId = game["gameId"]?.Value<long>() ?? 0;
 
         var panel = (MatchListPanel)
-            await new MatchParserSgp(League.FormMain.Globals.resLoading).ParseGameToPanelFromSgpAsync(
+            await new MatchParserSgp(LegacyGlobals.resLoading).ParseGameToPanelFromSgpAsync(
                 game,
                 summonerId,
                 $"{name}#{tag}",
@@ -148,7 +148,7 @@ internal static class LiveSgpChecks
         JObject self =
             (game["participants"] as JArray)?.OfType<JObject>().FirstOrDefault(p => p["puuid"]?.ToString() == puuid)
             ?? new JObject();
-        var parsed = await new MatchParserSgp(League.FormMain.Globals.resLoading).ParseGameToPanelFromSgpAsync(
+        var parsed = await new MatchParserSgp(LegacyGlobals.resLoading).ParseGameToPanelFromSgpAsync(
             game,
             self["summonerId"]?.ToString() ?? "",
             $"{self["riotIdGameName"]?.ToString() ?? "玩家"}#{self["riotIdTagline"]?.ToString() ?? "0001"}",

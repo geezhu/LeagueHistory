@@ -149,7 +149,7 @@ internal static class MatchParsingChecks
     {
         var game = Game(2400, championId: 103);
         var panel = (MatchListPanel)
-            await new MatchParserSgp(League.FormMain.Globals.resLoading).ParseGameToPanelFromSgpAsync(
+            await new MatchParserSgp(LegacyGlobals.resLoading).ParseGameToPanelFromSgpAsync(
                 game,
                 "12345",
                 "测试玩家#0001",
@@ -189,7 +189,7 @@ internal static class MatchParsingChecks
         Check(info.RawGameData != null, "The whole game is kept for the detail view");
 
         var rich = (MatchListPanel)
-            await new MatchParserSgp(League.FormMain.Globals.resLoading).ParseGameToPanelFromSgpAsync(
+            await new MatchParserSgp(LegacyGlobals.resLoading).ParseGameToPanelFromSgpAsync(
                 RichGame(),
                 "12345",
                 "测试玩家#0001",
@@ -214,7 +214,7 @@ internal static class MatchParsingChecks
 
     private static async Task SgpFailureChecks()
     {
-        var parser = new MatchParserSgp(League.FormMain.Globals.resLoading);
+        var parser = new MatchParserSgp(LegacyGlobals.resLoading);
         Check(
             (await parser.ParseGameToPanelFromSgpAsync(null!, "1", "name", "tag", 0)).Size == new Size(0, 0),
             "A missing game yields the empty placeholder panel"
@@ -263,7 +263,7 @@ internal static class MatchParsingChecks
     }
 
     private static (string Mode, string QueueId) SgpMode(JObject game) =>
-        ((string, string))SgpExtractGameMode.Invoke(new MatchParserSgp(League.FormMain.Globals.resLoading), [game])!;
+        ((string, string))SgpExtractGameMode.Invoke(new MatchParserSgp(LegacyGlobals.resLoading), [game])!;
 
     private static JObject Game(int queueId, int championId)
     {
@@ -377,7 +377,7 @@ internal static class MatchParsingChecks
 
     private static string Tags(JArray? tags) => (string)MapGameTags.Invoke(Parser, [tags])!;
 
-    private static readonly MatchDataParser Parser = new(League.FormMain.Globals.resLoading);
+    private static readonly MatchDataParser Parser = new(LegacyGlobals.resLoading);
 
     private static readonly MethodInfo ExtractGameMode = typeof(MatchDataParser).GetMethod(
         "ExtractGameMode",

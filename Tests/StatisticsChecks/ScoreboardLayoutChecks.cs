@@ -65,8 +65,8 @@ internal static class ScoreboardLayoutChecks
         using var tips = new ToolTip();
         using var layout = new DetailedViewLayoutManager(
             tips,
-            League.FormMain.Globals.lcuClient,
-            League.FormMain.Globals.resLoading
+            LegacyGlobals.lcuClient,
+            LegacyGlobals.resLoading
         );
         var player = Player(12, 18);
         var tied = Player(12, 18);

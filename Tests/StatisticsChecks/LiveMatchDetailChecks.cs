@@ -71,7 +71,7 @@ internal static class LiveMatchDetailChecks
                 + $"teams={(full["teams"] as JArray)?.Count ?? 0}"
         );
 
-        var parsed = await new MatchDataParser(League.FormMain.Globals.resLoading).ParsePlayerMatchInfo(
+        var parsed = await new MatchDataParser(LegacyGlobals.resLoading).ParsePlayerMatchInfo(
             puuid,
             games,
             timeout.Token

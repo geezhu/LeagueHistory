@@ -31,8 +31,8 @@ internal static class AssistantSessionChecks
         SetOwner(owner, "_chatSender", null);
         SetOwner(owner, "_appConfig", new LeagueConfig());
         var league = new FakeLeague();
-        var previous = FormMain.Globals.lcuClient;
-        FormMain.Globals.lcuClient = StubSession(league);
+        var previous = LegacyGlobals.lcuClient;
+        LegacyGlobals.lcuClient = StubSession(league);
         try
         {
             var meta = CreateMetaFixtures();
@@ -49,7 +49,7 @@ internal static class AssistantSessionChecks
         }
         finally
         {
-            FormMain.Globals.lcuClient = previous;
+            LegacyGlobals.lcuClient = previous;
         }
         Console.WriteLine(
             "PASS: assistant champion-select transitions, mayhem overview fallbacks, rune notices and placement "
@@ -64,7 +64,7 @@ internal static class AssistantSessionChecks
         var assistant = (Form)
             Activator.CreateInstance(
                 Assistant,
-                new object[] { owner, League.FormMain.Globals.lcuClient, League.FormMain.Globals.resLoading }
+                new object[] { owner, LegacyGlobals.lcuClient, LegacyGlobals.resLoading }
             )!;
         Field<System.Windows.Forms.Timer>(assistant, "_timer").Stop();
         // Shown off screen so the buttons behave normally; placement never moves it while it is dragged.
@@ -402,7 +402,7 @@ internal static class AssistantSessionChecks
                     assistant,
                     new object[]
                     {
-                        FormMain.Globals.lcuClient!.Client!,
+                        LegacyGlobals.lcuClient!.Client!,
                         new OpggRunes(8000, 8100, Enumerable.Range(1, 9).ToArray(), 100, null),
                         "Ahri",
                         "电刑",
@@ -583,7 +583,7 @@ internal static class AssistantSessionChecks
         using var second = (Form)
             Activator.CreateInstance(
                 Assistant,
-                new object[] { owner, League.FormMain.Globals.lcuClient, League.FormMain.Globals.resLoading }
+                new object[] { owner, LegacyGlobals.lcuClient, LegacyGlobals.resLoading }
             )!;
         Field<System.Windows.Forms.Timer>(second, "_timer").Stop();
         var pending = new TaskCompletionSource();
