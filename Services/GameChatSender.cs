@@ -325,8 +325,7 @@ namespace League.Services
             while ((DateTime.Now - start).TotalMilliseconds < MaxWaitMs)
             {
                 attempt++;
-                var infos =
-                    _host.CachedPlayerInfos;
+                var infos = _host.CachedPlayerInfos;
 
                 readyCount = 0;
                 foreach (var p in team)
