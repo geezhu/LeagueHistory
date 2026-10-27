@@ -20,9 +20,11 @@ public sealed class FakeGameResources : IGameResources
     public Task<(Image? image, string name, string description)> GetChampionInfoAsync(int champId) =>
         Task.FromResult<(Image?, string, string)>((null, _championName, string.Empty));
 
-    public Task<(Image? image, string name, string description)> GetItemInfoAsync(int itemId) => Named("item-" + itemId);
+    public Task<(Image? image, string name, string description)> GetItemInfoAsync(int itemId) =>
+        Named("item-" + itemId);
 
-    public Task<(Image? image, string name, string description)> GetSpellInfoAsync(int spellId) => Named("spell-" + spellId);
+    public Task<(Image? image, string name, string description)> GetSpellInfoAsync(int spellId) =>
+        Named("spell-" + spellId);
 
     public Task<(Image? image, string name, string description)> GetRuneInfoAsync(int runeId) => Empty();
 
