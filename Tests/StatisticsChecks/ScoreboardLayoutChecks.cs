@@ -63,7 +63,11 @@ internal static class ScoreboardLayoutChecks
     private static void RowContents()
     {
         using var tips = new ToolTip();
-        using var layout = new DetailedViewLayoutManager(tips);
+        using var layout = new DetailedViewLayoutManager(
+            tips,
+            League.FormMain.Globals.lcuClient,
+            League.FormMain.Globals.resLoading
+        );
         var player = Player(12, 18);
         var tied = Player(12, 18);
         using var match = new MatchInfo
@@ -394,10 +398,7 @@ internal static class ScoreboardLayoutChecks
         // apart from its neighbour and that the boundary lands between the two teams.
         Check(
             grid.Columns[1].DefaultCellStyle.BackColor != grid.Columns[2].DefaultCellStyle.BackColor
-                && (int)
-                    typeof(MatchStatisticsView)
-                        .GetField("_teamDivider", PrivateInstance)!
-                        .GetValue(view)! == 1,
+                && (int)typeof(MatchStatisticsView).GetField("_teamDivider", PrivateInstance)!.GetValue(view)! == 1,
             "The current player's column and team boundary must retain their emphasis"
         );
         string goldTitle = MatchMetricCatalog

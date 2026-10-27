@@ -151,7 +151,7 @@ public partial class MatchDetailView : UserControl
             return;
         }
         var token = _requestCancellation.Token;
-        var layout = new DetailedViewLayoutManager(_toolTip)
+        var layout = new DetailedViewLayoutManager(_toolTip, FormMain.Globals.lcuClient, FormMain.Globals.resLoading)
         {
             ResolvePlayerProfile = async id =>
             {

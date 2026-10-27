@@ -9,11 +9,8 @@ namespace League.Clients;
 /// <summary>One list per player, shared in-flight requests and persistent cache. Callers cancel their wait, not other views.</summary>
 public sealed class ChampionMasteryService
 {
-    public static ChampionMasteryService Shared { get; } =
-        new(
-            () => FormMain.Globals.lcuClient?.Client,
-            () => (FormMain.Globals.sgpClient?.DataScope ?? "") + "|" + FormMain.Globals.CurrentPuuid
-        );
+    /// <summary>Has no client until <see cref="Bind"/> names one; the main window does that when it is built.</summary>
+    public static ChampionMasteryService Shared { get; } = new(() => null);
 
     private sealed class Entry
     {
@@ -26,8 +23,8 @@ public sealed class ChampionMasteryService
         public bool Expired;
     }
 
-    private readonly Func<HttpClient?> _client;
-    private readonly Func<string> _scope;
+    private Func<HttpClient?> _client;
+    private Func<string> _scope;
     private readonly string _directory;
     private readonly object _gate = new();
     private readonly Dictionary<string, Entry> _entries = new();
@@ -47,6 +44,13 @@ public sealed class ChampionMasteryService
                 "Cache",
                 "mastery"
             );
+    }
+
+    /// <summary>Points the service at the running client and the account whose lists it keeps.</summary>
+    public void Bind(Func<HttpClient?> client, Func<string> scope)
+    {
+        _client = client;
+        _scope = scope;
     }
 
     private string Key(string puuid) =>

@@ -5,7 +5,7 @@ using Newtonsoft.Json.Linq;
 namespace League.Clients;
 
 /// <summary>Resolve public account metadata before merging legacy LCU names with full Live Client Riot IDs.</summary>
-public sealed class LoadingRosterIdentityService(Func<HttpClient?> client)
+public sealed class LoadingRosterIdentityService(Func<HttpClient?> client, SgpSession? sgp = null)
 {
     private sealed record Identity(string Puuid, long SummonerId, string Name);
 
@@ -115,7 +115,7 @@ public sealed class LoadingRosterIdentityService(Func<HttpClient?> client)
         var slots = merged.Players.Select(p => new AnonymousSlot(p.ChampionId, p.IdentityHidden)).ToArray();
         var names = await plugin
             .NameRosterAsync(
-                AnonymousPlayerPluginLoader.CreateHost(() => client()),
+                AnonymousPlayerPluginLoader.CreateHost(() => client(), sgp),
                 new(merged.GameId, flow, knownPuuids, slots),
                 token
             )

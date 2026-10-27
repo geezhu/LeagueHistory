@@ -90,6 +90,11 @@ namespace League
             // 装配点：会话和资源在这里显式传给各服务，不再让它们各自去读 Globals。
             var lcu = Globals.lcuClient;
             var resources = Globals.resLoading;
+            var sgp = Globals.sgpClient;
+            Clients.ChampionMasteryService.Shared.Bind(
+                () => lcu.Client,
+                () => (sgp.DataScope ?? "") + "|" + Globals.CurrentPuuid
+            );
 
             // 选人阶段卡片战绩查询
             var cardFactory = new PlayerCardFactory(resources);
@@ -124,7 +129,7 @@ namespace League
             if (_options.StartGameIntegration)
             {
                 _hotkeyManager = new HotkeyManager(this, lcu);
-                _loadingOverlay = new LoadingOverlayManager(this, lcu, resources);
+                _loadingOverlay = new LoadingOverlayManager(this, lcu, Globals.sgpClient, resources);
                 Disposed += (_, _) => _loadingOverlay?.Dispose();
             }
 

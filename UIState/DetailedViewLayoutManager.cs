@@ -1,6 +1,7 @@
 ﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using League.Clients;
 using League.Controls;
 using League.Infrastructure;
 using League.Models;
@@ -32,13 +33,17 @@ namespace League.UIState
         private const int ROW2_H = 30;
 
         private ToolTip _toolTip;
+        private readonly LcuSession _lcu;
+        private readonly IGameResources _resources;
 
         public event Action<string>? PlayerProfileRequested;
         public Func<string, Task<JObject?>>? ResolvePlayerProfile { get; set; }
 
-        public DetailedViewLayoutManager(ToolTip toolTip)
+        public DetailedViewLayoutManager(ToolTip toolTip, LcuSession lcu, IGameResources resources)
         {
             _toolTip = toolTip;
+            _lcu = lcu;
+            _resources = resources;
         }
 
         public void Dispose()
@@ -97,7 +102,7 @@ namespace League.UIState
             }
             if (!string.IsNullOrEmpty(summonerId))
             {
-                JObject summonerData = await FormMain.Globals.lcuClient.GetGameNameBySummonerId(summonerId);
+                JObject summonerData = await _lcu.GetGameNameBySummonerId(summonerId);
                 if (summonerData != null)
                 {
                     return ($"{summonerData["gameName"]}#{summonerData["tagLine"]}", isSelf);
@@ -195,7 +200,7 @@ namespace League.UIState
             {
                 try
                 {
-                    var (image, name, description) = await FormMain.Globals.resLoading.GetAugmentInfoAsync(augment.id);
+                    var (image, name, description) = await _resources.GetAugmentInfoAsync(augment.id);
                     augment.Icon = image;
                     augment.name = name;
                     augment.longDesc = image == null ? description + "\n图片未加载，请重新打开详情重试" : description;
@@ -248,13 +253,7 @@ namespace League.UIState
             int championId = participant["championId"]?.Value<int>() ?? 0;
             if (championId > 0 && !_championCache.ContainsKey(championId))
             {
-                tasks.Add(
-                    ScoreboardIconCache.LoadAsync(
-                        championId,
-                        _championCache,
-                        FormMain.Globals.resLoading.GetChampionInfoAsync
-                    )
-                );
+                tasks.Add(ScoreboardIconCache.LoadAsync(championId, _championCache, _resources.GetChampionInfoAsync));
             }
 
             for (int i = 1; i <= 2; i++)
@@ -262,13 +261,7 @@ namespace League.UIState
                 int spellId = participant[$"spell{i}Id"]?.Value<int>() ?? 0;
                 if (spellId > 0 && !_spellCache.ContainsKey(spellId))
                 {
-                    tasks.Add(
-                        ScoreboardIconCache.LoadAsync(
-                            spellId,
-                            _spellCache,
-                            FormMain.Globals.resLoading.GetSpellInfoAsync
-                        )
-                    );
+                    tasks.Add(ScoreboardIconCache.LoadAsync(spellId, _spellCache, _resources.GetSpellInfoAsync));
                 }
             }
 
@@ -277,9 +270,7 @@ namespace League.UIState
                 int itemId = participant[$"item{j}"]?.Value<int>() ?? 0;
                 if (itemId > 0 && !_itemCache.ContainsKey(itemId))
                 {
-                    tasks.Add(
-                        ScoreboardIconCache.LoadAsync(itemId, _itemCache, FormMain.Globals.resLoading.GetItemInfoAsync)
-                    );
+                    tasks.Add(ScoreboardIconCache.LoadAsync(itemId, _itemCache, _resources.GetItemInfoAsync));
                 }
             }
 
@@ -311,9 +302,7 @@ namespace League.UIState
             }
             foreach (RuneInfo rune in runes.Where((r) => r != null && !_runeCache.ContainsKey(r.RuneId)))
             {
-                tasks.Add(
-                    ScoreboardIconCache.LoadAsync(rune.RuneId, _runeCache, FormMain.Globals.resLoading.GetRuneInfoAsync)
-                );
+                tasks.Add(ScoreboardIconCache.LoadAsync(rune.RuneId, _runeCache, _resources.GetRuneInfoAsync));
             }
         }
 

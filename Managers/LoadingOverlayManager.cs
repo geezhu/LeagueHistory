@@ -15,6 +15,7 @@ internal sealed partial class LoadingOverlayManager : IDisposable
     private readonly LiveMatchClient _live = new();
     private readonly LoadingRosterIdentityService _rosterIdentity;
     private readonly LcuSession _lcu;
+    private readonly SgpSession _sgp;
     private readonly ResourceLoading _resources;
     private LcuSession Lcu => _lcu;
     private ResourceLoading Resources => _resources;
@@ -54,12 +55,13 @@ internal sealed partial class LoadingOverlayManager : IDisposable
     private int _generation;
     private IntPtr _gameWindow;
 
-    public LoadingOverlayManager(FormMain owner, LcuSession lcu, ResourceLoading resources)
+    public LoadingOverlayManager(FormMain owner, LcuSession lcu, SgpSession sgp, ResourceLoading resources)
     {
         _owner = owner;
         _lcu = lcu;
+        _sgp = sgp;
         _resources = resources;
-        _rosterIdentity = new(() => Lcu?.Client);
+        _rosterIdentity = new(() => Lcu?.Client, sgp);
         _tiers = new(owner, lcu);
         _championDetails = new(
             () => TimeSpan.FromMinutes(Math.Clamp(_owner.GetAppConfig()?.AramMetaCacheMinutes ?? 1440, 1, 10080)),

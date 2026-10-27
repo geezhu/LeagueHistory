@@ -44,7 +44,7 @@ namespace League.ChampionSkin
         private readonly Label _hint = new();
 
         public ChampionSkinBrowser(LeagueConfig config)
-            : this(config, new LcuSkinBrowserSource()) { }
+            : this(config, new LcuSkinBrowserSource(FormMain.Globals.lcuClient, FormMain.Globals.resLoading)) { }
 
         /// <param name="save">Saves the configuration after a change; by default the owning main window saves it.</param>
         public ChampionSkinBrowser(LeagueConfig config, ISkinBrowserSource source, Action? save = null)

@@ -292,7 +292,7 @@ internal static class SkinBrowserSourceChecks
         string splashes = Path.Combine(root, "splashes");
         Directory.CreateDirectory(tiles);
         Directory.CreateDirectory(splashes);
-        var source = new LcuSkinBrowserSource();
+        var source = new LcuSkinBrowserSource(FormMain.Globals.lcuClient, FormMain.Globals.resLoading);
         Set(source, "_images", new SkinImageStore(() => FormMain.Globals.lcuClient.Client, tiles, splashes));
         return source;
     }

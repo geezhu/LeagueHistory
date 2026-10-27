@@ -12,14 +12,11 @@ namespace League.PrimaryElection
     }
 
     /// <summary>The champion list and icons from the shared resource loader.</summary>
-    public sealed class LcuPreliminarySource(ResourceLoading? resources = null) : IPreliminarySource
+    public sealed class LcuPreliminarySource(ResourceLoading resources) : IPreliminarySource
     {
-        // 未注入时每次取当前的 Globals.resLoading。
-        private ResourceLoading Resources => resources ?? Globals.resLoading;
-
         public async Task<List<PrimaryChampion>> LoadChampionsAsync(CancellationToken cancellationToken)
         {
-            var champions = Resources.ChampionManager;
+            var champions = resources.ChampionManager;
             await champions.InitializeAsync(forceRefresh: false);
             cancellationToken.ThrowIfCancellationRequested();
             return champions.AllChampions.Where(c => c.IsActive).OrderBy(c => c.Name).ToList();
@@ -29,7 +26,7 @@ namespace League.PrimaryElection
         public async Task<Image?> LoadIconAsync(int championId, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var shared = await Resources.GetChampionIconAsync(championId);
+            var shared = await resources.GetChampionIconAsync(championId);
             return shared == null ? null : new Bitmap(shared);
         }
     }
