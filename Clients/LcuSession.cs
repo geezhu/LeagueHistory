@@ -37,6 +37,15 @@ namespace League.Clients
         }
 
         /// <summary>
+        /// 使用已连接的客户端，例如测试里走桩传输的 <see cref="LcuClient"/>，不再发现客户端进程
+        /// </summary>
+        public LcuSession(LcuClient client)
+            : this()
+        {
+            UseClient(client ?? throw new ArgumentNullException(nameof(client)));
+        }
+
+        /// <summary>
         /// 初始化LCU连接
         /// </summary>
         public async Task<bool> InitializeAsync()
@@ -48,6 +57,12 @@ namespace League.Clients
                 return false;
             }
 
+            UseClient(client);
+            return true;
+        }
+
+        private void UseClient(LcuClient client)
+        {
             _lcuClient = client;
 
             // 初始化各个服务
@@ -55,8 +70,6 @@ namespace League.Clients
 
             // 初始化消息管理器
             _messageManager = new MessageServiceManager(_chatService);
-
-            return true;
         }
 
         /// <summary>
