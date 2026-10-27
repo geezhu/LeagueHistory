@@ -10,7 +10,7 @@ namespace League.Services
     /// </summary>
     public class AutoPickService
     {
-        private readonly FormMain _form;
+        private readonly IGameFlowHost _host;
         private CancellationTokenSource? _champSelectCts;
 
         private bool _hasAutoPreliminated = false;
@@ -19,9 +19,9 @@ namespace League.Services
         private int _lastSkinChampionId = 0; // 上次处理的英雄
         private int _lastAppliedSkinId = 0; // 上次成功/尝试的皮肤
 
-        public AutoPickService(FormMain form)
+        public AutoPickService(IGameFlowHost host)
         {
-            _form = form;
+            _host = host;
         }
 
         /// <summary>
@@ -115,14 +115,14 @@ namespace League.Services
         /// </summary>
         private async Task<bool> TryAutoPreliminaryAsync(CancellationToken cancellationToken)
         {
-            var preConfig = _form.GetAppConfig()?.Preliminary;
+            var preConfig = _host.GetAppConfig()?.Preliminary;
             if (preConfig == null || !preConfig.EnableAutoPreliminary)
             {
                 LogPickState("自动预选：未开启");
                 return false;
             }
 
-            var lists = await _form.GetPreliminaryConfigAsync();
+            var lists = await _host.GetPreliminaryConfigAsync();
             if (!PreliminaryLists.AnyHeroes(lists))
             {
                 LogPickState("自动预选：预选列表为空");
@@ -137,7 +137,7 @@ namespace League.Services
             }
 
             int queueId = session["queueId"]?.Value<int>() ?? 0;
-            if (!IsEnabledFor(_form.GetAppConfig(), queueId))
+            if (!IsEnabledFor(_host.GetAppConfig(), queueId))
             {
                 LogPickState($"自动预选：队列 {queueId} 未启用或不支持");
                 return false;
@@ -203,7 +203,7 @@ namespace League.Services
         /// </summary>
         private async Task TryAutoSkinAsync(CancellationToken cancellationToken)
         {
-            var cfg = _form.GetAppConfig();
+            var cfg = _host.GetAppConfig();
             if (cfg == null || !cfg.EnableAutoSkinSelect)
             {
                 return;

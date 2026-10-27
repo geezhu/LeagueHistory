@@ -11,7 +11,7 @@ namespace League.Services
     /// </summary>
     public class GameFlowWatcher
     {
-        private readonly FormMain _form;
+        private readonly IGameFlowHost _host;
         private readonly FormUiStateManager _uiManager;
         private readonly PlayerCardManager _cardManager;
         private readonly MatchQueryProcessor _matchQueryProcessor;
@@ -27,25 +27,25 @@ namespace League.Services
         private CancellationTokenSource? _watcherCts;
 
         public GameFlowWatcher(
-            FormMain form,
+            IGameFlowHost host,
             FormUiStateManager uiManager,
             PlayerCardManager cardManager,
             MatchQueryProcessor matchQueryProcessor
         )
         {
-            _form = form;
+            _host = host;
             _uiManager = uiManager;
             _cardManager = cardManager;
             _matchQueryProcessor = matchQueryProcessor;
 
             // 初始化各服务
             _phaseMonitor = new GameFlowPhaseMonitor();
-            _autoAccepter = new AutoQueueAccepter(form);
-            _autoPickService = new AutoPickService(form);
-            _cardDisplayService = new TeamCardDisplayService(form, cardManager);
-            _cleanupService = new GameEndCleanupService(form, cardManager, uiManager);
+            _autoAccepter = new AutoQueueAccepter(host);
+            _autoPickService = new AutoPickService(host);
+            _cardDisplayService = new TeamCardDisplayService(host, cardManager);
+            _cleanupService = new GameEndCleanupService(host, cardManager, uiManager);
             _endOfGamePanel = new EndOfGamePanelLauncher(
-                form,
+                host.Window,
                 new EndOfGameSummaryService(() => Globals.lcuClient?.Client),
                 Clients.ChampionMasteryService.Shared,
                 championId => Globals.resLoading.GetChampionIconAsync(championId)
@@ -107,7 +107,7 @@ namespace League.Services
             _cardDisplayService.ClearSnapshots();
 
             // 通知主窗体重新启动等待连接的轮询
-            _form.StartLcuConnectPolling();
+            _host.StartLcuConnectPolling();
         }
         #endregion
 
@@ -127,7 +127,7 @@ namespace League.Services
                 && (previousPhase is "GameStart" or "InProgress" or "Reconnect")
             )
             {
-                Clients.ChampionMasteryService.Shared.Invalidate(_form.GetCurrentPuuid() ?? "");
+                Clients.ChampionMasteryService.Shared.Invalidate(_host.GetCurrentPuuid() ?? "");
             }
 
             if (phase != "ReadyCheck")
@@ -169,10 +169,10 @@ namespace League.Services
                         // 游戏一结束就打开面板，每局一次；赛后点赞界面可能停留近一分钟，不等结算界面。
                         if (
                             previousPhase is "GameStart" or "InProgress" or "Reconnect"
-                            && _form.GetAppConfig()?.EnableEndOfGamePanel == true
+                            && _host.GetAppConfig()?.EnableEndOfGamePanel == true
                         )
                         {
-                            _ = _endOfGamePanel.ShowAsync(queueId, _form.GetCurrentPuuid());
+                            _ = _endOfGamePanel.ShowAsync(queueId, _host.GetCurrentPuuid());
                         }
                         break;
                     case "Lobby":
@@ -209,9 +209,9 @@ namespace League.Services
             _autoAccepter.Reset();
 
             // 验证是否自动接受对局，以及接受对局延时时间
-            if (phase == "ReadyCheck" && _form.GetAppConfig()?.EnableAutoAcceptQueue == true)
+            if (phase == "ReadyCheck" && _host.GetAppConfig()?.EnableAutoAcceptQueue == true)
             {
-                int delay = _form.GetAppConfig()?.AutoAcceptDelaySeconds ?? 0;
+                int delay = _host.GetAppConfig()?.AutoAcceptDelaySeconds ?? 0;
                 // 只允许 0 / 5 / 10，防止配置被改乱
                 if (delay != 5 && delay != 10)
                 {
@@ -221,14 +221,7 @@ namespace League.Services
                 _ = _autoAccepter.TryAcceptAsync(delay);
             }
 
-            FormUiStateManager.SafeInvoke(
-                _form.imageTabControl1,
-                () =>
-                {
-                    _uiManager.SetLcuUiState(_uiManager.LcuReady, false);
-                    _form.imageTabControl1.SelectedIndex = 1;
-                }
-            );
+            _host.ShowLobbyTab(() => _uiManager.SetLcuUiState(_uiManager.LcuReady, false));
         }
 
         private async Task HandleChampSelectStart()

@@ -5,11 +5,11 @@ namespace League.Services
 {
     public class AutoQueueAccepter
     {
-        private readonly FormMain _form;
+        private readonly IGameFlowHost _host;
         private bool _hasAcceptedReadyCheck = false;
         private CancellationTokenSource? _pending;
 
-        public AutoQueueAccepter(FormMain form) => _form = form;
+        public AutoQueueAccepter(IGameFlowHost host) => _host = host;
 
         public async Task TryAcceptAsync(int delaySeconds = 0)
         {
@@ -34,7 +34,7 @@ namespace League.Services
                 for (int i = 0; i < 3; i++)
                 {
                     token.ThrowIfCancellationRequested();
-                    if (_form.GetAppConfig()?.EnableAutoAcceptQueue != true)
+                    if (_host.GetAppConfig()?.EnableAutoAcceptQueue != true)
                     {
                         return;
                     }

@@ -12,7 +12,7 @@ namespace League.Services
     /// </summary>
     public class GameEndCleanupService
     {
-        private readonly FormMain _form;
+        private readonly IGameFlowHost _host;
         private readonly PlayerCardManager _cardManager;
         private readonly FormUiStateManager _uiManager;
         public readonly EndGameActions? _endGameActions;
@@ -25,9 +25,9 @@ namespace League.Services
 
         public bool ShouldReturnToLobby() => _gameJustEnded;
 
-        public GameEndCleanupService(FormMain form, PlayerCardManager cardManager, FormUiStateManager uiManager)
+        public GameEndCleanupService(IGameFlowHost host, PlayerCardManager cardManager, FormUiStateManager uiManager)
         {
-            _form = form;
+            _host = host;
             _cardManager = cardManager;
             _uiManager = uiManager;
             _endGameActions = new EndGameActions(Globals.lcuClient);
@@ -74,7 +74,7 @@ namespace League.Services
         /// </summary>
         private async Task ExecuteSkipActionsAsync()
         {
-            var config = _form.GetAppConfig();
+            var config = _host.GetAppConfig();
             if (config == null)
             {
                 return;
@@ -137,13 +137,12 @@ namespace League.Services
 
                 await Task.Delay(800); // 适当保留一点延迟给战绩刷新
 
-                if (_form.IsDisposed || _form.Disposing || !_form.IsHandleCreated)
+                if (!await _host.RefreshDefaultTabAsync())
                 {
                     AppLog.Shared.State(LogCategory.Automation, "game-end-cleanup", "窗口已关闭，跳过默认页刷新");
                     return;
                 }
 
-                await _form.InvokeIfRequiredAsync(async () => await _form.InitializeDefaultTab());
                 AppLog.Shared.Info(LogCategory.Automation, "游戏结束：清理完成");
             }
             catch (Exception ex)

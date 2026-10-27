@@ -6,7 +6,7 @@ namespace League.Services;
 
 public sealed class TeamCardDisplayService
 {
-    private readonly FormMain _form;
+    private readonly ITeamBoard _board;
     private readonly PlayerCardManager _cards;
     private readonly ChampionAlerts _championAlerts = new();
     private CancellationTokenSource? _gameSessionLoad;
@@ -14,9 +14,9 @@ public sealed class TeamCardDisplayService
     private string _selectionRawQueue = "";
     private bool _fromChampionSelect;
 
-    public TeamCardDisplayService(FormMain form, PlayerCardManager cardManager)
+    public TeamCardDisplayService(ITeamBoard board, PlayerCardManager cardManager)
     {
-        _form = form;
+        _board = board;
         _cards = cardManager;
     }
 
@@ -27,14 +27,12 @@ public sealed class TeamCardDisplayService
         _fromChampionSelect = true;
         _selectionQueue = "";
         _selectionRawQueue = "";
-        _form._cachedMyTeam = new JArray();
-        _form._cachedEnemyTeam = new JArray();
+        _board.CachedMyTeam = new JArray();
+        _board.CachedEnemyTeam = new JArray();
         await _cards.ClearCardsAsync();
         await _cards._uiManager.DispatchAsync(() =>
         {
-            _form._waitingPanel?.Dispose();
-            _form._waitingPanel = null;
-            League.Controls.PlayerTeamsLayout.Show(_form.tableLayoutPanel1, _form.penalGameMatchData);
+            _board.ShowTeamsLayout();
         });
     }
 
@@ -71,7 +69,7 @@ public sealed class TeamCardDisplayService
 
         _selectionQueue = queue;
         _selectionRawQueue = raw;
-        _form._cachedMyTeam = RoomPlayerLoader.Normalize(team);
+        _board.CachedMyTeam = RoomPlayerLoader.Normalize(team);
         // Reconcile every snapshot. The loader keeps completed and in-flight players unchanged.
         await _cards.UpdateTeamAsync(team, true, generation, queue);
     }
@@ -153,8 +151,8 @@ public sealed class TeamCardDisplayService
     {
         if (clearCards)
         {
-            _form._cachedMyTeam = new JArray();
-            _form._cachedEnemyTeam = new JArray();
+            _board.CachedMyTeam = new JArray();
+            _board.CachedEnemyTeam = new JArray();
             await _cards.ClearCardsAsync();
         }
         await _cards._uiManager.DispatchAsync(() =>
@@ -164,9 +162,7 @@ public sealed class TeamCardDisplayService
                 return;
             }
 
-            _form._waitingPanel?.Dispose();
-            _form._waitingPanel = null;
-            League.Controls.PlayerTeamsLayout.Show(_form.tableLayoutPanel1, _form.penalGameMatchData);
+            _board.ShowTeamsLayout();
         });
     }
 
@@ -292,8 +288,8 @@ public sealed class TeamCardDisplayService
             detail: $"one={one.Count} two={two.Count} selections={(data?["playerChampionSelections"] as JArray)?.Count ?? 0} ally={ours.Count} enemy={theirs.Count} supplemented={supplemented}"
         );
         AnnounceWatchedChampions(generation, theirs);
-        _form._cachedMyTeam = ours;
-        _form._cachedEnemyTeam = theirs;
+        _board.CachedMyTeam = ours;
+        _board.CachedEnemyTeam = theirs;
         await _cards.UpdateTeamAsync(ours, true, generation, queue);
         await _cards.UpdateTeamAsync(theirs, false, generation, queue);
         return ours.Count == 5 && theirs.Count == 5 && supplemented == 0
@@ -350,7 +346,7 @@ public sealed class TeamCardDisplayService
     // Chimes before the cards load player histories, which can take several seconds.
     private void AnnounceWatchedChampions(long generation, JArray enemies)
     {
-        var watched = _form.GetAppConfig()?.AlertChampionIds;
+        var watched = _board.GetAppConfig()?.AlertChampionIds;
         if (watched is not { Count: > 0 })
         {
             return;
@@ -379,6 +375,6 @@ public sealed class TeamCardDisplayService
         StopGameSessionLoad();
         _cards.CancelPendingLoads();
         _fromChampionSelect = false;
-        _form.lastChampSelectSnapshotString = "";
+        _board.ResetChampSelectSnapshot();
     }
 }
