@@ -53,7 +53,9 @@ public class ChampSelectPickTests
     public void From_AssignedPosition_IsNamedTheWayOpggDoes(string assigned, string? lane)
     {
         var session = JObject.Parse(
-            "{\"localPlayerCellId\":0,\"myTeam\":[{\"cellId\":0,\"championId\":1,\"assignedPosition\":\"" + assigned + "\"}]}"
+            "{\"localPlayerCellId\":0,\"myTeam\":[{\"cellId\":0,\"championId\":1,\"assignedPosition\":\""
+                + assigned
+                + "\"}]}"
         );
 
         Assert.Equal(lane, ChampSelectPick.From(session).Lane);

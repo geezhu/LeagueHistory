@@ -63,7 +63,11 @@ internal sealed partial class ChampionSelectAssistant
             MaximumSize = new Size(ContentWidth, 0),
             Margin = Padding.Empty,
         };
-        var select = new Controls.RuneSchemeComboBox(schemes, scheme => OpggRecommendations.RuneHighlights(scheme, schemes), token)
+        var select = new Controls.RuneSchemeComboBox(
+            schemes,
+            scheme => OpggRecommendations.RuneHighlights(scheme, schemes),
+            token
+        )
         {
             Width = ContentWidth - Dip(6),
         };

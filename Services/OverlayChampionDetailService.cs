@@ -155,8 +155,7 @@ public sealed class OverlayChampionDetailService : IDisposable
                 runes.Select(
                     (r, i) =>
                         Row(
-                            $"方案 {i + 1} · "
-                                + string.Join(" / ", OpggRecommendations.RuneHighlights(r, build.Runes)),
+                            $"方案 {i + 1} · " + string.Join(" / ", OpggRecommendations.RuneHighlights(r, build.Runes)),
                             icons: r.Perks.Select(id => Icon("rune", id)),
                             stats: Stats(r.WinRate, r.PickRate, r.Plays)
                         )

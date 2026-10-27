@@ -37,10 +37,7 @@ internal static class GameQueueChecks
         );
         Check(GameQueues.ForHistory(Data(3270, "KIWI")) == "2400", "Mayhem 3270 cards filter Mayhem history");
 
-        Check(
-            GameQueues.Effective(Data(-1, "KIWI")) == 2400,
-            "The assistant reads a custom Mayhem game as Mayhem"
-        );
+        Check(GameQueues.Effective(Data(-1, "KIWI")) == 2400, "The assistant reads a custom Mayhem game as Mayhem");
         // The profile overview names custom queues instead of showing "模式 3270".
         Check(
             League.Models.CareerStatistics.QueueName(3270) == "自定义海克斯大乱斗"

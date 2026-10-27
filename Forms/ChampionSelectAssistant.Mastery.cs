@@ -162,7 +162,12 @@ internal sealed partial class ChampionSelectAssistant
         {
             client ??= FormMain.Globals.lcuClient?.Client ?? throw new InvalidOperationException("客户端未连接。");
             var selection = await ReadMasterySelectionAsync(client, timeout.Token);
-            if (!Current() || !selection.Present || selection.Hero != hero || !ChampSelectPick.MatchesPuuid(selection.Puuid, puuid))
+            if (
+                !Current()
+                || !selection.Present
+                || selection.Hero != hero
+                || !ChampSelectPick.MatchesPuuid(selection.Puuid, puuid)
+            )
             {
                 if (Current())
                 {
