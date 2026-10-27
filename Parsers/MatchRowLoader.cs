@@ -12,15 +12,12 @@ namespace League.Parsers
     /// </summary>
     public class MatchRowLoader
     {
-        private readonly IGameResources? _resources;
+        private readonly IGameResources _resources;
 
-        public MatchRowLoader(IGameResources? resources = null)
+        public MatchRowLoader(IGameResources resources)
         {
             _resources = resources;
         }
-
-        // 未注入时每次取当前的 Globals.resLoading：客户端重连会换掉它。
-        private IGameResources Resources => _resources ?? FormMain.Globals.resLoading;
 
         public async Task LoadAsync(MatchInfo info, string summonerId, string gameName, string tagLine)
         {
@@ -84,7 +81,7 @@ namespace League.Parsers
                     await semaphore.WaitAsync();
                     try
                     {
-                        var (img, name, desc) = await Resources.GetAugmentInfoAsync(id);
+                        var (img, name, desc) = await _resources.GetAugmentInfoAsync(id);
                         rune.Icon = img;
                         rune.name = name;
                         rune.longDesc = img == null ? desc + "\n图片未加载，打开详情时将重试" : desc;
@@ -148,7 +145,7 @@ namespace League.Parsers
                     {
                         return new RuneInfo();
                     }
-                    var (image, name, description) = await Resources.GetRuneInfoAsync(runeId);
+                    var (image, name, description) = await _resources.GetRuneInfoAsync(runeId);
                     return new RuneInfo
                     {
                         id = runeId, // 或 RuneId = runeId
@@ -179,8 +176,8 @@ namespace League.Parsers
         {
             int spell1Id = participant["spell1Id"]?.Value<int>() ?? 0;
             int spell2Id = participant["spell2Id"]?.Value<int>() ?? 0;
-            Task<(Image image, string name, string description)> spell1Task = Resources.GetSpellInfoAsync(spell1Id);
-            Task<(Image image, string name, string description)> spell2Task = Resources.GetSpellInfoAsync(spell2Id);
+            Task<(Image image, string name, string description)> spell1Task = _resources.GetSpellInfoAsync(spell1Id);
+            Task<(Image image, string name, string description)> spell2Task = _resources.GetSpellInfoAsync(spell2Id);
             Task<(RuneInfo[] Primary, RuneInfo[] Secondary)> runesTask = LoadRunesSimpleAsync(participant);
             Task<RuneInfo[]> statRunesTask = LoadStatRunesAsync(participant);
             Task<Item[]> itemsTask = LoadItemsSimpleAsync(participant);
@@ -246,7 +243,7 @@ namespace League.Parsers
                         {
                             return null;
                         }
-                        var (image, name, description) = await Resources.GetRuneInfoAsync(runeId);
+                        var (image, name, description) = await _resources.GetRuneInfoAsync(runeId);
                         return new RuneInfo
                         {
                             id = runeId, // 或 RuneId = runeId
@@ -274,7 +271,7 @@ namespace League.Parsers
                         {
                             return null;
                         }
-                        var (image, name, desc) = await Resources.GetItemInfoAsync(itemId);
+                        var (image, name, desc) = await _resources.GetItemInfoAsync(itemId);
                         return new Item
                         {
                             Id = itemId,
@@ -336,7 +333,7 @@ namespace League.Parsers
                 int teamId = participant["teamId"]?.Value<int>() ?? 100;
                 long participantSummonerId = participant["summonerId"]?.Value<long>() ?? 0;
 
-                var tuple = await Resources.GetChampionInfoAsync(champId);
+                var tuple = await _resources.GetChampionInfoAsync(champId);
                 var (champIcon, _, _) = tuple;
 
                 // 使用新的CheckIsSelf方法

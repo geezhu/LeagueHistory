@@ -17,7 +17,7 @@ namespace League.Tests.Parsers;
 /// </summary>
 [Collection(EnvironmentCollection.Name)]
 [Trait("Category", "UI")]
-public class MatchParserSgpTests : IDisposable
+public class MatchParserSgpTests
 {
     private const string SelfSummonerId = "12345";
     private const string SelfGameName = "测试玩家";
@@ -26,15 +26,8 @@ public class MatchParserSgpTests : IDisposable
     private const long GameId = 7412345678L;
     private const long GameStart = 1767225600000L;
 
-    private readonly ResourceLoading _previousResources = Globals.resLoading;
-
-    public MatchParserSgpTests()
-    {
-        // An empty table: every lookup misses, so nothing here depends on a real asset or on a request going out.
-        Globals.resLoading = new ResourceLoading();
-    }
-
-    public void Dispose() => Globals.resLoading = _previousResources;
+    // An empty table: every lookup misses, so nothing here depends on a real asset or on a request going out.
+    private readonly ResourceLoading _resources = new();
 
     public static TheoryData<int, string> QueueModes =>
         new()
@@ -1001,7 +994,7 @@ public class MatchParserSgpTests : IDisposable
     {
         UiHost.Run(async host =>
         {
-            var parser = new MatchParserSgp();
+            var parser = new MatchParserSgp(_resources);
             string? reported = null;
             parser.PlayerIconClicked += id => reported = id;
             host.ClientSize = new Size(1040, 300);
@@ -1023,7 +1016,6 @@ public class MatchParserSgpTests : IDisposable
     {
         UiHost.Run(async _ =>
         {
-            Globals.resLoading = null!;
             var parser = new MatchParserSgp(new FakeGameResources("注入英雄"));
 
             var card = (MatchListPanel)
@@ -1039,7 +1031,14 @@ public class MatchParserSgpTests : IDisposable
         string summonerId = SelfSummonerId,
         string gameName = SelfGameName,
         string tagLine = SelfTagLine
-    ) => new MatchParserSgp().ParseGameToPanelFromSgpAsync(game!, summonerId, gameName, tagLine, index);
+    ) =>
+        new MatchParserSgp(new ResourceLoading()).ParseGameToPanelFromSgpAsync(
+            game!,
+            summonerId,
+            gameName,
+            tagLine,
+            index
+        );
 
     private static async Task<MatchInfo> SelfRowAsync(int index = 0) => await RowOfAsync(SelfGame(), index);
 

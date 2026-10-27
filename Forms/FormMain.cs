@@ -92,14 +92,15 @@ namespace League
             var resources = Globals.resLoading;
 
             // 选人阶段卡片战绩查询
+            var cardFactory = new PlayerCardFactory(resources);
             _matchQueryProcessor = new MatchQueryProcessor(
                 resources,
                 new PlayerMatchDataFetcher(lcu, Globals.sgpClient),
-                new PlayerCardFactory(resources)
+                cardFactory
             );
 
             // 选人阶段卡片管理器
-            _playerCardManager = new PlayerCardManager(this, _matchQueryProcessor);
+            _playerCardManager = new PlayerCardManager(this, _matchQueryProcessor, cardFactory);
 
             // 游戏流程监视器
             _gameFlowWatcher = new GameFlowWatcher(
@@ -761,7 +762,7 @@ namespace League
                 return null;
             }
 
-            MatchParserSgp _parser = new MatchParserSgp();
+            MatchParserSgp _parser = new MatchParserSgp(Globals.resLoading);
             _parser.PlayerIconClicked += Panel_PlayerIconClicked;
             Panel? panel = await _parser.ParseGameToPanelFromSgpAsync(gameObj, summonerId, gameName, tagLine, index);
 

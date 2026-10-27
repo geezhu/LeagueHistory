@@ -13,21 +13,14 @@ namespace League.Tests.Parsers;
 /// come from the checks in Tests/StatisticsChecks/MatchParsingChecks.cs, which this class replaces.
 /// </summary>
 [Collection(EnvironmentCollection.Name)]
-public class MatchDataParserTests : IDisposable
+public class MatchDataParserTests
 {
     private const string SelfPuuid = "self-puuid-0001";
     private const string ChampionName = "Parse Check's Champion";
     private const long GameStart = 1767225600000L;
 
-    private readonly MatchDataParser _parser = new();
-    private readonly ResourceLoading _previousResources = Globals.resLoading;
-
-    public MatchDataParserTests()
-    {
-        Globals.resLoading = new ResourceLoading();
-    }
-
-    public void Dispose() => Globals.resLoading = _previousResources;
+    // An empty table: every lookup misses, so nothing here depends on a real asset or on a request going out.
+    private readonly MatchDataParser _parser = new(new ResourceLoading());
 
     public static TheoryData<int, string> QueueModes =>
         new()
@@ -369,9 +362,9 @@ public class MatchDataParserTests : IDisposable
     [Fact]
     public async Task ParsePlayerMatchInfo_AFailure_AbandonsTheGamesAfterIt()
     {
-        Globals.resLoading = null!;
+        var parser = new MatchDataParser(null!);
 
-        PlayerMatchInfo history = await _parser.ParsePlayerMatchInfo(SelfPuuid, History());
+        PlayerMatchInfo history = await parser.ParsePlayerMatchInfo(SelfPuuid, History());
 
         Assert.Equal(1, history.RecentMatches.Count);
         Assert.Equal(1, history.MatchItems.Count);

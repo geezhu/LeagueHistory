@@ -11,12 +11,13 @@ public sealed class PlayerCardManager : IDisposable
     private readonly MatchQueryProcessor _matchQueryProcessor;
     private readonly PlayerCardCache _cache = new();
     public readonly PlayerCardUIManager _uiManager;
-    public readonly PlayerCardFactory _factory = new();
+    public readonly PlayerCardFactory _factory;
     private readonly RoomPlayerLoader _loader;
     public long Generation => _loader.Generation;
 
-    public PlayerCardManager(FormMain form, MatchQueryProcessor matchQueryProcessor)
+    public PlayerCardManager(FormMain form, MatchQueryProcessor matchQueryProcessor, PlayerCardFactory factory)
     {
+        _factory = factory;
         _matchQueryProcessor = matchQueryProcessor;
         _uiManager = new PlayerCardUIManager(form);
         _loader = new RoomPlayerLoader(

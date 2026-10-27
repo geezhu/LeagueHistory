@@ -12,18 +12,14 @@ namespace League.Parsers
     /// </summary>
     public class PlayerMatchDataFetcher
     {
-        private readonly LcuSession? _lcu;
-        private readonly SgpSession? _sgp;
-
-        // 未注入时每次取当前的 Globals 会话，与 MatchQueryProcessor 的资源回退一致。
-        private LcuSession Lcu => _lcu ?? Globals.lcuClient;
-        private SgpSession Sgp => _sgp ?? Globals.sgpClient;
+        private readonly LcuSession _lcu;
+        private readonly SgpSession _sgp;
 
         // 匿名玩家插件宿主要用同一组会话。
-        public HttpClient? LcuConnection => Lcu?.Client;
-        public SgpSession SgpConnection => Sgp;
+        public HttpClient? LcuConnection => _lcu?.Client;
+        public SgpSession SgpConnection => _sgp;
 
-        public PlayerMatchDataFetcher(LcuSession? lcu = null, SgpSession? sgp = null)
+        public PlayerMatchDataFetcher(LcuSession lcu, SgpSession sgp)
         {
             _lcu = lcu;
             _sgp = sgp;
@@ -34,7 +30,7 @@ namespace League.Parsers
             CancellationToken cancellationToken = default
         )
         {
-            return await Lcu.GetGameNameBySummonerId(summonerId, cancellationToken);
+            return await _lcu.GetGameNameBySummonerId(summonerId, cancellationToken);
         }
 
         public async Task<Dictionary<string, RankedStats>> GetRankedStatsAsync(
@@ -42,7 +38,7 @@ namespace League.Parsers
             CancellationToken cancellationToken = default
         )
         {
-            var rankedJson = await Lcu.GetCurrentRankedStatsAsync(puuid, cancellationToken);
+            var rankedJson = await _lcu.GetCurrentRankedStatsAsync(puuid, cancellationToken);
             return RankedStats.FromJson(rankedJson);
         }
 
@@ -55,7 +51,7 @@ namespace League.Parsers
         {
             count = count is 10 or 20 or 30 or 50 ? count : 20;
             string queueFilter = GetQueueFilter(currentQueueId);
-            var matches = await Sgp.SgpFetchLatestMatches(puuid, 0, count, queueFilter, cancellationToken);
+            var matches = await _sgp.SgpFetchLatestMatches(puuid, 0, count, queueFilter, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             return matches ?? throw new HttpRequestException("Match history unavailable");
         }
@@ -64,7 +60,7 @@ namespace League.Parsers
         {
             try
             {
-                var session = await Lcu.GetGameSession(cancellationToken);
+                var session = await _lcu.GetGameSession(cancellationToken);
                 // Custom games report queue -1; their game mode picks the history filter.
                 var queueId = GameQueues.ForHistory(session?["gameData"]);
                 if (!string.IsNullOrEmpty(queueId) && queueId != "0")
@@ -72,7 +68,7 @@ namespace League.Parsers
                     return queueId;
                 }
 
-                var selection = await Lcu.GetChampSelectSession(cancellationToken);
+                var selection = await _lcu.GetChampSelectSession(cancellationToken);
                 return selection?["queueId"]?.ToString() ?? "";
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

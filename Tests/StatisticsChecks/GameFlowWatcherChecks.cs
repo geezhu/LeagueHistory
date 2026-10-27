@@ -54,8 +54,12 @@ internal static class GameFlowWatcherChecks
             AppConfig.SetValue(owner, new LeagueConfig { EnableAutoAcceptQueue = true, AutoAcceptDelaySeconds = 7 });
             UseClient();
             var ui = new FormUiStateManager(owner);
-            var processor = new MatchQueryProcessor();
-            using var cards = new PlayerCardManager(owner, processor);
+            var processor = StatisticsCheckSupport.NewQueryProcessor();
+            using var cards = new PlayerCardManager(
+                owner,
+                processor,
+                new PlayerCardFactory(FormMain.Globals.resLoading)
+            );
             var watcher = new GameFlowWatcher(
                 owner,
                 ui,

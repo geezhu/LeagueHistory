@@ -25,7 +25,7 @@ public class MatchQueryProcessorTests
     [Fact]
     public void PublicSurface_NoArguments_IsAccepted()
     {
-        var processor = new MatchQueryProcessor();
+        var processor = NewProcessor();
 
         processor.SetMatchHistoryCount(50);
         processor.ClearPlayerMatchCache();
@@ -158,7 +158,7 @@ public class MatchQueryProcessorTests
         var resources = new FakeGameResources();
         return new MatchQueryProcessor(
             resources,
-            new PlayerMatchDataFetcher(new LcuSession(), null),
+            new PlayerMatchDataFetcher(new LcuSession(), new SgpSession()),
             new PlayerCardFactory(resources),
             cache,
             () => null

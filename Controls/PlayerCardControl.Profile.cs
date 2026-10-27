@@ -34,7 +34,10 @@ public partial class PlayerCardControl
 
         try
         {
-            var profile = await new PlayerMatchDataFetcher().GetGameNameBySummonerIdAsync(summonerId.ToString());
+            var profile = await new PlayerMatchDataFetcher(
+                FormMain.Globals.lcuClient,
+                FormMain.Globals.sgpClient
+            ).GetGameNameBySummonerIdAsync(summonerId.ToString());
             if (IsDisposed || CurrentSummonerId != summonerId || profile == null)
             {
                 return;

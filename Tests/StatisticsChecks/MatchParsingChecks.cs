@@ -89,18 +89,10 @@ internal static class MatchParsingChecks
 
     private static async Task HistoryFailureChecks()
     {
-        var loader = League.FormMain.Globals.resLoading;
-        try
-        {
-            League.FormMain.Globals.resLoading = null!;
-            var failed = await Parser.ParsePlayerMatchInfo("self-puuid-0001", History());
-            Check(failed.RecentMatches.Count == 1, "A failure while reading one game gives up on the games after it");
-            Check(failed.MatchItems.Count == 1, "The game that failed still leaves its row behind");
-        }
-        finally
-        {
-            League.FormMain.Globals.resLoading = loader;
-        }
+        // Parser without resources: reading the first game's champion icon throws.
+        var failed = await new MatchDataParser(null!).ParsePlayerMatchInfo("self-puuid-0001", History());
+        Check(failed.RecentMatches.Count == 1, "A failure while reading one game gives up on the games after it");
+        Check(failed.MatchItems.Count == 1, "The game that failed still leaves its row behind");
     }
 
     private static void ModeTableChecks()
@@ -157,7 +149,13 @@ internal static class MatchParsingChecks
     {
         var game = Game(2400, championId: 103);
         var panel = (MatchListPanel)
-            await new MatchParserSgp().ParseGameToPanelFromSgpAsync(game, "12345", "测试玩家#0001", "0001", 3);
+            await new MatchParserSgp(League.FormMain.Globals.resLoading).ParseGameToPanelFromSgpAsync(
+                game,
+                "12345",
+                "测试玩家#0001",
+                "0001",
+                3
+            );
         Check(game.Count == 0, "The parser releases the game document it was given");
         Check(panel.MatchInfo.BlueTeam.Count == 0, "A parsed row loads its teams only for a full row");
         // Spells, runes, items, augments and teams load when a full row first paints.
@@ -191,7 +189,13 @@ internal static class MatchParsingChecks
         Check(info.RawGameData != null, "The whole game is kept for the detail view");
 
         var rich = (MatchListPanel)
-            await new MatchParserSgp().ParseGameToPanelFromSgpAsync(RichGame(), "12345", "测试玩家#0001", "0001", 0);
+            await new MatchParserSgp(League.FormMain.Globals.resLoading).ParseGameToPanelFromSgpAsync(
+                RichGame(),
+                "12345",
+                "测试玩家#0001",
+                "0001",
+                0
+            );
         await rich.EnsureFullRowAsync();
         var detailed = rich.MatchInfo;
         Check(detailed.PrimaryRunes.Length == 4, "The primary rune page is read");
@@ -210,7 +214,7 @@ internal static class MatchParsingChecks
 
     private static async Task SgpFailureChecks()
     {
-        var parser = new MatchParserSgp();
+        var parser = new MatchParserSgp(League.FormMain.Globals.resLoading);
         Check(
             (await parser.ParseGameToPanelFromSgpAsync(null!, "1", "name", "tag", 0)).Size == new Size(0, 0),
             "A missing game yields the empty placeholder panel"
@@ -259,7 +263,7 @@ internal static class MatchParsingChecks
     }
 
     private static (string Mode, string QueueId) SgpMode(JObject game) =>
-        ((string, string))SgpExtractGameMode.Invoke(new MatchParserSgp(), [game])!;
+        ((string, string))SgpExtractGameMode.Invoke(new MatchParserSgp(League.FormMain.Globals.resLoading), [game])!;
 
     private static JObject Game(int queueId, int championId)
     {
@@ -373,7 +377,7 @@ internal static class MatchParsingChecks
 
     private static string Tags(JArray? tags) => (string)MapGameTags.Invoke(Parser, [tags])!;
 
-    private static readonly MatchDataParser Parser = new();
+    private static readonly MatchDataParser Parser = new(League.FormMain.Globals.resLoading);
 
     private static readonly MethodInfo ExtractGameMode = typeof(MatchDataParser).GetMethod(
         "ExtractGameMode",

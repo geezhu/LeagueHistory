@@ -25,14 +25,11 @@ namespace League.Parsers
             MAX_CONCURRENT_PARSING
         );
 
-        private readonly IGameResources? _resources;
-
-        // 未注入时每次取当前的 Globals.resLoading：客户端重连会换掉它。
-        private IGameResources Resources => _resources ?? FormMain.Globals.resLoading;
+        private readonly IGameResources _resources;
 
         private readonly MatchRowLoader _rowLoader;
 
-        public MatchParserSgp(IGameResources? resources = null)
+        public MatchParserSgp(IGameResources resources)
         {
             _resources = resources;
             _rowLoader = new MatchRowLoader(resources);
@@ -128,7 +125,7 @@ namespace League.Parsers
             // The history list draws compact rows: the champion and the text, nothing else. Spells, runes, items,
             // augments and both teams (some 25 icons a game, each read from disk) are loaded by MatchRowLoader only
             // if a row is ever drawn in full, and the detail view loads its own.
-            var (champIcon, champName, _) = await Resources.GetChampionInfoAsync(
+            var (champIcon, champName, _) = await _resources.GetChampionInfoAsync(
                 selfParticipant["championId"]?.Value<int>() ?? 0
             );
 

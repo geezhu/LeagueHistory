@@ -71,7 +71,11 @@ internal static class LiveMatchDetailChecks
                 + $"teams={(full["teams"] as JArray)?.Count ?? 0}"
         );
 
-        var parsed = await new MatchDataParser().ParsePlayerMatchInfo(puuid, games, timeout.Token);
+        var parsed = await new MatchDataParser(League.FormMain.Globals.resLoading).ParsePlayerMatchInfo(
+            puuid,
+            games,
+            timeout.Token
+        );
         Console.WriteLine(
             $"live: the history parser made {parsed.RecentMatches.Count} rows, "
                 + $"{parsed.WinHistory.Count} results and {parsed.MatchItems.Count} list rows from the local list"

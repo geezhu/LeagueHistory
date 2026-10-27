@@ -51,7 +51,11 @@ internal static class TeamCardDisplayChecks
             _ = owner.Handle; // the cards marshal every render through this window
             // An empty champion catalog keeps the conflicting-roster path deterministic even when a game is running.
             FormMain.Globals.resLoading = new ResourceLoading();
-            using var cards = new PlayerCardManager(owner, new MatchQueryProcessor());
+            using var cards = new PlayerCardManager(
+                owner,
+                StatisticsCheckSupport.NewQueryProcessor(),
+                new PlayerCardFactory(FormMain.Globals.resLoading)
+            );
             var service = new TeamCardDisplayService(owner, cards);
             ChampSelectEntry(owner, service);
             MyTeamCards(owner, service);

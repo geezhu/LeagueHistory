@@ -18,7 +18,7 @@ internal static class PlayerCardFactoryChecks
         try
         {
             FormMain.Globals.resLoading = Resources();
-            var factory = new PlayerCardFactory();
+            var factory = new PlayerCardFactory(FormMain.Globals.resLoading);
 
             Loading(factory);
             Hidden(factory);

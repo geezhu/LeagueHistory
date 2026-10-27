@@ -7,10 +7,9 @@ namespace League.Parsers
     public class PlayerInfoFactory
     {
         private readonly PlayerCardFactory _failedCards;
-        private readonly Func<IGameResources> _resources;
+        private readonly IGameResources _resources;
 
-        // resources 用委托：未注入资源时调用方每次取当前的 Globals.resLoading。
-        public PlayerInfoFactory(PlayerCardFactory failedCards, Func<IGameResources> resources)
+        public PlayerInfoFactory(PlayerCardFactory failedCards, IGameResources resources)
         {
             _failedCards = failedCards;
             _resources = resources;
@@ -18,7 +17,7 @@ namespace League.Parsers
 
         public PlayerMatchInfo CreateHiddenPlayerInfo(long summonerId, int championId)
         {
-            string championName = _resources().GetChampionById(championId)?.Name ?? "Unknown";
+            string championName = _resources.GetChampionById(championId)?.Name ?? "Unknown";
             Image championIcon = LoadDefaultImage();
 
             return new PlayerMatchInfo

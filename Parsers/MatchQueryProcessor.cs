@@ -38,26 +38,22 @@ namespace League.Parsers
             ClearPlayerMatchCache();
         }
 
-        private readonly IGameResources? _resources;
+        private readonly IGameResources _resources;
 
-        // 未注入时每次取当前的 Globals.resLoading：客户端重连会换掉它。
-        private IGameResources Resources => _resources ?? Globals.resLoading;
-
-        // fetcher 和 failedCards 未注入时各自回退到 Globals，迁移完成后再去掉回退。
         public MatchQueryProcessor(
-            IGameResources? resources = null,
-            PlayerMatchDataFetcher? fetcher = null,
-            PlayerCardFactory? failedCards = null,
+            IGameResources resources,
+            PlayerMatchDataFetcher fetcher,
+            PlayerCardFactory failedCards,
             PlayerMatchCacheManager? cache = null,
             Func<NativeAnonymousPlayerPlugin?>? plugin = null
         )
         {
             _resources = resources;
             _plugin = plugin ?? (() => AnonymousPlayerPluginLoader.Current);
-            _fetcher = fetcher ?? new PlayerMatchDataFetcher();
+            _fetcher = fetcher;
             _parser = new MatchDataParser(resources);
             _cacheManager = cache ?? new PlayerMatchCacheManager();
-            _factory = new PlayerInfoFactory(failedCards ?? new PlayerCardFactory(resources), () => Resources);
+            _factory = new PlayerInfoFactory(failedCards, resources);
         }
 
         public async Task<PlayerMatchInfo> SafeFetchPlayerMatchInfoAsync(JToken playerData, int retryTimes = 2)
@@ -227,10 +223,10 @@ namespace League.Parsers
                 Puuid = puuid,
                 SummonerId = summonerId,
                 ChampionId = championId,
-                ChampionName = Resources.GetChampionById(championId)?.Name ?? "Unknown",
+                ChampionName = _resources.GetChampionById(championId)?.Name ?? "Unknown",
                 Avatar =
                     queueOverride == null
-                        ? await Resources.GetChampionIconAsync(championId).WaitAsync(cancellationToken)
+                        ? await _resources.GetChampionIconAsync(championId).WaitAsync(cancellationToken)
                         : null!,
                 GameName = gameName, // 短名字（显示用）
                 FullName = fullName, // 完整名字（复制用）  ← 关键
@@ -309,10 +305,10 @@ namespace League.Parsers
             {
                 Puuid = lookup.Puuid,
                 ChampionId = championId,
-                ChampionName = Resources.GetChampionById(championId)?.Name ?? "Unknown",
+                ChampionName = _resources.GetChampionById(championId)?.Name ?? "Unknown",
                 Avatar =
                     queueOverride == null
-                        ? await Resources.GetChampionIconAsync(championId).WaitAsync(cancellationToken)
+                        ? await _resources.GetChampionIconAsync(championId).WaitAsync(cancellationToken)
                         : null!,
                 GameName = name.Display,
                 FullName = name.Full,
@@ -365,10 +361,10 @@ namespace League.Parsers
         {
             var copy = cached.CopyForChampion(championId);
             copy.Player.ChampionId = championId;
-            copy.Player.ChampionName = Resources.GetChampionById(championId)?.Name ?? "Unknown";
+            copy.Player.ChampionName = _resources.GetChampionById(championId)?.Name ?? "Unknown";
             if (queueOverride == null)
             {
-                copy.Player.Avatar = await Resources.GetChampionIconAsync(championId).WaitAsync(cancellationToken);
+                copy.Player.Avatar = await _resources.GetChampionIconAsync(championId).WaitAsync(cancellationToken);
             }
 
             cancellationToken.ThrowIfCancellationRequested();

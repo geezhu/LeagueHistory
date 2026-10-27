@@ -27,7 +27,7 @@ internal static class MatchQueryProcessorChecks
 
     private static async Task GuardChecks()
     {
-        var processor = new MatchQueryProcessor();
+        var processor = StatisticsCheckSupport.NewQueryProcessor();
         processor.SetMatchHistoryCount(50);
         Check(HistoryCount(processor) == 50, "A supported history size is kept");
         processor.SetMatchHistoryCount(7);
@@ -60,7 +60,7 @@ internal static class MatchQueryProcessorChecks
 
     private static async Task CacheHitChecks()
     {
-        var processor = new MatchQueryProcessor();
+        var processor = StatisticsCheckSupport.NewQueryProcessor();
         var cache = (PlayerMatchCacheManager)CacheField.GetValue(processor)!;
         var cached = new PlayerMatchInfo
         {
@@ -101,7 +101,7 @@ internal static class MatchQueryProcessorChecks
 
     private static void BehaviourChecks()
     {
-        var processor = new MatchQueryProcessor();
+        var processor = StatisticsCheckSupport.NewQueryProcessor();
         var empty = new PlayerMatchInfo();
         Behaviour.Invoke(processor, [empty]);
         Check(empty.Behavior.AvgMissingPings == 0, "A player without games has no behaviour averages");
@@ -128,7 +128,7 @@ internal static class MatchQueryProcessorChecks
 
     private static void RankTextChecks()
     {
-        var processor = new MatchQueryProcessor();
+        var processor = StatisticsCheckSupport.NewQueryProcessor();
         var ranks = RankedStats.FromJson(
             JObject.Parse("""{"queueMap":{"RANKED_SOLO_5x5":{"tier":"GOLD","division":"II","leaguePoints":45}}}""")
         );
