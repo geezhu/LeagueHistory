@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using League.Clients;
 using static League.FormMain;
 
 namespace League.Services
@@ -9,19 +10,29 @@ namespace League.Services
     /// </summary>
     public class ClientUtilityService
     {
+        private readonly LcuSession? _lcu;
+
+        // 未注入时每次取当前的 Globals.lcuClient。
+        private LcuSession Lcu => _lcu ?? Globals.lcuClient;
+
+        public ClientUtilityService(LcuSession? lcu = null)
+        {
+            _lcu = lcu;
+        }
+
         #region 重启 UX / 关大厅进程
 
         public async Task<(bool Success, string Message)> RestartUxAsync()
         {
             try
             {
-                var client = Globals.lcuClient?.Client;
+                var client = Lcu?.Client;
                 if (client == null)
                 {
                     return (false, "LCU 未连接");
                 }
 
-                string? phase = await Globals.lcuClient.GetGameflowPhase();
+                string? phase = await Lcu.GetGameflowPhase();
                 if (phase == "InProgress")
                 {
                     return (false, "游戏进行中无法重启大厅 UX。");

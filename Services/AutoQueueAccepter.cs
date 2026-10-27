@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using League.Clients;
 using static League.FormMain;
 
 namespace League.Services
@@ -9,7 +10,16 @@ namespace League.Services
         private bool _hasAcceptedReadyCheck = false;
         private CancellationTokenSource? _pending;
 
-        public AutoQueueAccepter(IGameFlowHost host) => _host = host;
+        private readonly LcuSession? _lcu;
+
+        // 未注入时每次取当前的 Globals.lcuClient。
+        private LcuSession Lcu => _lcu ?? Globals.lcuClient;
+
+        public AutoQueueAccepter(IGameFlowHost host, LcuSession? lcu = null)
+        {
+            _host = host;
+            _lcu = lcu;
+        }
 
         public async Task TryAcceptAsync(int delaySeconds = 0)
         {
@@ -39,7 +49,7 @@ namespace League.Services
                         return;
                     }
 
-                    var client = Globals.lcuClient?.Client;
+                    var client = Lcu?.Client;
                     if (client == null)
                     {
                         return;
@@ -51,7 +61,7 @@ namespace League.Services
                         return;
                     }
 
-                    bool success = await Globals.lcuClient.AcceptReadyCheckAsync();
+                    bool success = await Lcu.AcceptReadyCheckAsync();
                     if (success)
                     {
                         _hasAcceptedReadyCheck = true;

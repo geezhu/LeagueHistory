@@ -1,4 +1,6 @@
 ﻿using System.Diagnostics;
+using League.Clients;
+using League.Infrastructure;
 using League.Managers;
 using League.Parsers;
 using League.UIState;
@@ -30,7 +32,9 @@ namespace League.Services
             IGameFlowHost host,
             FormUiStateManager uiManager,
             PlayerCardManager cardManager,
-            MatchQueryProcessor matchQueryProcessor
+            MatchQueryProcessor matchQueryProcessor,
+            LcuSession? lcu = null,
+            IGameResources? resources = null
         )
         {
             _host = host;
@@ -39,16 +43,16 @@ namespace League.Services
             _matchQueryProcessor = matchQueryProcessor;
 
             // 初始化各服务
-            _phaseMonitor = new GameFlowPhaseMonitor();
-            _autoAccepter = new AutoQueueAccepter(host);
-            _autoPickService = new AutoPickService(host);
-            _cardDisplayService = new TeamCardDisplayService(host, cardManager);
-            _cleanupService = new GameEndCleanupService(host, cardManager, uiManager);
+            _phaseMonitor = new GameFlowPhaseMonitor(lcu);
+            _autoAccepter = new AutoQueueAccepter(host, lcu);
+            _autoPickService = new AutoPickService(host, lcu);
+            _cardDisplayService = new TeamCardDisplayService(host, cardManager, lcu);
+            _cleanupService = new GameEndCleanupService(host, cardManager, uiManager, lcu);
             _endOfGamePanel = new EndOfGamePanelLauncher(
                 host.Window,
-                new EndOfGameSummaryService(() => Globals.lcuClient?.Client),
+                new EndOfGameSummaryService(() => (lcu ?? Globals.lcuClient)?.Client),
                 Clients.ChampionMasteryService.Shared,
-                championId => Globals.resLoading.GetChampionIconAsync(championId)
+                championId => (resources ?? Globals.resLoading).GetChampionIconAsync(championId)
             );
 
             // 订阅阶段变化事件

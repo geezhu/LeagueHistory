@@ -20,13 +20,23 @@ public sealed class OverlayChampionDetailService : IDisposable
     private readonly SemaphoreSlim _imageGate = new(4, 4);
     private readonly StatIconAtlas _statIcons;
     private readonly ChineseChampionData _chinese;
+    private readonly LcuSession? _lcu;
+    private readonly ResourceLoading? _resources;
+
+    // 未注入时每次取当前的 Globals 会话和资源。
+    private LcuSession? Lcu => _lcu ?? FormMain.Globals.lcuClient;
+    private ResourceLoading? Resources => _resources ?? FormMain.Globals.resLoading;
 
     public OverlayChampionDetailService(
         Func<TimeSpan> lifetime,
         StatIconAtlas? statIcons = null,
-        ChineseChampionData? chinese = null
+        ChineseChampionData? chinese = null,
+        LcuSession? lcu = null,
+        ResourceLoading? resources = null
     )
     {
+        _lcu = lcu;
+        _resources = resources;
         _lifetime = lifetime;
         _statIcons = statIcons ?? StatIconAtlas.Shared;
         _chinese = chinese ?? new();
@@ -450,7 +460,7 @@ public sealed class OverlayChampionDetailService : IDisposable
             return champion;
         }
 
-        var client = FormMain.Globals.lcuClient?.Client ?? throw new InvalidOperationException("客户端未连接。");
+        var client = Lcu?.Client ?? throw new InvalidOperationException("客户端未连接。");
         champion = JObject.Parse(await client.GetStringAsync($"/lol-game-data/assets/v1/champions/{hero}.json", token));
         if ((int?)champion["id"] != hero)
         {
@@ -724,9 +734,9 @@ public sealed class OverlayChampionDetailService : IDisposable
         row["search"] = string.Join(" ", parts.Where(part => part.Length > 0));
     }
 
-    private static void Decorate(JObject data)
+    private void Decorate(JObject data)
     {
-        var res = FormMain.Globals.resLoading;
+        var res = Resources;
         if (res == null)
         {
             return;
@@ -806,10 +816,10 @@ public sealed class OverlayChampionDetailService : IDisposable
         try
         {
             Image? image = null;
-            var res = FormMain.Globals.resLoading;
+            var res = Resources;
             if (kind is "skill" or "art")
             {
-                var client = FormMain.Globals.lcuClient?.Client;
+                var client = Lcu?.Client;
                 if (client != null && path.StartsWith("/lol-game-data/assets/", StringComparison.OrdinalIgnoreCase))
                 {
                     image = await new ImageCacheService(client).GetOrDownloadImageAsync(

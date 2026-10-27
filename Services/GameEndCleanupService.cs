@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using League.Clients;
 using League.Extensions;
 using League.Managers;
 using League.States;
@@ -25,12 +26,17 @@ namespace League.Services
 
         public bool ShouldReturnToLobby() => _gameJustEnded;
 
-        public GameEndCleanupService(IGameFlowHost host, PlayerCardManager cardManager, FormUiStateManager uiManager)
+        public GameEndCleanupService(
+            IGameFlowHost host,
+            PlayerCardManager cardManager,
+            FormUiStateManager uiManager,
+            LcuSession? lcu = null
+        )
         {
             _host = host;
             _cardManager = cardManager;
             _uiManager = uiManager;
-            _endGameActions = new EndGameActions(Globals.lcuClient, () => host.GameMode);
+            _endGameActions = new EndGameActions(lcu ?? Globals.lcuClient, () => host.GameMode);
         }
 
         public async Task HandleGameEndAsync(string? previousPhase)

@@ -1,9 +1,13 @@
 ﻿using System.Diagnostics;
+using League.Clients;
 using League.Services;
 using static League.FormMain;
 
-public class GameFlowPhaseMonitor
+public class GameFlowPhaseMonitor(LcuSession? lcu = null)
 {
+    // 未注入时每次取当前的 Globals.lcuClient。
+    private LcuSession Lcu => lcu ?? Globals.lcuClient;
+
     public event Func<string, string?, Task>? PhaseChanged;
     public event Action? OnLcuDisconnected; // ← 新增事件，通知外部断线
 
@@ -24,7 +28,7 @@ public class GameFlowPhaseMonitor
                     {
                         try
                         {
-                            string? phase = await Globals.lcuClient.GetGameflowPhase();
+                            string? phase = await Lcu.GetGameflowPhase();
 
                             if (string.IsNullOrEmpty(phase))
                             {
