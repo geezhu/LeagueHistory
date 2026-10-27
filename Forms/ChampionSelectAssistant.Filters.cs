@@ -59,7 +59,7 @@ internal sealed partial class ChampionSelectAssistant
 
     // The dropdowns hold the selection; the header menu is the only place they are shown.
     private readonly ContextMenuStrip _filterMenu = new();
-    private readonly Dictionary<string, string> _selectedTiers = new();
+    private readonly AssistantTierMemory _tierMemory = new();
 
     private static string FilterValue(ComboBox box) => ((FilterChoice)box.SelectedItem!).Value;
 
@@ -76,37 +76,8 @@ internal sealed partial class ChampionSelectAssistant
             _hero
         ).Normalize();
 
-    private string FilterSummary(string mode)
-    {
-        var parts = new List<string>
-        {
-            mode switch
-            {
-                "ranked" => "峡谷",
-                "aram" => "大乱斗",
-                "mayhem" => "海克斯大乱斗",
-                "arena" => "斗魂竞技场",
-                "urf" => "无限火力",
-                _ => "极限闪击",
-            },
-        };
-        if (mode != "mayhem")
-        {
-            parts.Add(_region.Text);
-        }
-
-        if (mode is not ("arena" or "mayhem"))
-        {
-            parts.Add(_tier.Text.Replace("及以上", "+").Replace("及以下", "-"));
-        }
-
-        if (mode == "ranked")
-        {
-            parts.Add(_lane.SelectedIndex == 0 ? "自动分路" : _lane.Text);
-        }
-
-        return string.Join(" · ", parts);
-    }
+    private string FilterSummary(string mode) =>
+        AssistantFilters.Summary(mode, _region.Text, _tier.Text, _lane.SelectedIndex, _lane.Text);
 
     /// <summary>Modes at the top level; region, tier and lane only where the selected source uses them.</summary>
     private void BuildFilterMenu()
@@ -150,17 +121,14 @@ internal sealed partial class ChampionSelectAssistant
         {
             if (mode != _filterMode)
             {
-                _selectedTiers[_filterMode] = FilterValue(_tier);
-                string tier = _selectedTiers.GetValueOrDefault(mode, mode == "ranked" ? "emerald_plus" : "all");
+                string tier = _tierMemory.SwitchMode(_filterMode, FilterValue(_tier), mode);
                 _tier.SelectedItem = _tier.Items.Cast<FilterChoice>().First(c => c.Value == tier);
                 _filterMode = mode;
             }
-            _lane.Enabled = mode == "ranked";
-            _tier.Enabled = mode is not ("arena" or "mayhem");
-            _region.Enabled = mode != "mayhem";
-            _region.Visible = mode != "mayhem";
-            _tier.Visible = mode is not ("arena" or "mayhem");
-            _lane.Visible = mode == "ranked";
+            var layout = AssistantFilters.LayoutFor(mode);
+            _lane.Enabled = _lane.Visible = layout.Lane;
+            _tier.Enabled = _tier.Visible = layout.Tier;
+            _region.Enabled = _region.Visible = layout.Region;
             _apply.Visible = true;
             _filterSummary.Text = FilterSummary(mode) + "  ▾";
         }
