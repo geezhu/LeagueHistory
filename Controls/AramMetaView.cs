@@ -1,4 +1,5 @@
 using League.Clients;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
@@ -87,8 +88,7 @@ internal sealed partial class AramMetaView : UserControl
 
     private static string Rate(double? n) => n.HasValue ? $"{n:P2}" : "—";
 
-    private static string Name(AramMetaChampion c) =>
-        FormMain.Globals.resLoading?.GetChampionById(c.Id)?.Name ?? c.Name;
+    private string Name(AramMetaChampion c) => this.GameResources().GetChampionById(c.Id)?.Name ?? c.Name;
 
     public AramMetaView()
         : this(new AramMetaClient(), new HttpClient { Timeout = TimeSpan.FromSeconds(12) }) { }
@@ -568,7 +568,7 @@ internal sealed partial class AramMetaView : UserControl
             return Task.CompletedTask;
         }
 
-        var client = FormMain.Globals.lcuClient?.Client;
+        var client = this.GameLcu()?.Client;
         if (client == null)
         {
             return Task.CompletedTask;

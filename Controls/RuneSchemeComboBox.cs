@@ -1,3 +1,4 @@
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 
@@ -39,7 +40,7 @@ internal sealed class RuneSchemeComboBox : DarkSelectionComboBox
 
             try
             {
-                var info = await FormMain.Globals.resLoading.GetRuneInfoAsync(id);
+                var info = await this.GameResources().GetRuneInfoAsync(id);
                 if (IsDisposed || _images.IsCancellationRequested)
                 {
                     info.image?.Dispose();
@@ -98,7 +99,7 @@ internal sealed class RuneSchemeComboBox : DarkSelectionComboBox
             );
         }
 
-        var rune = FormMain.Globals.resLoading.GetRuneById(id);
+        var rune = this.GameResources().GetRuneById(id);
         string name = rune?.name ?? rune?.Name ?? "推荐符文";
         string[] highlights = _highlights(scheme);
         // Highlights join the title and rates fill the subtitle at every width, so the closed

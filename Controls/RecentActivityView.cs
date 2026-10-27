@@ -1,4 +1,5 @@
 ﻿using League.Clients;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
@@ -105,7 +106,7 @@ internal sealed class RecentActivityView : Control
             token.ThrowIfCancellationRequested();
             OverviewLoaded?.Invoke(Array.Empty<CareerGame>(), "正在加载最近 50 场…");
             token.ThrowIfCancellationRequested();
-            var service = new PlayerStatisticsService(() => FormMain.Globals.lcuClient.Client);
+            var service = new PlayerStatisticsService(() => this.GameLcu().Client);
             var (games, partial) = await ReadRecentGamesAsync(puuid, service, token);
             if (IsDisposed || token.IsCancellationRequested)
             {
@@ -168,12 +169,7 @@ internal sealed class RecentActivityView : Control
             var batch = CareerStatistics.Records(response.Data);
             if (batch == null && response.Status is not (0 or 401 or 403))
             {
-                batch = await FormMain.Globals.sgpClient.SgpFetchLatestMatches(
-                    puuid,
-                    start,
-                    count,
-                    cancellationToken: token
-                );
+                batch = await this.GameSgp().SgpFetchLatestMatches(puuid, start, count, cancellationToken: token);
             }
 
             token.ThrowIfCancellationRequested();
@@ -232,7 +228,7 @@ internal sealed class RecentActivityView : Control
                 .Take(3)
         )
         {
-            var resource = await FormMain.Globals.resLoading.GetChampionInfoAsync(group.Key);
+            var resource = await this.GameResources().GetChampionInfoAsync(group.Key);
             if (IsDisposed || token.IsCancellationRequested)
             {
                 resource.image?.Dispose();

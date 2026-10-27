@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 
@@ -39,19 +40,14 @@ internal sealed class OpggRankingsView : UserControl
     private readonly Font _textFont = new("Microsoft YaHei UI", 9f);
     private bool _closing;
     private Task _cleanupWork = Task.CompletedTask;
-    private Func<int, Task<Image?>> _iconLoader = id =>
-        Task.Run(
-            () => FormMain.Globals.resLoading?.GetChampionIconAsync(id) ?? Task.FromResult<Image?>(null),
-            CancellationToken.None
-        );
+    private Func<int, Task<Image?>>? _iconLoader;
     private OpggTier[] _rows = Array.Empty<OpggTier>();
     private int _sortColumn = RankColumn;
     private bool _descending;
     public event Action<OpggTier>? ChampionRequested;
     public bool HasRows => _rows.Length > 0;
 
-    private static string ChampionName(int id) =>
-        FormMain.Globals.resLoading?.GetChampionById(id)?.Name ?? $"英雄 {id}";
+    private string ChampionName(int id) => this.GameResources().GetChampionById(id)?.Name ?? $"英雄 {id}";
 
     private static string Rate(double? value) => value is double rate ? $"{rate:P2}" : "—";
 
@@ -361,7 +357,10 @@ internal sealed class OpggRankingsView : UserControl
         {
             await _imageGate.WaitAsync(token);
             entered = true;
-            image = await _iconLoader(id);
+            image = await (
+                _iconLoader?.Invoke(id)
+                ?? Task.Run(() => this.GameResources().GetChampionIconAsync(id), CancellationToken.None)
+            );
 
             if (_closing || token.IsCancellationRequested)
             {

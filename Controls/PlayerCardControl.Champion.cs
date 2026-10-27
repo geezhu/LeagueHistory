@@ -42,7 +42,7 @@ public partial class PlayerCardControl
     private Func<int, Task<Image?>>? _championIconLoader;
 
     // 未绑定时每次取当前的 Globals.resLoading。
-    private IGameResources? Resources => _resources ?? FormMain.Globals.resLoading;
+    private IGameResources? Resources => _resources ?? this.GameResources();
 
     // 英雄名和图标来自这份资源；不调用则使用全局资源。
     public void BindResources(IGameResources resources)

@@ -1,4 +1,5 @@
 ﻿using League.Clients;
+using League.Infrastructure;
 using League.Services;
 using Newtonsoft.Json.Linq;
 
@@ -74,10 +75,10 @@ public sealed class ProfileMasteryView : UserControl
         Func<int, Task<(Image? image, string name, string description)>>? champion = null
     )
     {
-        _service = service ?? new(() => FormMain.Globals.lcuClient.Client);
+        _service = service ?? new(() => this.GameLcu().Client);
         _sharedMastery = service == null;
         _ownsChampionImages = champion == null;
-        _champion = champion ?? FormMain.Globals.resLoading.GetChampionInfoAsync;
+        _champion = champion ?? this.GameResources().GetChampionInfoAsync;
         _heading.Font = _headingFont;
         BackColor = Color.White;
         ForeColor = Theme.Heading;

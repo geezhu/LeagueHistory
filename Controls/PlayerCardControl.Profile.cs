@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
+using League.Infrastructure;
 using League.Models;
 using League.Parsers;
 using League.Services;
@@ -34,10 +35,9 @@ public partial class PlayerCardControl
 
         try
         {
-            var profile = await new PlayerMatchDataFetcher(
-                FormMain.Globals.lcuClient,
-                FormMain.Globals.sgpClient
-            ).GetGameNameBySummonerIdAsync(summonerId.ToString());
+            var profile = await new PlayerMatchDataFetcher(this.GameLcu(), this.GameSgp()).GetGameNameBySummonerIdAsync(
+                summonerId.ToString()
+            );
             if (IsDisposed || CurrentSummonerId != summonerId || profile == null)
             {
                 return;

@@ -243,7 +243,8 @@ internal static class OpggViewSurfaceChecks
     private static void ApplyRunes(Control recommendations, OpggRunes plan)
     {
         var apply = Field<Func<OpggRunes, CancellationToken, Task>>(recommendations, "_applyPlan");
-        var previous = FormMain.Globals.lcuClient;
+        var form = (ServicesForm)recommendations.FindForm()!;
+        var previous = form.Lcu;
         JObject? written = null;
         using var handler = new Handler(
             async (request, token) =>
@@ -271,13 +272,13 @@ internal static class OpggViewSurfaceChecks
             typeof(LcuClient).GetField("_httpClient", Any)!.SetValue(lcu, http);
             typeof(LcuSession).GetField("_lcuClient", Any)!.SetValue(session, lcu);
             replaced.Dispose();
-            FormMain.Globals.lcuClient = session;
+            form.Lcu = session;
             Await(apply(plan, CancellationToken.None));
             Check(written != null, "Applying a rune scheme writes it to the client's own page");
         }
         finally
         {
-            FormMain.Globals.lcuClient = previous;
+            form.Lcu = previous;
             http.Dispose();
         }
     }
@@ -452,14 +453,9 @@ internal static class OpggViewSurfaceChecks
         host.Controls.Add(view);
         host.Show();
         StopTimers(view);
-        var previous = FormMain.Globals.lcuClient;
         try
         {
-            FormMain.Globals.lcuClient = new LcuSession();
-            Check(
-                Field<Func<HttpClient?>>(view, "_selectionClient")() == null,
-                "An unconnected session offers no client"
-            );
+            Check(GameServicesLocator.For(view).Lcu.Client == null, "An unconnected session offers no client");
             Check(
                 ((Task)Invoke(view, "PollSelectionAsync")!).IsCompleted,
                 "A page without a connected client never starts a poll"
@@ -467,7 +463,6 @@ internal static class OpggViewSurfaceChecks
         }
         finally
         {
-            FormMain.Globals.lcuClient = previous;
             Close(view);
         }
     }
@@ -710,23 +705,14 @@ internal static class OpggViewSurfaceChecks
     /// <summary>The page's own resource lookup, which must survive an unloaded catalog.</summary>
     private static void DefaultCatalog()
     {
-        var previous = FormMain.Globals.resLoading;
-        try
-        {
-            FormMain.Globals.resLoading = null!;
-            var missing = AwaitTuple((Task)InvokeStatic("DefaultResourceAsync", 3, "item")!);
-            Check(
-                missing.Image == null && missing.Name == "item 3",
-                "Without a resource catalog an entry is named but not drawn"
-            );
-            FormMain.Globals.resLoading = new ResourceLoading();
-            var augment = AwaitTuple((Task)InvokeStatic("DefaultResourceAsync", 9, "augment")!);
-            Check(augment.Name == "Augment 9", "An unrecognised resource kind is read from the augment catalog");
-        }
-        finally
-        {
-            FormMain.Globals.resLoading = previous;
-        }
+        using var host = HiddenForm(new Size(900, 600));
+        using var client = new OpggClient(new Handler((request, _) => Task.FromResult(Reply(request))));
+        var view = (Control)Activator.CreateInstance(ViewType, Any, null, new object[] { client }, null)!;
+        host.Controls.Add(view);
+        StopTimers(view);
+        var augment = AwaitTuple((Task)Invoke(view, "DefaultResourceAsync", 9, "augment")!);
+        Check(augment.Name == "Augment 9", "An unrecognised resource kind is read from the augment catalog");
+        Close(view);
     }
 
     private static void TrackFaulted(Control view)

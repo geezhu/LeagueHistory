@@ -1,3 +1,4 @@
+using League.Infrastructure;
 using League.Models;
 using League.UIState;
 
@@ -151,12 +152,12 @@ public partial class MatchDetailView : UserControl
             return;
         }
         var token = _requestCancellation.Token;
-        var layout = new DetailedViewLayoutManager(_toolTip, FormMain.Globals.lcuClient, FormMain.Globals.resLoading)
+        var layout = new DetailedViewLayoutManager(_toolTip, this.GameLcu(), this.GameResources())
         {
             ResolvePlayerProfile = async id =>
             {
                 token.ThrowIfCancellationRequested();
-                var request = FormMain.Globals.lcuClient.GetGameNameBySummonerId(id, token);
+                var request = this.GameLcu().GetGameNameBySummonerId(id, token);
                 TrackRequest(request);
                 return await request;
             },

@@ -1,4 +1,5 @@
 using League.Clients;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
@@ -26,8 +27,7 @@ internal sealed class AssistantRosterWindow : Form
     private readonly HashSet<Task> _work = new();
     private readonly ChampionMasteryService _masteryService;
     private readonly Dictionary<int, ChampionRosterTier> _ranks = new();
-    private readonly Func<int, Task<Image?>> _portraitLoader = id =>
-        FormMain.Globals.resLoading.GetChampionIconAsync(id);
+    private readonly Func<int, Task<Image?>>? _portraitLoader;
     private CancellationTokenSource? _painting;
     private Task _cleanupWork = Task.CompletedTask;
     private bool _loading,
@@ -425,7 +425,7 @@ internal sealed class AssistantRosterWindow : Form
     {
         try
         {
-            var image = await _portraitLoader(id);
+            var image = await (_portraitLoader?.Invoke(id) ?? this.GameResources().GetChampionIconAsync(id));
             if (icon.IsDisposed || token.IsCancellationRequested)
             {
                 image?.Dispose();
@@ -480,7 +480,7 @@ internal sealed class AssistantRosterWindow : Form
         : int.TryParse(tier.TrimStart('T'), out int n) ? n
         : 99;
 
-    private static string ChampionName(int id) => FormMain.Globals.resLoading.GetChampionById(id)?.Name ?? $"英雄 {id}";
+    private string ChampionName(int id) => this.GameResources().GetChampionById(id)?.Name ?? $"英雄 {id}";
 
     // The conclusion and the capability grades share the send path; one message is sent at a time.
     private async Task SendAnalysisAsync(string? message, string subject)

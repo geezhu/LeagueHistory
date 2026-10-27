@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
@@ -82,9 +83,7 @@ internal sealed class MatchComparisonChart : ScrollableControl
 
             try
             {
-                var image = await FormMain.Globals.resLoading.GetChampionIconAsync(
-                    (int?)_players[i]["championId"] ?? 0
-                );
+                var image = await this.GameResources().GetChampionIconAsync((int?)_players[i]["championId"] ?? 0);
                 if (IsDisposed)
                 {
                     image?.Dispose();

@@ -26,7 +26,7 @@ internal static class StatisticsCheckSupport
         parent.Controls.Cast<Control>().SelectMany(child => new[] { child }.Concat(Children(child))).ToArray();
 
     public static Form HiddenForm(Size size) =>
-        new()
+        new ServicesForm
         {
             ClientSize = size,
             ShowInTaskbar = false,
@@ -45,4 +45,14 @@ internal static class StatisticsCheckSupport
         }
         Check(ready(), "The simulated UI result completed within five seconds.");
     }
+}
+
+/// <summary>A window that hands its controls the session and resources a check chooses, like the main window does.</summary>
+internal sealed class ServicesForm : Form, League.Infrastructure.IGameServicesHost
+{
+    public League.Clients.LcuSession Lcu { get; set; } = new();
+
+    public League.Clients.SgpSession Sgp { get; set; } = new();
+
+    public League.Infrastructure.ResourceLoading Resources { get; set; } = new();
 }

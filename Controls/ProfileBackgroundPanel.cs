@@ -13,7 +13,7 @@ internal sealed class ProfileBackgroundPanel : Panel
     private bool _closing;
     private readonly HashSet<Task> _work = new();
     private Task _cleanupWork = Task.CompletedTask;
-    private Func<HttpClient?> _clientProvider = () => FormMain.Globals.lcuClient?.Client;
+    private Func<HttpClient?>? _clientProvider;
     private Func<string, CancellationToken, Task<JToken?>> _readMastery = async (puuid, token) =>
         (await ChampionMasteryService.Shared.GetAsync(puuid, token)).Data;
     private Func<HttpClient, string, int, Task<Image?>> _readArtwork = (client, path, skinId) =>
@@ -82,7 +82,7 @@ internal sealed class ProfileBackgroundPanel : Panel
         try
         {
             token.ThrowIfCancellationRequested();
-            var client = _clientProvider();
+            var client = _clientProvider != null ? _clientProvider() : this.GameLcu().Client;
             if (client == null || string.IsNullOrWhiteSpace(puuid))
             {
                 return;

@@ -9,7 +9,7 @@ using Newtonsoft.Json.Linq;
 
 namespace League;
 
-internal sealed partial class ChampionSelectAssistant : Form
+internal sealed partial class ChampionSelectAssistant : Form, IGameServicesHost
 {
     // The process is system-DPI aware: sizes below are 96-DPI layout units scaled once for the system DPI.
     private static readonly int SystemDpi = (int)GetDpiForSystem();
@@ -98,6 +98,12 @@ internal sealed partial class ChampionSelectAssistant : Form
 
     private readonly LcuSession _lcu;
     private readonly ResourceLoading _resources;
+
+    LcuSession IGameServicesHost.Lcu => _lcu;
+
+    SgpSession IGameServicesHost.Sgp => ((IGameServicesHost)_owner).Sgp;
+
+    ResourceLoading IGameServicesHost.Resources => _resources;
 
     public ChampionSelectAssistant(FormMain owner, LcuSession lcu, ResourceLoading resources)
     {

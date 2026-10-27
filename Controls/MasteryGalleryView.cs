@@ -1,3 +1,4 @@
+using League.Infrastructure;
 using Newtonsoft.Json.Linq;
 
 namespace League.Controls;
@@ -76,7 +77,7 @@ internal sealed class MasteryGalleryView : UserControl
     private void AddPoster(JObject record, int rank)
     {
         int id = (int)record["championId"]!;
-        string name = FormMain.Globals.resLoading.GetChampionById(id)?.Name ?? $"英雄 {id}";
+        string name = this.GameResources().GetChampionById(id)?.Name ?? $"英雄 {id}";
         var poster = new MasteryPoster(rank, null)
         {
             Dock = DockStyle.None,

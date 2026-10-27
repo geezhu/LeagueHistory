@@ -17,12 +17,18 @@ using Newtonsoft.Json.Linq;
 
 namespace League
 {
-    public partial class FormMain : Form
+    public partial class FormMain : Form, IGameServicesHost
     {
         // 窗体创建时从 Globals 取一次会话和资源，之后窗体及其 partial 都用这三个字段。
         private readonly LcuSession _lcu = Globals.lcuClient;
         private readonly SgpSession _sgp = Globals.sgpClient;
         private readonly ResourceLoading _resources = Globals.resLoading;
+
+        LcuSession IGameServicesHost.Lcu => _lcu;
+
+        SgpSession IGameServicesHost.Sgp => _sgp;
+
+        ResourceLoading IGameServicesHost.Resources => _resources;
 
         // 管理器实例
         private FormUiStateManager? _uiManager;

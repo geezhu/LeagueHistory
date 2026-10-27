@@ -1,3 +1,4 @@
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
@@ -6,8 +7,7 @@ namespace League.Controls;
 
 internal sealed class AssistantEquipmentEditor : Form
 {
-    private Func<int, Task<(Image? image, string name, string description)>> _itemLoader = id =>
-        FormMain.Globals.resLoading.GetItemInfoAsync(id);
+    private Func<int, Task<(Image? image, string name, string description)>>? _itemLoader;
     private readonly OpggBuild _build;
     private readonly JObject[] _cores,
         _starters,
@@ -183,7 +183,7 @@ internal sealed class AssistantEquipmentEditor : Form
     private async Task AddItemTileAsync(int id, FlowLayoutPanel grid, CancellationToken renderToken)
     {
         renderToken.ThrowIfCancellationRequested();
-        var info = await _itemLoader(id);
+        var info = await (_itemLoader?.Invoke(id) ?? this.GameResources().GetItemInfoAsync(id));
         if (renderToken.IsCancellationRequested || grid.IsDisposed)
         {
             info.image?.Dispose();
@@ -249,7 +249,7 @@ internal sealed class AssistantEquipmentEditor : Form
         try
         {
             var payload = Payload();
-            var client = FormMain.Globals.lcuClient?.Client ?? throw new InvalidOperationException("客户端未连接。");
+            var client = this.GameLcu()?.Client ?? throw new InvalidOperationException("客户端未连接。");
             await OpggItemSetService.SaveAsync(client, payload, timeout.Token);
             if (!IsDisposed)
             {
@@ -305,8 +305,7 @@ internal sealed class AssistantEquipmentEditor : Form
     private JObject Payload() =>
         OpggItemSetService.Create(
             _build,
-            FormMain.Globals.resLoading.GetChampionById(_build.Query.ChampionId)?.Name
-                ?? _build.Query.ChampionId.ToString(),
+            this.GameResources().GetChampionById(_build.Query.ChampionId)?.Name ?? _build.Query.ChampionId.ToString(),
             _cores[_coreBox.SelectedIndex],
             _starters.ElementAtOrDefault(_starterBox.SelectedIndex),
             _boots.ElementAtOrDefault(_bootsBox.SelectedIndex),

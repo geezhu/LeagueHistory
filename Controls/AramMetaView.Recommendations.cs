@@ -1,4 +1,5 @@
-﻿using League.Models;
+﻿using League.Infrastructure;
+using League.Models;
 
 namespace League.Controls;
 
@@ -14,7 +15,7 @@ internal sealed partial class AramMetaView
         AramMetaRecommendation.Read(_detailData!, _detailHero, category);
 
     private string RecommendationName(AramMetaRecommendation r, bool augment) =>
-        augment ? FormMain.Globals.resLoading.GetAugmentById(r.Ids[0])?.Name ?? r.Name : r.Name;
+        augment ? this.GameResources().GetAugmentById(r.Ids[0])?.Name ?? r.Name : r.Name;
 
     // A single item as a small tile, several to a row, like the OP.GG guide's later items: twenty full-width rows
     // used to fill the left of the page and leave the rest empty.
@@ -35,7 +36,7 @@ internal sealed partial class AramMetaView
             WrapContents = false,
         };
         tile.Controls.Add(icon);
-        string name = FormMain.Globals.resLoading.GetItemById(id)?.Name ?? entry.Name;
+        string name = this.GameResources().GetItemById(id)?.Name ?? entry.Name;
         Icon(icon, null, TooltipText.Format(name, ""), _detailToken, 36, "item", id);
         tile.Paint += (_, e) =>
         {
@@ -109,7 +110,7 @@ internal sealed partial class AramMetaView
                     name,
                     TooltipText.Format(
                         name.Text,
-                        FormMain.Globals.resLoading.GetAugmentById(entry.Ids[0])?.Description ?? entry.Description
+                        this.GameResources().GetAugmentById(entry.Ids[0])?.Description ?? entry.Description
                     ) + $"\n选用率 {entry.PickRate:P1} · {entry.Games:N0} 场"
                 );
             }
@@ -183,8 +184,8 @@ internal sealed partial class AramMetaView
                     icons,
                     null,
                     TooltipText.Format(
-                        FormMain.Globals.resLoading.GetSpellById(id)?.Name ?? id.ToString(),
-                        FormMain.Globals.resLoading.GetSpellById(id)?.Description ?? ""
+                        this.GameResources().GetSpellById(id)?.Name ?? id.ToString(),
+                        this.GameResources().GetSpellById(id)?.Description ?? ""
                     ),
                     _detailToken,
                     32,

@@ -1,3 +1,4 @@
+using League.Infrastructure;
 using League.Models;
 
 namespace League.Controls;
@@ -111,7 +112,7 @@ internal sealed partial class AramMetaView
         retry.LinkClicked += async (_, _) =>
         {
             retry.Visible = false;
-            await FormMain.Globals.resLoading.ReloadAugmentTextsAsync();
+            await host.GameResources().ReloadAugmentTextsAsync();
         };
         Show();
     }
@@ -193,7 +194,7 @@ internal sealed partial class AramMetaView
         string Details() =>
             TooltipText.Format(
                 name,
-                FormMain.Globals.resLoading.GetAugmentById(entry.Ids[0])?.Description ?? entry.Description
+                this.GameResources().GetAugmentById(entry.Ids[0])?.Description ?? entry.Description
             )
             + $"\n\n调整后胜率 {entry.WinRate:P2} · 选用率 {entry.PickRate:P2} · 来源样本 {entry.Games:N0} 场"
             + "\n来源推荐顺序不等于胜率排名，统计也不证明与某套出装存在联动。";

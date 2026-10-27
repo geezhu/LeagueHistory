@@ -1,3 +1,4 @@
+using League.Infrastructure;
 using League.Models;
 using Newtonsoft.Json.Linq;
 
@@ -247,7 +248,7 @@ internal sealed class AssistantMayhemBrowser : IDisposable
             spell = _tab == BrowserTab.Spells;
         int id = (int?)entry["id"] ?? 0;
         string name = augment
-            ? FormMain.Globals.resLoading.GetAugmentById(id)?.Name
+            ? GameServicesLocator.For(_host).Resources.GetAugmentById(id)?.Name
                 ?? (string?)_page.Index.Augments[id.ToString()]?["name_zh"]
                 ?? $"强化 {id}"
             : (string?)entry["name_zh"] ?? (string?)entry["name_en"] ?? "推荐组合";
@@ -296,7 +297,7 @@ internal sealed class AssistantMayhemBrowser : IDisposable
         };
         card.Controls.AddRange(new Control[] { title, stats });
         string description = augment
-            ? FormMain.Globals.resLoading.GetAugmentById(id)?.Description
+            ? GameServicesLocator.For(_host).Resources.GetAugmentById(id)?.Description
                 ?? (string?)_page.Index.Augments[id.ToString()]?["desc_zh"]
                 ?? ""
             : name;
@@ -319,7 +320,7 @@ internal sealed class AssistantMayhemBrowser : IDisposable
     {
         foreach (int iconId in ids.Take(augment ? 1 : 3))
         {
-            var resources = FormMain.Globals.resLoading;
+            var resources = GameServicesLocator.For(_host).Resources;
             var info =
                 augment ? await resources.GetAugmentInfoAsync(iconId)
                 : spell ? await resources.GetSpellInfoAsync(iconId)

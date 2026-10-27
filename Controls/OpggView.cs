@@ -1,4 +1,5 @@
 using League.Clients;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
@@ -121,9 +122,8 @@ internal sealed partial class OpggView : UserControl
     private bool _syncing,
         _polling;
     private OpggBuild? _displayed;
-    private Func<HttpClient?> _selectionClient = () => FormMain.Globals.lcuClient?.Client;
-    private Func<int, string, Task<(Image? image, string name, string description)>> _resourceLoader =
-        DefaultResourceAsync;
+    private Func<HttpClient?>? _selectionClient;
+    private Func<int, string, Task<(Image? image, string name, string description)>>? _resourceLoader;
 
     private sealed record Choice(string Text, string Value)
     {
@@ -207,8 +207,7 @@ internal sealed partial class OpggView : UserControl
         }
     }
 
-    private static string ChampionName(int id) =>
-        FormMain.Globals.resLoading?.GetChampionById(id)?.Name ?? $"英雄 {id}";
+    private string ChampionName(int id) => this.GameResources().GetChampionById(id)?.Name ?? $"英雄 {id}";
 
     public OpggView()
         : this(new OpggClient()) { }
@@ -728,16 +727,13 @@ internal sealed partial class OpggView : UserControl
         return panel;
     }
 
-    private static Task<(Image? image, string name, string description)> DefaultResourceAsync(int id, string kind) =>
+    private Task<(Image? image, string name, string description)> DefaultResourceAsync(int id, string kind)
+    {
+        var resources = this.GameResources();
         // Disk-cache hits still decode images; keep resource decoding away from the UI.
-        Task.Run(
+        return Task.Run(
             async () =>
             {
-                var resources = FormMain.Globals.resLoading;
-                if (resources == null)
-                {
-                    return ((Image?)null, $"{kind} {id}", "");
-                }
                 return await (
                     kind switch
                     {
@@ -751,6 +747,7 @@ internal sealed partial class OpggView : UserControl
             },
             CancellationToken.None
         );
+    }
 
     private async Task<(Image? image, string name, string description)> ReadResourceAsync(
         int id,
@@ -759,7 +756,7 @@ internal sealed partial class OpggView : UserControl
     )
     {
         token.ThrowIfCancellationRequested();
-        var work = _resourceLoader(id, kind);
+        var work = _resourceLoader != null ? _resourceLoader(id, kind) : DefaultResourceAsync(id, kind);
         try
         {
             return await work.WaitAsync(token);
@@ -858,7 +855,7 @@ internal sealed partial class OpggView : UserControl
         {
             return Task.CompletedTask;
         }
-        var client = _selectionClient();
+        var client = _selectionClient != null ? _selectionClient() : this.GameLcu().Client;
         if (client == null)
         {
             return Task.CompletedTask;

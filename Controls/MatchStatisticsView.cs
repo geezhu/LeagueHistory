@@ -1,4 +1,5 @@
-﻿using League.Models;
+﻿using League.Infrastructure;
+using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
 
@@ -267,9 +268,7 @@ public sealed class MatchStatisticsView : UserControl
 
             try
             {
-                var image = await FormMain.Globals.resLoading.GetChampionIconAsync(
-                    (int?)_players[i]["championId"] ?? 0
-                );
+                var image = await this.GameResources().GetChampionIconAsync((int?)_players[i]["championId"] ?? 0);
                 if (IsDisposed)
                 {
                     image?.Dispose();

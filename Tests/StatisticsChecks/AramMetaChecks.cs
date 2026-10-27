@@ -2,6 +2,7 @@ using System.Net;
 using System.Reflection;
 using League.Clients;
 using League.Controls;
+using League.Infrastructure;
 using League.Models;
 using Newtonsoft.Json.Linq;
 
@@ -513,7 +514,7 @@ internal static class AramMetaChecks
             source.SetPixel(0, 0, Color.Red);
             source.Save(cacheFile);
         }
-        League.FormMain.Globals.resLoading.Champions.Champions.Add(champion);
+        GameServicesLocator.For(view).Resources.Champions.Champions.Add(champion);
         try
         {
             CheckCachedImages(view, type, flags, champion, resourceName, imageRequests);
@@ -521,7 +522,7 @@ internal static class AramMetaChecks
         }
         finally
         {
-            League.FormMain.Globals.resLoading.Champions.Champions.Remove(champion);
+            GameServicesLocator.For(view).Resources.Champions.Champions.Remove(champion);
             File.Delete(cacheFile);
         }
     }

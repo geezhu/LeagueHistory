@@ -28,7 +28,7 @@ internal sealed class MatchHighlightCard : Control
     {
         try
         {
-            string? alias = FormMain.Globals.resLoading.GetChampionById(championId)?.Alias;
+            string? alias = this.GameResources().GetChampionById(championId)?.Alias;
             if (string.IsNullOrEmpty(alias) || !alias.All(char.IsAsciiLetterOrDigit))
             {
                 return;

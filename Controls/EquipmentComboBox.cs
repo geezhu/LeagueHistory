@@ -1,4 +1,5 @@
-﻿using League.Models;
+﻿using League.Infrastructure;
+using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
 
@@ -69,8 +70,8 @@ internal sealed class EquipmentComboBox : DarkSelectionComboBox
                                     .Select(id =>
                                         (
                                             _kind == "spell"
-                                                ? FormMain.Globals.resLoading.GetSpellById(id)?.Name
-                                                : FormMain.Globals.resLoading.GetItemById(id)?.Name
+                                                ? this.GameResources().GetSpellById(id)?.Name
+                                                : this.GameResources().GetItemById(id)?.Name
                                         ) ?? id.ToString()
                                     )
                             )
@@ -96,8 +97,8 @@ internal sealed class EquipmentComboBox : DarkSelectionComboBox
             {
                 var info =
                     _kind == "spell"
-                        ? await FormMain.Globals.resLoading.GetSpellInfoAsync(id)
-                        : await FormMain.Globals.resLoading.GetItemInfoAsync(id);
+                        ? await this.GameResources().GetSpellInfoAsync(id)
+                        : await this.GameResources().GetItemInfoAsync(id);
                 if (IsDisposed || _images.IsCancellationRequested)
                 {
                     info.image?.Dispose();

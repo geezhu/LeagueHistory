@@ -1,3 +1,4 @@
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
@@ -60,7 +61,7 @@ internal sealed partial class AramMetaView
                 return null;
             }
 
-            var resources = FormMain.Globals.resLoading;
+            var resources = this.GameResources();
             Image? image = null;
             if (resources != null)
             {

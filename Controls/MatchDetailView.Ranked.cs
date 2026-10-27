@@ -1,4 +1,5 @@
 using League.Clients;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
@@ -126,7 +127,7 @@ public partial class MatchDetailView
         }
     }
 
-    private static async Task<RankedStats?> ReadCurrentRankAsync(string puuid, CancellationToken token)
+    private async Task<RankedStats?> ReadCurrentRankAsync(string puuid, CancellationToken token)
     {
         await RankGate.WaitAsync(token);
         RankedStats? rank = null;
@@ -138,7 +139,7 @@ public partial class MatchDetailView
             }
             else
             {
-                var service = new PlayerStatisticsService(() => FormMain.Globals.lcuClient.Client);
+                var service = new PlayerStatisticsService(() => this.GameLcu().Client);
                 var response = await service.GetAsync(
                     "/lol-ranked/v1/ranked-stats/" + Uri.EscapeDataString(puuid),
                     token
@@ -256,14 +257,14 @@ public partial class MatchDetailView
 
             try
             {
-                var image = await FormMain.Globals.resLoading.GetChampionIconAsync(id);
+                var image = await this.GameResources().GetChampionIconAsync(id);
                 if (popup.IsDisposed || IsDisposed || token.IsCancellationRequested)
                 {
                     image?.Dispose();
                     break;
                 }
                 picture.Image = image;
-                _toolTip.SetToolTip(picture, FormMain.Globals.resLoading.GetChampionById(id)?.Name ?? $"英雄 {id}");
+                _toolTip.SetToolTip(picture, this.GameResources().GetChampionById(id)?.Name ?? $"英雄 {id}");
             }
             catch (Exception ex)
             {

@@ -1,4 +1,5 @@
 ﻿using League.Clients;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
@@ -41,7 +42,7 @@ public sealed class TimelineView : UserControl
     public TimelineView(MatchInfo match, PlayerStatisticsService? service = null)
     {
         _match = match;
-        _service = service ?? new(() => FormMain.Globals.lcuClient.Client);
+        _service = service ?? new(() => this.GameLcu().Client);
         BackColor = Color.White;
         ForeColor = Theme.Heading;
         ButtonStyles.Secondary(_retry);

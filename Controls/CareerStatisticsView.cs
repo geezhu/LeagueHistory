@@ -1,4 +1,5 @@
 using League.Clients;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
@@ -43,7 +44,7 @@ public sealed class CareerStatisticsView : UserControl
         Func<string, CancellationToken, Task<JArray?>>? historyLoader = null
     )
     {
-        _service = service ?? new(() => FormMain.Globals.lcuClient.Client);
+        _service = service ?? new(() => this.GameLcu().Client);
         _historyLoader = historyLoader;
         Height = 320;
         Padding = new Padding(14);

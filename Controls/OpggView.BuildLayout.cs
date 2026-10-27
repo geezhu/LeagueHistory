@@ -1,3 +1,4 @@
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
@@ -261,7 +262,7 @@ internal sealed partial class OpggView
         var recommendations = new OpggRuneRecommendations(
             build.Runes.Take(3).ToArray(),
             async (plan, cancellation) => (await ReadResourceAsync(plan.Perks[0], "rune", cancellation)).image,
-            () => FormMain.Globals.resLoading?.Runes,
+            () => this.GameResources().Runes,
             () => !_closing && _displayed == build,
             (plan, cancellation) => ApplyRunePlanAsync(build, plan, cancellation),
             message =>
@@ -277,10 +278,9 @@ internal sealed partial class OpggView
         await recommendations.InitializeAsync();
     }
 
-    private static Task ApplyRunePlanAsync(OpggBuild build, OpggRunes runes, CancellationToken token)
+    private Task ApplyRunePlanAsync(OpggBuild build, OpggRunes runes, CancellationToken token)
     {
-        var client =
-            FormMain.Globals.lcuClient?.Client ?? throw new InvalidOperationException("请先连接英雄联盟客户端。");
+        var client = this.GameLcu().Client ?? throw new InvalidOperationException("请先连接英雄联盟客户端。");
         return OpggRuneService.ApplyAsync(client, runes, ChampionName(build.Query.ChampionId), token);
     }
 }
