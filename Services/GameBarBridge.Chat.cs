@@ -13,46 +13,30 @@ public sealed partial class GameBarBridge
     public async Task<OverlayChatRequest?> ReadChatRequestAsync()
     {
         var scope = _detailScope;
-        string directory = _testDirectory ?? _directory;
-        if (_disposed || scope.Session.Length == 0 || directory.Length == 0)
+        if (_disposed || scope.Session.Length == 0)
         {
             return null;
         }
 
-        try
-        {
-            string path = Path.Combine(directory, "chat-request.json");
-            if (!File.Exists(path) || new FileInfo(path).Length > 4096)
+        return await _files.ReadAsync(
+            "chat-request.json",
+            4096,
+            value =>
             {
-                return null;
-            }
+                var current = _detailScope;
+                if (current.Session != scope.Session || !current.Heroes.SequenceEqual(scope.Heroes))
+                {
+                    return null;
+                }
 
-            var value = JObject.Parse(await File.ReadAllTextAsync(path).ConfigureAwait(false));
-            var current = _detailScope;
-            if (current.Session != scope.Session || !current.Heroes.SequenceEqual(scope.Heroes))
-            {
-                return null;
+                return OverlayChatRequest.Parse(
+                    value,
+                    current.Session,
+                    current.Heroes,
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                );
             }
-
-            return OverlayChatRequest.Parse(
-                value,
-                current.Session,
-                current.Heroes,
-                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
-            );
-        }
-        catch (Exception e)
-            when (e
-                    is IOException
-                        or UnauthorizedAccessException
-                        or Newtonsoft.Json.JsonException
-                        or FormatException
-                        or OverflowException
-                        or ArgumentException
-            )
-        {
-            return null;
-        }
+        );
     }
 
     public void PublishChatStatus(OverlayChatRequest request, string state, string message, bool complete)
@@ -80,41 +64,18 @@ public sealed partial class GameBarBridge
     {
         await foreach (var data in _chatPending.Reader.ReadAllAsync().ConfigureAwait(false))
         {
-            string directory = _testDirectory ?? _directory;
-            if (directory.Length == 0 || (string?)data["session"] != _detailScope.Session)
+            if (WidgetDirectory.Length == 0 || (string?)data["session"] != _detailScope.Session)
             {
                 continue;
             }
 
-            string temporary = Path.Combine(directory, "chat-" + _instance + ".tmp");
             try
             {
-                Directory.CreateDirectory(directory);
-                await File.WriteAllTextAsync(
-                        temporary,
-                        data.ToString(Newtonsoft.Json.Formatting.None),
-                        new System.Text.UTF8Encoding(false)
-                    )
-                    .ConfigureAwait(false);
-                File.Move(temporary, Path.Combine(directory, "chat-status.json"), true);
+                await _files.WriteAsync("chat-status.json", "chat-" + _instance + ".tmp", data).ConfigureAwait(false);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 // The widget may close during a write; a later status replaces this optional response.
-            }
-            finally
-            {
-                try
-                {
-                    if (File.Exists(temporary))
-                    {
-                        File.Delete(temporary);
-                    }
-                }
-                catch (IOException)
-                {
-                    // Cleanup must not stop the background writer or mask a publication failure.
-                }
             }
         }
     }

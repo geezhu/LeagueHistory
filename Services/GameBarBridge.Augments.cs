@@ -9,60 +9,28 @@ public sealed partial class GameBarBridge
     public async Task<AugmentSelection[]?> ReadAugmentSelectionsAsync()
     {
         string session = _detailScope.Session;
-        string directory = _testDirectory ?? _directory;
-        if (_disposed || session.Length == 0 || directory.Length == 0)
+        if (_disposed || session.Length == 0)
         {
             return null;
         }
 
-        string path = Path.Combine(directory, "augment-stacks.json");
-        try
-        {
-            if (!File.Exists(path) || new FileInfo(path).Length > 4096)
-            {
-                return null;
-            }
-
-            return AugmentSelections.Parse(
-                JObject.Parse(await File.ReadAllTextAsync(path).ConfigureAwait(false)),
-                session
-            );
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Newtonsoft.Json.JsonException)
-        {
-            // The widget replaces the file atomically; a read during the swap is retried on the next poll.
-            return null;
-        }
+        return await _files.ReadAsync("augment-stacks.json", 4096, json => AugmentSelections.Parse(json, session));
     }
 
     /// <summary>Ultimate haste entered on the augment page for this session; null when missing or malformed.</summary>
     public async Task<Dictionary<string, double>?> ReadUltimateHasteAsync()
     {
         string session = _detailScope.Session;
-        string directory = _testDirectory ?? _directory;
-        if (_disposed || session.Length == 0 || directory.Length == 0)
+        if (_disposed || session.Length == 0)
         {
             return null;
         }
 
-        string path = Path.Combine(directory, "ultimate-haste.json");
-        try
-        {
-            if (!File.Exists(path) || new FileInfo(path).Length > 8192)
-            {
-                return null;
-            }
-
-            return CooldownOptions.ParseUltimateHaste(
-                JObject.Parse(await File.ReadAllTextAsync(path).ConfigureAwait(false)),
-                session
-            );
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Newtonsoft.Json.JsonException)
-        {
-            // The widget replaces the file atomically; a read during the swap is retried on the next poll.
-            return null;
-        }
+        return await _files.ReadAsync(
+            "ultimate-haste.json",
+            8192,
+            json => CooldownOptions.ParseUltimateHaste(json, session)
+        );
     }
 
     /// <summary>The augments the augment page offers, so the widget's menu follows the main program's list.</summary>

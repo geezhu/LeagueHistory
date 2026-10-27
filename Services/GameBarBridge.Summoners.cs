@@ -9,30 +9,12 @@ public sealed partial class GameBarBridge
     public async Task<SummonerTimer[]?> ReadSummonerTimersAsync()
     {
         string session = _detailScope.Session;
-        string directory = _testDirectory ?? _directory;
-        if (_disposed || session.Length == 0 || directory.Length == 0)
+        if (_disposed || session.Length == 0)
         {
             return null;
         }
 
-        string path = Path.Combine(directory, "summoner-timers.json");
-        try
-        {
-            if (!File.Exists(path) || new FileInfo(path).Length > 8192)
-            {
-                return null;
-            }
-
-            return SummonerSpells.ParseTimers(
-                JObject.Parse(await File.ReadAllTextAsync(path).ConfigureAwait(false)),
-                session
-            );
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Newtonsoft.Json.JsonException)
-        {
-            // The widget replaces the file atomically; a read during the swap is retried on the next poll.
-            return null;
-        }
+        return await _files.ReadAsync("summoner-timers.json", 8192, json => SummonerSpells.ParseTimers(json, session));
     }
 
     // Enemies' spells carry no cooldown or start, so the widget has nothing to time them with.

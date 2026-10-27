@@ -21,45 +21,19 @@ public sealed partial class GameBarBridge
             return null;
         }
 
-        string directory = _testDirectory ?? _directory;
-        if (directory.Length == 0)
-        {
-            return null;
-        }
-
-        try
-        {
-            string path = Path.Combine(directory, "detail-request.json");
-            if (!File.Exists(path) || new FileInfo(path).Length > 4096)
-            {
-                return null;
-            }
-
-            var value = JObject.Parse(await File.ReadAllTextAsync(path).ConfigureAwait(false));
-            if (scope != _detailScope)
-            {
-                return null;
-            }
-
-            return OverlayDetailRequest.Parse(
-                value,
-                scope.Session,
-                scope.Heroes,
-                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
-            );
-        }
-        catch (Exception e)
-            when (e
-                    is IOException
-                        or UnauthorizedAccessException
-                        or Newtonsoft.Json.JsonException
-                        or FormatException
-                        or OverflowException
-                        or ArgumentException
-            )
-        {
-            return null;
-        }
+        return await _files.ReadAsync(
+            "detail-request.json",
+            4096,
+            value =>
+                scope != _detailScope
+                    ? null
+                    : OverlayDetailRequest.Parse(
+                        value,
+                        scope.Session,
+                        scope.Heroes,
+                        DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                    )
+        );
     }
 
     public void PublishDetail(OverlayDetailRequest request, JObject content)
@@ -90,41 +64,18 @@ public sealed partial class GameBarBridge
     {
         await foreach (var data in _detailPending.Reader.ReadAllAsync().ConfigureAwait(false))
         {
-            string directory = _testDirectory ?? _directory;
-            if (directory.Length == 0 || (string?)data["session"] != _detailScope.Session)
+            if (WidgetDirectory.Length == 0 || (string?)data["session"] != _detailScope.Session)
             {
                 continue;
             }
 
-            string temporary = Path.Combine(directory, "detail-" + _instance + ".tmp");
             try
             {
-                Directory.CreateDirectory(directory);
-                await File.WriteAllTextAsync(
-                        temporary,
-                        data.ToString(Newtonsoft.Json.Formatting.None),
-                        new System.Text.UTF8Encoding(false)
-                    )
-                    .ConfigureAwait(false);
-                File.Move(temporary, Path.Combine(directory, "detail.json"), true);
+                await _files.WriteAsync("detail.json", "detail-" + _instance + ".tmp", data).ConfigureAwait(false);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 // The widget may close during a write; the next selected detail can retry publication.
-            }
-            finally
-            {
-                try
-                {
-                    if (File.Exists(temporary))
-                    {
-                        File.Delete(temporary);
-                    }
-                }
-                catch (IOException)
-                {
-                    // A locked temporary file must not stop subsequent detail responses.
-                }
             }
         }
     }

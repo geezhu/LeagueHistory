@@ -14,6 +14,7 @@ public sealed partial class GameBarBridge : IDisposable
     );
     private readonly Dictionary<int, string> _images = new();
     private readonly string? _testDirectory;
+    private readonly WidgetFiles _files;
     private readonly string _instance = Guid.NewGuid().ToString("N");
     private string _lastCommand = "",
         _command = "",
@@ -27,6 +28,7 @@ public sealed partial class GameBarBridge : IDisposable
     public GameBarBridge(string? directory = null)
     {
         _testDirectory = directory;
+        _files = new WidgetFiles(() => WidgetDirectory);
         Completion = Task.WhenAll(Task.Run(WriteLoop), Task.Run(WriteDetailLoop), Task.Run(WriteChatLoop));
     }
 
@@ -283,6 +285,9 @@ public sealed partial class GameBarBridge : IDisposable
         };
     }
 
+    // The directory the widget shares with this program: the test one when given, else the last one FindDirectory found.
+    private string WidgetDirectory => _testDirectory ?? _directory;
+
     private string FindDirectory()
     {
         if (_testDirectory != null)
@@ -322,26 +327,7 @@ public sealed partial class GameBarBridge : IDisposable
                     Status = "组件尚未就绪 · 安装后按 Win＋G 打开";
                     continue;
                 }
-                Directory.CreateDirectory(directory);
-                string path = Path.Combine(directory, "snapshot.json"),
-                    temporary = Path.Combine(directory, "snapshot-" + _instance + ".tmp");
-                try
-                {
-                    await File.WriteAllTextAsync(
-                            temporary,
-                            data.ToString(Newtonsoft.Json.Formatting.None),
-                            new System.Text.UTF8Encoding(false)
-                        )
-                        .ConfigureAwait(false);
-                    File.Move(temporary, path, true);
-                }
-                finally
-                {
-                    if (File.Exists(temporary))
-                    {
-                        File.Delete(temporary);
-                    }
-                }
+                await _files.WriteAsync("snapshot.json", "snapshot-" + _instance + ".tmp", data).ConfigureAwait(false);
                 Status = DescribeWidgetState(null, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 string heartbeat = Path.Combine(directory, "widget-status.json");
                 if (File.Exists(heartbeat) && new FileInfo(heartbeat).Length < 8192)
@@ -400,7 +386,7 @@ public sealed partial class GameBarBridge : IDisposable
     private readonly GameBarVoiceRecognition _voiceRecognition = new();
 
     public Task PollVoiceAsync(bool enabled, CancellationToken token) =>
-        _voiceRecognition.PollAsync(_testDirectory ?? _directory, _detailScope.Session, enabled && !_disposed, token);
+        _voiceRecognition.PollAsync(WidgetDirectory, _detailScope.Session, enabled && !_disposed, token);
 
     public void Dispose()
     {
