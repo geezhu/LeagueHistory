@@ -292,8 +292,9 @@ namespace League.Parsers
             stage?.Invoke("queue");
             string queueId = queueOverride ?? await _fetcher.GetCurrentQueueIdAsync(cancellationToken);
             stage?.Invoke("history");
+            var host = AnonymousPlayerPluginLoader.CreateHost(() => Globals.lcuClient?.Client);
             var lookup = await plugin.GetMatchesAsync(
-                AnonymousPlayerPluginLoader.CreateHost(() => Globals.lcuClient?.Client),
+                host,
                 playerData,
                 PlayerMatchDataFetcher.GetQueueFilter(queueId),
                 _matchHistoryCount,
@@ -304,6 +305,8 @@ namespace League.Parsers
                 return null;
             }
 
+            stage?.Invoke("name");
+            var name = await ReadHiddenPlayerNameAsync(host, lookup.Puuid, cancellationToken);
             stage?.Invoke("parse");
             var result = await _parser.ParsePlayerMatchInfo(
                 lookup.Puuid,
@@ -319,8 +322,8 @@ namespace League.Parsers
                     queueOverride == null
                         ? await Resources.GetChampionIconAsync(championId).WaitAsync(cancellationToken)
                         : null!,
-                GameName = "隐藏玩家",
-                FullName = "隐藏玩家",
+                GameName = name.Display,
+                FullName = name.Full,
                 SoloRank = "隐藏",
                 FlexRank = "隐藏",
                 IsPublic = "隐藏",
@@ -329,6 +332,24 @@ namespace League.Parsers
             CalculatePlayerBehavior(result);
             cancellationToken.ThrowIfCancellationRequested();
             return result;
+        }
+
+        // 插件已经找到账号，名字按 puuid 向客户端查；查不到时仍显示「隐藏玩家」。
+        private static async Task<HiddenPlayerName> ReadHiddenPlayerNameAsync(
+            IAnonymousPlayerHost host,
+            string puuid,
+            CancellationToken cancellationToken
+        )
+        {
+            try
+            {
+                return HiddenPlayerName.From(await host.GetSummonerAsync(puuid, cancellationToken));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or Newtonsoft.Json.JsonException)
+            {
+                AppLog.Shared.Warn(LogCategory.Data, "[匿名玩家] 按 puuid 查名字失败，显示隐藏玩家", ex);
+                return HiddenPlayerName.Fallback;
+            }
         }
 
         // 名称隐藏、身份缺失或被混淆的玩家只显示隐藏卡片，不查询战绩。
