@@ -1,3 +1,4 @@
+using League.Clients;
 using League.Services;
 
 namespace League.Plugins;
@@ -14,7 +15,8 @@ internal static class AnonymousPlayerPluginLoader
 
     public static NativeAnonymousPlayerPlugin? Current => Instance.Value;
 
-    public static IAnonymousPlayerHost CreateHost(Func<HttpClient?> client) => new LeagueAnonymousPlayerHost(client);
+    public static IAnonymousPlayerHost CreateHost(Func<HttpClient?> client, SgpSession? sgp = null) =>
+        new LeagueAnonymousPlayerHost(client, sgp);
 
     private static NativeAnonymousPlayerPlugin? Load()
     {

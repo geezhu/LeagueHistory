@@ -19,6 +19,10 @@ namespace League.Parsers
         private LcuSession Lcu => _lcu ?? Globals.lcuClient;
         private SgpSession Sgp => _sgp ?? Globals.sgpClient;
 
+        // 匿名玩家插件宿主要用同一组会话。
+        public HttpClient? LcuConnection => Lcu?.Client;
+        public SgpSession SgpConnection => Sgp;
+
         public PlayerMatchDataFetcher(LcuSession? lcu = null, SgpSession? sgp = null)
         {
             _lcu = lcu;

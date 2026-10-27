@@ -284,7 +284,7 @@ namespace League.Parsers
             stage?.Invoke("queue");
             string queueId = queueOverride ?? await _fetcher.GetCurrentQueueIdAsync(cancellationToken);
             stage?.Invoke("history");
-            var host = AnonymousPlayerPluginLoader.CreateHost(() => Globals.lcuClient?.Client);
+            var host = AnonymousPlayerPluginLoader.CreateHost(() => _fetcher.LcuConnection, _fetcher.SgpConnection);
             var lookup = await plugin.GetMatchesAsync(
                 host,
                 playerData,
