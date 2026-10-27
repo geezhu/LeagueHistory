@@ -1,3 +1,4 @@
+using League.Clients;
 using League.Managers;
 using Newtonsoft.Json.Linq;
 using static League.FormMain;
@@ -8,16 +9,21 @@ public sealed class TeamCardDisplayService
 {
     private readonly ITeamBoard _board;
     private readonly PlayerCardManager _cards;
+    private readonly LcuSession? _lcu;
+
+    // 未注入时每次取当前的 Globals.lcuClient。
+    private LcuSession Lcu => _lcu ?? Globals.lcuClient;
     private readonly ChampionAlerts _championAlerts = new();
     private CancellationTokenSource? _gameSessionLoad;
     private string _selectionQueue = "";
     private string _selectionRawQueue = "";
     private bool _fromChampionSelect;
 
-    public TeamCardDisplayService(ITeamBoard board, PlayerCardManager cardManager)
+    public TeamCardDisplayService(ITeamBoard board, PlayerCardManager cardManager, LcuSession? lcu = null)
     {
         _board = board;
         _cards = cardManager;
+        _lcu = lcu;
     }
 
     public async Task EnterChampSelectAsync()
@@ -41,7 +47,7 @@ public sealed class TeamCardDisplayService
         long generation = _cards.Generation;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(8));
-        var session = await Globals.lcuClient.GetChampSelectSession(deadline.Token);
+        var session = await Lcu.GetChampSelectSession(deadline.Token);
         token.ThrowIfCancellationRequested();
         if (generation != _cards.Generation || session?["myTeam"] is not JArray team || team.Count == 0)
         {
@@ -56,7 +62,7 @@ public sealed class TeamCardDisplayService
         {
             if (string.IsNullOrEmpty(queue) || League.Parsers.PlayerMatchDataFetcher.GetQueueFilter(queue).Length == 0)
             {
-                var game = await Globals.lcuClient.GetGameSession(deadline.Token);
+                var game = await Lcu.GetGameSession(deadline.Token);
                 string resolved = GameQueues.ForHistory(game?["gameData"]);
                 queue = resolved.Length > 0 ? resolved : queue;
             }
@@ -236,8 +242,8 @@ public sealed class TeamCardDisplayService
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(8));
-        var summoner = await Globals.lcuClient.GetCurrentSummoner(deadline.Token);
-        var session = await Globals.lcuClient.GetGameSession(deadline.Token);
+        var summoner = await Lcu.GetCurrentSummoner(deadline.Token);
+        var session = await Lcu.GetGameSession(deadline.Token);
         token.ThrowIfCancellationRequested();
         if (generation != _cards.Generation)
         {
