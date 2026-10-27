@@ -1,5 +1,6 @@
 using League.Models;
 using League.Services;
+using League.UIHelpers;
 
 namespace League;
 
@@ -125,10 +126,7 @@ internal sealed partial class ChampionSelectAssistant
             child.Dispose();
         }
 
-        int tile = Dip(MayhemAugmentTile),
-            minimumGap = Dip(3),
-            count = Math.Max(1, (ContentWidth + minimumGap) / (tile + minimumGap)),
-            gap = count > 1 ? (ContentWidth - count * tile) / (count - 1) : 0;
+        var (count, gap) = TileRowLayout.Fit(ContentWidth, Dip(MayhemAugmentTile), Dip(3));
         var entries = AramMetaRecommendation
             .Sort(AramMetaRecommendation.Read(page, hero, key), 1)
             .Take(count)

@@ -229,22 +229,16 @@ namespace League.Controls
 
                 SetLoadingState(isLoading: true);
 
-                int startIndex = (_currentPage - 1) * _pageSize;
-                int count = _pageSize;
-
-                if (startIndex + count > 200)
+                var (startIndex, count) = HistoryPaging.Window(_currentPage, _pageSize);
+                if (count <= 0)
                 {
-                    count = 200 - startIndex;
-                    if (count <= 0)
-                    {
-                        ShowEmptyMessage("已到达API接口查询上限（最多200场），没有更多比赛记录了");
-                        DisableNextPage();
-                        return;
-                    }
+                    ShowEmptyMessage("已到达API接口查询上限（最多200场），没有更多比赛记录了");
+                    DisableNextPage();
+                    return;
                 }
 
                 // 仅作上限参考，真正是否有下一页看本页返回数量
-                TotalPages = (int)Math.Ceiling(200.0 / (double)_pageSize);
+                TotalPages = HistoryPaging.MaxPages(_pageSize);
 
                 JArray matches = await LoadCurrentPageAsync(startIndex, count);
                 Debug.WriteLine(
@@ -270,9 +264,14 @@ namespace League.Controls
                 await UpdateMatchList(matches);
 
                 // ★ 关键：本页数据 < 请求数量 → 已是最后一页；胜负筛选的页数由分页器根据已检查记录决定
-                bool hasMore = _selectedWin.HasValue
-                    ? _currentPage < TotalPages
-                    : matches.Count >= count && (startIndex + matches.Count) < 200;
+                bool hasMore = HistoryPaging.HasNext(
+                    _selectedWin.HasValue,
+                    _currentPage,
+                    TotalPages,
+                    startIndex,
+                    count,
+                    matches.Count
+                );
 
                 SafeSetEnabled(btnPrev, _currentPage > 1);
                 SafeSetEnabled(btnNext, hasMore);
