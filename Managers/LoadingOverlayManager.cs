@@ -14,6 +14,7 @@ internal sealed partial class LoadingOverlayManager : IDisposable
     private readonly LiveMatchClient _live = new();
     private readonly LoadingRosterIdentityService _rosterIdentity = new(() => FormMain.Globals.lcuClient?.Client);
     private readonly GameBarBridge _gameBar = new();
+    private readonly RosterChampionLock _championLock = new();
     private readonly System.Windows.Forms.Timer _poll = new() { Interval = 3000 },
         _follow = new() { Interval = 300 },
         _paint = new() { Interval = 100 };
@@ -465,6 +466,8 @@ internal sealed partial class LoadingOverlayManager : IDisposable
             ResetLive();
             _match = match;
         }
+        // A disguised Neeko is listed as the champion she copies; the slot keeps the champion it started the game with.
+        roster = _championLock.Apply(match, roster, liveSnapshot is { Players.Length: > 0 } && !roster.Conflicted);
         _roster = roster;
         UpdateLive(roster, liveSnapshot);
         _deathStreaks = LiveDeathStreakAnalysis.ForRoster(roster, liveSnapshot);
