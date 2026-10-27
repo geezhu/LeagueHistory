@@ -14,6 +14,7 @@ internal sealed class EndOfGameBlockBuilder
 
     private readonly Dictionary<int, string?> _names = new();
     private readonly HashSet<string> _missingStats = new();
+    private readonly HashSet<int> _leavers = new();
     private readonly Dictionary<(int Player, string Stat), int> _stats = new();
     private bool _win = true;
     private int? _queueId;
@@ -48,6 +49,13 @@ internal sealed class EndOfGameBlockBuilder
     public EndOfGameBlockBuilder WithStat(int player, string stat, int value)
     {
         _stats[(player, stat)] = value;
+        return this;
+    }
+
+    /// <summary>Marks one player (0 local, 1 to 4 teammates, 5 to 9 enemies) as having left the game.</summary>
+    public EndOfGameBlockBuilder WithLeaver(int player)
+    {
+        _leavers.Add(player);
         return this;
     }
 
@@ -114,6 +122,7 @@ internal sealed class EndOfGameBlockBuilder
 
         var player = new JObject
         {
+            ["leaver"] = _leavers.Contains(index),
             ["puuid"] = index == 0 ? LocalPuuid : $"puuid-{index}",
             ["championId"] = index + 1,
             ["teamId"] = teamId,

@@ -110,9 +110,17 @@ public sealed class EndOfGameSummaryService
                 .Where(entry => !names.Contains(entry.Field) && !names.Contains(entry.Stat))
                 .Select(entry => entry.Field)
         );
+        var playerFields = (block["teams"] as JArray)
+            ?.SelectMany(team => team["players"] as JArray ?? [])
+            .OfType<JObject>()
+            .FirstOrDefault()
+            ?.Properties()
+            .Select(property => property.Name)
+            .Order();
         AppLog.Shared.Info(
             LogCategory.Game,
-            $"[结算字段·临时] 缺少：{(missing.Length > 0 ? missing : "无")}；全部统计项：{string.Join(", ", names.Order())}"
+            $"[结算字段·临时] 缺少：{(missing.Length > 0 ? missing : "无")}；全部统计项：{string.Join(", ", names.Order())}；"
+                + $"玩家字段：{string.Join(", ", playerFields ?? Enumerable.Empty<string>())}"
         );
     }
 
@@ -270,6 +278,11 @@ public sealed class EndOfGameSummaryService
             ["championId"] = player["championId"],
             ["win"] = team["isWinningTeam"],
         };
+        // The client marks a player who left as "leaver"; the match record the honor icons read calls it wasAfk.
+        if (player["leaver"]?.Type == JTokenType.Boolean)
+        {
+            participant["wasAfk"] = player["leaver"];
+        }
         foreach (var (stat, field) in RecordStats)
         {
             var value = new[] { player["stats"]?[field], player["stats"]?[stat] }.FirstOrDefault(token =>

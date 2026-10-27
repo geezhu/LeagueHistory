@@ -142,6 +142,37 @@ public class EndOfGameSummaryServiceTests
     }
 
     [Fact]
+    public void Parse_TeammateWhoLeft_GetsTheLeaverIcon()
+    {
+        var block = new EndOfGameBlockBuilder().WithLeaver(3).Build();
+
+        var summary = EndOfGameSummaryService.Parse(block, RankedQueue);
+
+        Assert.Contains("leaver", summary!.Teammates[2].Honors);
+    }
+
+    [Fact]
+    public void Parse_LocalPlayerWhoLeft_GetsTheLeaverIcon()
+    {
+        var block = new EndOfGameBlockBuilder().WithLeaver(0).Build();
+
+        var summary = EndOfGameSummaryService.Parse(block, RankedQueue);
+
+        Assert.Contains("leaver", summary!.Honors);
+    }
+
+    [Fact]
+    public void Parse_NobodyLeft_GivesNoLeaverIcon()
+    {
+        var block = new EndOfGameBlockBuilder().Build();
+
+        var summary = EndOfGameSummaryService.Parse(block, RankedQueue);
+
+        Assert.DoesNotContain("leaver", summary!.Honors);
+        Assert.All(summary.Teammates, teammate => Assert.DoesNotContain("leaver", teammate.Honors));
+    }
+
+    [Fact]
     public void Parse_TripleKill_GivesThatTeammateTheTripleIcon()
     {
         var block = new EndOfGameBlockBuilder().WithStat(2, "TRIPLE_KILLS", 1).Build();
