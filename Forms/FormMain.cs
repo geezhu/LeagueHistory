@@ -87,17 +87,32 @@ namespace League
                 Globals.resLoading
             );
 
+            // 装配点：会话和资源在这里显式传给各服务，不再让它们各自去读 Globals。
+            var lcu = Globals.lcuClient;
+            var resources = Globals.resLoading;
+
             // 选人阶段卡片战绩查询
-            _matchQueryProcessor = new MatchQueryProcessor();
+            _matchQueryProcessor = new MatchQueryProcessor(
+                resources,
+                new PlayerMatchDataFetcher(lcu, Globals.sgpClient),
+                new PlayerCardFactory(resources)
+            );
 
             // 选人阶段卡片管理器
             _playerCardManager = new PlayerCardManager(this, _matchQueryProcessor);
 
             // 游戏流程监视器
-            _gameFlowWatcher = new GameFlowWatcher(this, _uiManager, _playerCardManager, _matchQueryProcessor);
+            _gameFlowWatcher = new GameFlowWatcher(
+                this,
+                _uiManager,
+                _playerCardManager,
+                _matchQueryProcessor,
+                lcu,
+                resources
+            );
 
-            _configUpdateManager = new ConfigUpdateManager(this);
-            _matchDetailManager = new MatchDetailManager(this);
+            _configUpdateManager = new ConfigUpdateManager(this, lcu, resources);
+            _matchDetailManager = new MatchDetailManager(this, lcu);
 
             // 初始化按键消息预处理
             //_chatMessageBuilder = new ChatMessageBuilder(_playerCardManager.GetAllCachedPlayerInfos, null!);
@@ -107,15 +122,15 @@ namespace League
             // 热键注册全局生效，对局速览管理器启动轮询定时器；两者都可以不创建，使用处按空值处理。
             if (_options.StartGameIntegration)
             {
-                _hotkeyManager = new HotkeyManager(this);
-                _loadingOverlay = new LoadingOverlayManager(this);
+                _hotkeyManager = new HotkeyManager(this, lcu);
+                _loadingOverlay = new LoadingOverlayManager(this, lcu, resources);
                 Disposed += (_, _) => _loadingOverlay?.Dispose();
             }
 
             // 新增：业务处理管理器
-            _chatSender = new GameChatSender(this, _chatMessageBuilder);
+            _chatSender = new GameChatSender(this, _chatMessageBuilder, lcu);
 
-            _clientUtility = new ClientUtilityService(); // 初始化客户端辅助
+            _clientUtility = new ClientUtilityService(lcu); // 初始化客户端辅助
 
             // 订阅热键
             if (_hotkeyManager != null)
@@ -1216,7 +1231,7 @@ namespace League
         {
             if (_clientUtility == null)
             {
-                _clientUtility = new ClientUtilityService();
+                _clientUtility = new ClientUtilityService(Globals.lcuClient);
             }
 
             if (

@@ -1567,6 +1567,10 @@ internal static class LoadingOverlayManagerChecks
             _hotkeys = ReadField(Owner, "_hotkeyManager") as IDisposable;
             Manager = ReadField(Owner, "_loadingOverlay")!;
             Type = Manager.GetType();
+            // The form hands its session to the overlay; the checks swap Globals afterwards, so the overlay must read it.
+            WriteField(Manager, "_lcu", null);
+            WriteField(Manager, "_resources", null);
+            WriteField(ReadField(Manager, "_tiers")!, "_lcu", null);
             StopTimers();
             Config = new LeagueConfig { LoadingOverlayBackend = backend };
             WriteField(Owner, "_appConfig", Config);
