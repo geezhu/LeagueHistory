@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using League.Clients;
 using League.Models;
 using League.Services;
+using League.UIHelpers;
 using Newtonsoft.Json.Linq;
 
 namespace League;
@@ -325,7 +326,7 @@ internal sealed partial class ChampionSelectAssistant : Form
     private void ShowLoadFailure(Exception error)
     {
         AssistantDiagnostics.Shared.Report("recommendations", error);
-        _failureText = LoadFailureReason(error) + " · 点击重试";
+        _failureText = AssistantLoadFailure.Reason(error) + " · 点击重试";
         _status.Text = _failureText;
         _status.ForeColor = ActionText;
         _status.Cursor = Cursors.Hand;
@@ -340,17 +341,6 @@ internal sealed partial class ChampionSelectAssistant : Form
         _tips.SetToolTip(_status, null);
     }
 
-    internal static string LoadFailureReason(Exception error) =>
-        error switch
-        {
-            InvalidDataException => error.Message,
-            HttpRequestException { StatusCode: not null } => "推荐站点暂时无法访问",
-            HttpRequestException => "网络连接失败，请检查网络",
-            TimeoutException or OperationCanceledException => "推荐加载超时",
-            Newtonsoft.Json.JsonException => "推荐数据格式变化，暂时无法读取",
-            _ => "推荐暂时无法加载",
-        };
-
     private void BindAssistantClosing()
     {
         FormClosing += (_, e) =>
@@ -361,37 +351,6 @@ internal sealed partial class ChampionSelectAssistant : Form
                 SetPanelOpen(false);
             }
         };
-    }
-
-    internal static Rectangle Placement(Rectangle client, Rectangle screen, Size size, int gap)
-    {
-        int width = Math.Min(size.Width, screen.Width),
-            height = Math.Min(size.Height, screen.Height);
-        int x = client.Left - width - gap;
-        if (x < screen.Left && client.Right + gap + width <= screen.Right)
-        {
-            x = client.Right + gap;
-        }
-
-        return new Rectangle(
-            Math.Clamp(x, screen.Left, screen.Right - width),
-            Math.Clamp(client.Top, screen.Top, screen.Bottom - height),
-            width,
-            height
-        );
-    }
-
-    /// <summary>The collapsed tab sits against the client edge on the side the panel uses.</summary>
-    internal static Rectangle TabPlacement(Rectangle client, Rectangle screen, Rectangle panel, Size size)
-    {
-        int x = panel.Left >= client.Right ? client.Right : client.Left - size.Width;
-        int y = client.Top + (client.Height - size.Height) / 2;
-        return new Rectangle(
-            Math.Clamp(x, screen.Left, screen.Right - size.Width),
-            Math.Clamp(y, screen.Top, screen.Bottom - size.Height),
-            size.Width,
-            size.Height
-        );
     }
 
     internal static int Dip(int value) => (int)Math.Round(value * SystemDpi / 96.0);
@@ -502,11 +461,11 @@ internal sealed partial class ChampionSelectAssistant : Form
         var screen = Screen.FromHandle(handle).WorkingArea;
         int wanted = PanelHeight();
         // The open panel sits flush against the client; the tab only appears once it is closed.
-        var panel = Placement(client, screen, new Size(Width, wanted), 0);
+        var panel = AssistantPlacement.Beside(client, screen, new Size(Width, wanted), 0);
         _toggle.PanelOnLeft = panel.Left < client.Left;
         if (!_panelOpen)
         {
-            PlaceToggle(handle, TabPlacement(client, screen, panel, _toggle.Size));
+            PlaceToggle(handle, AssistantPlacement.TabBeside(client, screen, panel, _toggle.Size));
             return;
         }
 
@@ -692,26 +651,22 @@ internal sealed partial class ChampionSelectAssistant : Form
     /// The queue whose statistics apply. Custom games have no matchmaking queue (-1), so their game mode decides
     /// (KIWI is Mayhem, ARAM, URF and so on); Mayhem's other queue 3270 counts as 2400.
     /// </summary>
-    internal static int SessionQueue(JObject flow) => GameQueues.Effective(flow["gameData"]);
-
     private void ApplyChampionSession(JObject flow, JObject session)
     {
         NotePollSucceeded();
         _selecting = true;
         _voiceButton.Enabled = !_openingVoice;
-        int queue = SessionQueue(flow);
+        int queue = GameQueues.Effective(flow["gameData"]);
         _queue = queue;
         UpdateRoster(session, queue);
-        var own = (session["myTeam"] as JArray)
-            ?.OfType<JObject>()
-            .FirstOrDefault(p => (int?)p["cellId"] == (int?)session["localPlayerCellId"]);
-        _masteryPuuid = (string?)own?["puuid"] ?? "";
+        var pick = ChampSelectPick.From(session);
+        _masteryPuuid = pick.Puuid;
         if (string.IsNullOrWhiteSpace(_masteryPuuid) || _masteryPuuid == Guid.Empty.ToString())
         {
             _masteryPuuid = _owner.GetCurrentPuuid() ?? "";
         }
 
-        int hero = SelectedChampion(session, own);
+        int hero = pick.Hero;
         if (hero <= 0)
         {
             if (_hero != 0)
@@ -727,15 +682,7 @@ internal sealed partial class ChampionSelectAssistant : Form
             PositionWindow();
             return;
         }
-        string? lane = ((string?)own?["assignedPosition"])?.ToLowerInvariant() switch
-        {
-            "middle" => "mid",
-            "bottom" => "adc",
-            "utility" => "support",
-            "top" => "top",
-            "jungle" => "jungle",
-            _ => null,
-        };
+        string? lane = pick.Lane;
         string key = $"{_masteryPuuid}:{hero}:{queue}:{lane}";
         if (key != _key)
         {
@@ -773,24 +720,6 @@ internal sealed partial class ChampionSelectAssistant : Form
         {
             AppLog.Shared.Info(LogCategory.Automation, "选人助手轮询已恢复");
         }
-    }
-
-    private static int SelectedChampion(JObject session, JObject? own)
-    {
-        int hero = (int?)own?["championId"] ?? 0;
-        if (hero <= 0)
-        {
-            hero = (session["actions"] as JArray ?? new())
-                .OfType<JArray>()
-                .SelectMany(a => a.OfType<JObject>())
-                .Where(a =>
-                    (int?)a["actorCellId"] == (int?)session["localPlayerCellId"] && (string?)a["type"] == "pick"
-                )
-                .Select(a => (int?)a["championId"] ?? 0)
-                .LastOrDefault(id => id > 0);
-        }
-
-        return hero;
     }
 
     private void Reset()
@@ -1084,11 +1013,7 @@ internal sealed partial class ChampionSelectAssistant : Form
     private static async Task VerifySelectedChampionAsync(HttpClient client, int hero, CancellationToken token)
     {
         var session = JObject.Parse(await client.GetStringAsync("/lol-champ-select/v1/session", token));
-        var own = (session["myTeam"] as JArray)
-            ?.OfType<JObject>()
-            .FirstOrDefault(p => (int?)p["cellId"] == (int?)session["localPlayerCellId"]);
-        int selectedHero = SelectedChampion(session, own);
-        if (selectedHero != hero)
+        if (ChampSelectPick.From(session).Hero != hero)
         {
             throw new InvalidOperationException("英雄已变化，请等待推荐更新。");
         }

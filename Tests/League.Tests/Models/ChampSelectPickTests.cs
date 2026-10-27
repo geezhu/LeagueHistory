@@ -14,7 +14,7 @@ public class ChampSelectPickTests
 
         var pick = ChampSelectPick.From(session);
 
-        Assert.Equal(new ChampSelectPick(157, "me", true), pick);
+        Assert.Equal((157, "me", true), (pick.Hero, pick.Puuid, pick.Present));
     }
 
     [Fact]
@@ -41,6 +41,22 @@ public class ChampSelectPickTests
         var pick = ChampSelectPick.From(session);
 
         Assert.False(pick.Present);
+    }
+
+    [Theory]
+    [InlineData("MIDDLE", "mid")]
+    [InlineData("BOTTOM", "adc")]
+    [InlineData("UTILITY", "support")]
+    [InlineData("TOP", "top")]
+    [InlineData("JUNGLE", "jungle")]
+    [InlineData("", null)]
+    public void From_AssignedPosition_IsNamedTheWayOpggDoes(string assigned, string? lane)
+    {
+        var session = JObject.Parse(
+            "{\"localPlayerCellId\":0,\"myTeam\":[{\"cellId\":0,\"championId\":1,\"assignedPosition\":\"" + assigned + "\"}]}"
+        );
+
+        Assert.Equal(lane, ChampSelectPick.From(session).Lane);
     }
 
     [Theory]

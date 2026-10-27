@@ -37,11 +37,8 @@ internal static class GameQueueChecks
         );
         Check(GameQueues.ForHistory(Data(3270, "KIWI")) == "2400", "Mayhem 3270 cards filter Mayhem history");
 
-        var sessionQueue = typeof(League.FormMain)
-            .Assembly.GetType("League.ChampionSelectAssistant")!
-            .GetMethod("SessionQueue", BindingFlags.NonPublic | BindingFlags.Static)!;
         Check(
-            (int)sessionQueue.Invoke(null, [new JObject { ["gameData"] = Data(-1, "KIWI") }])! == 2400,
+            GameQueues.Effective(Data(-1, "KIWI")) == 2400,
             "The assistant reads a custom Mayhem game as Mayhem"
         );
         // The profile overview names custom queues instead of showing "模式 3270".

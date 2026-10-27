@@ -484,7 +484,7 @@ internal static class AssistantSessionChecks
     }
 
     private static string Reason(Exception error) =>
-        (string)Assistant.GetMethod("LoadFailureReason", Statics)!.Invoke(null, new object[] { error })!;
+        League.Models.AssistantLoadFailure.Reason(error);
 
     private static void Click(Control control) =>
         control.GetType().GetMethod("OnClick", Flags)!.Invoke(control, new object[] { EventArgs.Empty });

@@ -5,9 +5,8 @@ internal static class AssistantChecks
     public static void Placement()
     {
         var type = typeof(League.FormMain).Assembly.GetType("League.ChampionSelectAssistant")!;
-        var place = type.GetMethod("Placement", BindingFlags.Static | BindingFlags.NonPublic)!;
         Rectangle Place(Rectangle client, Rectangle screen, Size size, int gap = 6) =>
-            (Rectangle)place.Invoke(null, new object[] { client, screen, size, gap })!;
+            League.UIHelpers.AssistantPlacement.Beside(client, screen, size, gap);
         var screen = new Rectangle(0, 0, 1920, 1080);
         var right = Place(new Rectangle(100, 100, 1000, 700), screen, new Size(320, 630));
         if (right.Left != 1106 || !screen.Contains(right))
@@ -46,9 +45,8 @@ internal static class AssistantChecks
             );
         }
 
-        var tabPlace = type.GetMethod("TabPlacement", BindingFlags.Static | BindingFlags.NonPublic)!;
         Rectangle Tab(Rectangle client, Rectangle panel) =>
-            (Rectangle)tabPlace.Invoke(null, new object[] { client, screen, panel, new Size(26, 120) })!;
+            League.UIHelpers.AssistantPlacement.TabBeside(client, screen, panel, new Size(26, 120));
         var leftClient = new Rectangle(500, 100, 800, 700);
         var leftPanel = Place(leftClient, screen, new Size(320, 630), 0);
         var leftTab = Tab(leftClient, leftPanel);
@@ -570,8 +568,7 @@ internal static class AssistantChecks
 
     private static void CheckLoadFailure(Form assistant, Type type, BindingFlags flags)
     {
-        var reason = type.GetMethod("LoadFailureReason", BindingFlags.Static | BindingFlags.NonPublic)!;
-        string Reason(Exception error) => (string)reason.Invoke(null, new object[] { error })!;
+        string Reason(Exception error) => League.Models.AssistantLoadFailure.Reason(error);
         if (
             Reason(new HttpRequestException("No such host is known. (api.op.gg:443)")).Contains("api.op.gg")
             || Reason(new NullReferenceException()) != "推荐暂时无法加载"
