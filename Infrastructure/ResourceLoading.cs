@@ -6,7 +6,7 @@ using League.Services;
 
 namespace League.Infrastructure
 {
-    public class ResourceLoading
+    public class ResourceLoading : IGameResources
     {
         public HttpClient _lcuClient { get; private set; } = null!;
 

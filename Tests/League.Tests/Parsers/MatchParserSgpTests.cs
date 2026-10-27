@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using League.Controls;
 using League.Infrastructure;
 using League.Models;
@@ -1015,6 +1015,21 @@ public class MatchParserSgpTests : IDisposable
             WindowMessages.Click(card, new Point(1000 - 148 + 12, 18 + 12));
 
             Assert.Equal("20003", reported);
+        });
+    }
+
+    [Fact]
+    public void ParseGameToPanelFromSgpAsync_InjectedResources_NamesTheChampionWithoutGlobals()
+    {
+        UiHost.Run(async _ =>
+        {
+            Globals.resLoading = null!;
+            var parser = new MatchParserSgp(new FakeGameResources("注入英雄"));
+
+            var card = (MatchListPanel)
+                await parser.ParseGameToPanelFromSgpAsync(SelfGame(), SelfSummonerId, SelfGameName, SelfTagLine, 0);
+
+            Assert.Equal("注入英雄", card.MatchInfo.ChampionName);
         });
     }
 

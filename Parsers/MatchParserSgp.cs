@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using League.Controls;
+using League.Infrastructure;
 using League.Models;
 using League.Services;
 using Newtonsoft.Json.Linq;
@@ -23,6 +24,16 @@ namespace League.Parsers
             MAX_CONCURRENT_PARSING,
             MAX_CONCURRENT_PARSING
         );
+
+        private readonly IGameResources? _resources;
+
+        // 未注入时每次取当前的 Globals.resLoading：客户端重连会换掉它。
+        private IGameResources Resources => _resources ?? FormMain.Globals.resLoading;
+
+        public MatchParserSgp(IGameResources? resources = null)
+        {
+            _resources = resources;
+        }
 
         public event Action<string> PlayerIconClicked;
 
@@ -114,7 +125,7 @@ namespace League.Parsers
             // The history list draws compact rows: the champion and the text, nothing else. Spells, runes, items,
             // augments and both teams (some 25 icons a game, each read from disk) are loaded by LoadFullRowAsync only
             // if a row is ever drawn in full, and the detail view loads its own.
-            var (champIcon, champName, _) = await FormMain.Globals.resLoading.GetChampionInfoAsync(
+            var (champIcon, champName, _) = await Resources.GetChampionInfoAsync(
                 selfParticipant["championId"]?.Value<int>() ?? 0
             );
 
@@ -220,7 +231,7 @@ namespace League.Parsers
                     await semaphore.WaitAsync();
                     try
                     {
-                        var (img, name, desc) = await FormMain.Globals.resLoading.GetAugmentInfoAsync(id);
+                        var (img, name, desc) = await Resources.GetAugmentInfoAsync(id);
                         rune.Icon = img;
                         rune.name = name;
                         rune.longDesc = img == null ? desc + "\n图片未加载，打开详情时将重试" : desc;
@@ -720,7 +731,7 @@ namespace League.Parsers
                     {
                         return new RuneInfo();
                     }
-                    var (image, name, description) = await FormMain.Globals.resLoading.GetRuneInfoAsync(runeId);
+                    var (image, name, description) = await Resources.GetRuneInfoAsync(runeId);
                     return new RuneInfo
                     {
                         id = runeId, // 或 RuneId = runeId
@@ -752,9 +763,9 @@ namespace League.Parsers
             int spell1Id = participant["spell1Id"]?.Value<int>() ?? 0;
             int spell2Id = participant["spell2Id"]?.Value<int>() ?? 0;
             Task<(Image image, string name, string description)> spell1Task =
-                FormMain.Globals.resLoading.GetSpellInfoAsync(spell1Id);
+                Resources.GetSpellInfoAsync(spell1Id);
             Task<(Image image, string name, string description)> spell2Task =
-                FormMain.Globals.resLoading.GetSpellInfoAsync(spell2Id);
+                Resources.GetSpellInfoAsync(spell2Id);
             Task<(RuneInfo[] Primary, RuneInfo[] Secondary)> runesTask = LoadRunesSimpleAsync(participant);
             Task<RuneInfo[]> statRunesTask = LoadStatRunesAsync(participant);
             Task<Item[]> itemsTask = LoadItemsSimpleAsync(participant);
@@ -820,7 +831,7 @@ namespace League.Parsers
                         {
                             return null;
                         }
-                        var (image, name, description) = await FormMain.Globals.resLoading.GetRuneInfoAsync(runeId);
+                        var (image, name, description) = await Resources.GetRuneInfoAsync(runeId);
                         return new RuneInfo
                         {
                             id = runeId, // 或 RuneId = runeId
@@ -848,7 +859,7 @@ namespace League.Parsers
                         {
                             return null;
                         }
-                        var (image, name, desc) = await FormMain.Globals.resLoading.GetItemInfoAsync(itemId);
+                        var (image, name, desc) = await Resources.GetItemInfoAsync(itemId);
                         return new Item
                         {
                             Id = itemId,
@@ -910,7 +921,7 @@ namespace League.Parsers
                 int teamId = participant["teamId"]?.Value<int>() ?? 100;
                 long participantSummonerId = participant["summonerId"]?.Value<long>() ?? 0;
 
-                var tuple = await FormMain.Globals.resLoading.GetChampionInfoAsync(champId);
+                var tuple = await Resources.GetChampionInfoAsync(champId);
                 var (champIcon, _, _) = tuple;
 
                 // 使用新的CheckIsSelf方法
