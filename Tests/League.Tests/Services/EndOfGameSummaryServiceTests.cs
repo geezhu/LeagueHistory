@@ -162,6 +162,26 @@ public class EndOfGameSummaryServiceTests
     }
 
     [Fact]
+    public void Parse_TeammateFlaggedAfk_GetsTheLeaverIconEvenWhenLeaverIsFalse()
+    {
+        var block = new EndOfGameBlockBuilder().WithAfk(2).Build();
+
+        var summary = EndOfGameSummaryService.Parse(block, RankedQueue);
+
+        Assert.Contains("leaver", summary!.Teammates[1].Honors);
+    }
+
+    [Fact]
+    public void Parse_EnemyFlaggedAfk_DoesNotMarkTheTeammates()
+    {
+        var block = new EndOfGameBlockBuilder().WithAfk(7).Build();
+
+        var summary = EndOfGameSummaryService.Parse(block, RankedQueue);
+
+        Assert.All(summary!.Teammates, teammate => Assert.DoesNotContain("leaver", teammate.Honors));
+    }
+
+    [Fact]
     public void Parse_NobodyLeft_GivesNoLeaverIcon()
     {
         var block = new EndOfGameBlockBuilder().Build();

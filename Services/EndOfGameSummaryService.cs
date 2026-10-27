@@ -117,10 +117,16 @@ public sealed class EndOfGameSummaryService
             ?.Properties()
             .Select(property => property.Name)
             .Order();
+        var everyone = (block["teams"] as JArray)
+            ?.SelectMany(team => team["players"] as JArray ?? [])
+            .OfType<JObject>()
+            .ToArray();
+        int Flagged(string key) => everyone?.Count(p => p[key]?.Type == JTokenType.Boolean && p.Value<bool>(key)) ?? 0;
         AppLog.Shared.Info(
             LogCategory.Game,
             $"[结算字段·临时] 缺少：{(missing.Length > 0 ? missing : "无")}；全部统计项：{string.Join(", ", names.Order())}；"
-                + $"玩家字段：{string.Join(", ", playerFields ?? Enumerable.Empty<string>())}"
+                + $"玩家字段：{string.Join(", ", playerFields ?? Enumerable.Empty<string>())}；"
+                + $"标记为真的人数：wasAfk={Flagged("wasAfk")} leaver={Flagged("leaver")}"
         );
     }
 
@@ -278,10 +284,16 @@ public sealed class EndOfGameSummaryService
             ["championId"] = player["championId"],
             ["win"] = team["isWinningTeam"],
         };
-        // The client marks a player who left as "leaver"; the match record the honor icons read calls it wasAfk.
-        if (player["leaver"]?.Type == JTokenType.Boolean)
+        // The stats block carries both flags per player: wasAfk, as in the match record the honor icons read, and
+        // leaver. Either one says the player left or went idle.
+        bool[] flags = new[] { "wasAfk", "leaver" }
+            .Select(key => player[key])
+            .Where(token => token?.Type == JTokenType.Boolean)
+            .Select(token => token!.Value<bool>())
+            .ToArray();
+        if (flags.Length > 0)
         {
-            participant["wasAfk"] = player["leaver"];
+            participant["wasAfk"] = flags.Any(flag => flag);
         }
         foreach (var (stat, field) in RecordStats)
         {
