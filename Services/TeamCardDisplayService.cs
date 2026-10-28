@@ -291,7 +291,7 @@ public sealed class TeamCardDisplayService
             $"对局队列 {_board.GameMode}（统计按 {queue}），双方 {one.Count}+{two.Count} 人"
         );
         var resolved = RoomPlayerLoader.ResolveGameTeams((JObject)data!, liveTeams);
-        var ours = inOne ? resolved.One : resolved.Two;
+        var ours = RoomPlayerLoader.KeepSelectionOrder(inOne ? resolved.One : resolved.Two, _board.CachedMyTeam);
         var theirs = WithoutAllies(ours, inOne ? resolved.Two : resolved.One);
         int supplemented = ours.Concat(theirs).Count(p => p.Value<bool?>("__roomSelectionOnly") == true);
         RoomLoadDiagnostics.Shared.Report(

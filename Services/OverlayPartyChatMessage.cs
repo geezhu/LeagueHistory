@@ -30,7 +30,7 @@ public static class OverlayPartyChatMessage
         }
 
         var infos = cached.ToArray();
-        var known = players.Where(p => OverlayPlayerRecords.Find(roster, p, infos) != null).ToHashSet();
+        var known = players.Where(p => OverlayPlayerRecords.FindForParty(roster, p, infos) != null).ToHashSet();
         if (known.Count == 0)
         {
             throw new InvalidOperationException("未发送：主程序还没有读取这些玩家的战绩，无法推测组排。");

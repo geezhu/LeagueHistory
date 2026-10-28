@@ -46,6 +46,44 @@ public static class OverlayPlayerRecords
         return owners == 1 ? info : null;
     }
 
+    /// <summary>
+    /// <see cref="Find"/> for premade detection. A hidden seat has no account in the roster, so it takes the history
+    /// the cards loaded for its champion, provided exactly one hidden seat and one such history use that champion.
+    /// </summary>
+    public static PlayerMatchInfo? FindForParty(
+        LoadingRoster roster,
+        LoadingPlayer player,
+        IEnumerable<PlayerMatchInfo> cached
+    )
+    {
+        if (!player.IdentityHidden)
+        {
+            return Find(roster, player, cached);
+        }
+
+        if (
+            player.ChampionId <= 0
+            || roster.Players.Count(p => p.IdentityHidden && p.ChampionId == player.ChampionId) != 1
+        )
+        {
+            return null;
+        }
+
+        var matches = cached
+            .Where(c =>
+                c?.Player != null
+                && c.Player.SummonerId == 0
+                && LoadingRosterIdentityService.HasPuuid(c.Player.Puuid)
+                && c.Player.ChampionId == player.ChampionId
+            )
+            .Take(2)
+            .ToArray();
+        // An account the roster already lists is not a hidden one.
+        return matches.Length == 1 && roster.Players.All(p => p.IdentityHidden || p.Puuid != matches[0].Player.Puuid)
+            ? matches[0]
+            : null;
+    }
+
     private static string Identity(LoadingPlayer p) =>
         LoadingRosterIdentityService.HasPuuid(p.Puuid) ? "p:" + p.Puuid
         : p.SummonerId > 0 ? "s:" + p.SummonerId

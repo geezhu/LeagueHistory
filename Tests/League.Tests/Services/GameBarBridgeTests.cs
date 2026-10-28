@@ -444,12 +444,26 @@ public class GameBarBridgeTests : IDisposable
     }
 
     [Fact]
-    public async Task Publish_HiddenIdentity_DropsThePartyMarker()
+    public async Task Publish_HiddenIdentityWithoutAMarker_ShowsNoParty()
     {
-        JObject snapshot = await PublishSnapshotAsync(CustomPublish(SoloRoster(Self(identityHidden: true))));
+        JObject snapshot = await PublishSnapshotAsync(
+            CustomPublish(SoloRoster(Self(identityHidden: true)), parties: new Dictionary<string, OverlayPartyMarker>())
+        );
 
         Assert.Equal(0, (int)Row(snapshot, 0)["partySize"]!);
         Assert.Equal("", (string)Row(snapshot, 0)["party"]!);
+    }
+
+    [Fact]
+    public async Task Publish_HiddenIdentityWithAMarker_ShowsTheParty()
+    {
+        var parties = new Dictionary<string, OverlayPartyMarker> { ["self-key"] = new(5, 0xcba2ff) };
+
+        JObject snapshot = await PublishSnapshotAsync(
+            CustomPublish(SoloRoster(Self(identityHidden: true)), parties: parties)
+        );
+
+        Assert.Equal(5, (int)Row(snapshot, 0)["partySize"]!);
     }
 
     [Theory]

@@ -11,6 +11,9 @@ public sealed class PlayerCardManager : IDisposable
 {
     private readonly MatchQueryProcessor _matchQueryProcessor;
     private readonly PlayerCardCache _cache = new();
+
+    // Histories the plugin loaded for hidden players: they have no summoner ID, so the cache cannot hold them.
+    private volatile PlayerMatchInfo[] _anonymous = [];
     public readonly PlayerCardUIManager _uiManager;
     public readonly PlayerCardFactory _factory;
     private readonly RoomPlayerLoader _loader;
@@ -39,6 +42,15 @@ public sealed class PlayerCardManager : IDisposable
                 }
 
                 _uiManager.Render(states);
+                _anonymous =
+                [
+                    .. states
+                        .Where(s =>
+                            s.Info?.Player is { SummonerId: 0 } player
+                            && LoadingRosterIdentityService.HasPuuid(player.Puuid)
+                        )
+                        .Select(s => s.Info!.CopyForChampion(s.Player.Value<int?>("championId") ?? 0)),
+                ];
                 _cache.Replace(
                     states
                         .Where(s => s.Info?.Player?.SummonerId > 0)
@@ -93,6 +105,7 @@ public sealed class PlayerCardManager : IDisposable
     {
         long generation = _loader.Reset();
         _cache.ClearGameState();
+        _anonymous = [];
         return generation;
     }
 
@@ -103,16 +116,20 @@ public sealed class PlayerCardManager : IDisposable
 
     public Dictionary<long, PlayerMatchInfo> GetAllCachedPlayerInfos() => _cache.GetAllCachedPlayerInfos();
 
+    public IReadOnlyList<PlayerMatchInfo> GetAnonymousPlayerInfos() => _anonymous;
+
     public void ClearAllCaches()
     {
         _matchQueryProcessor.ClearPlayerMatchCache();
         _cache.ClearAll();
+        _anonymous = [];
     }
 
     public void ClearGameState()
     {
         CancelPendingLoads();
         _cache.ClearGameState();
+        _anonymous = [];
     }
 
     public void Dispose() => _loader.Dispose();

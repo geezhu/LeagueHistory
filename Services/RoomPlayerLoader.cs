@@ -465,6 +465,45 @@ public sealed class RoomPlayerLoader : IDisposable
         return (one, two);
     }
 
+    /// <summary>
+    /// Puts a team back in the order it had in champion select. The game session leaves hidden players out, so they are
+    /// added at the end and would otherwise jump from their seat to the last card. Players the earlier order does not
+    /// know keep their relative order after the known ones.
+    /// </summary>
+    public static JArray KeepSelectionOrder(JArray team, JArray? selectionOrder)
+    {
+        if (selectionOrder == null || selectionOrder.Count == 0)
+        {
+            return team;
+        }
+
+        int Rank(JToken player)
+        {
+            string puuid = PublicPuuid(player);
+            int champion = player.Value<int?>("championId") ?? 0;
+            for (int index = 0; index < selectionOrder.Count; index++)
+            {
+                var earlier = selectionOrder[index];
+                if (
+                    (puuid.Length > 0 && PublicPuuid(earlier) == puuid)
+                    || (champion > 0 && earlier.Value<int?>("championId") == champion)
+                )
+                {
+                    return index;
+                }
+            }
+
+            return int.MaxValue;
+        }
+
+        return new JArray(
+            team.Select((player, index) => (Player: player, Index: index, Rank: Rank(player)))
+                .OrderBy(entry => entry.Rank)
+                .ThenBy(entry => entry.Index)
+                .Select(entry => entry.Player.DeepClone())
+        );
+    }
+
     private static (JArray One, JArray Two) ResolveSessionTeams(JObject gameData)
     {
         var selections = gameData["playerChampionSelections"] as JArray ?? new();

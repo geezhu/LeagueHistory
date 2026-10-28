@@ -633,7 +633,9 @@ internal sealed partial class LoadingOverlayManager : IDisposable
 
     /// <summary>Histories the main window already loaded for the room; the overlay never requests its own.</summary>
     private IEnumerable<PlayerMatchInfo> CachedPlayers() =>
-        _owner._playerCardManager?.GetAllCachedPlayerInfos().Values.AsEnumerable() ?? [];
+        _owner._playerCardManager is { } cards
+            ? cards.GetAllCachedPlayerInfos().Values.Concat(cards.GetAnonymousPlayerInfos())
+            : [];
 
     private void PaintSnapshot()
     {

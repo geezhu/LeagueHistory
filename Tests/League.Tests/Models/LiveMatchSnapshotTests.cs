@@ -145,6 +145,23 @@ public class LiveMatchSnapshotTests
     }
 
     [Fact]
+    public void Find_HiddenSeatWithIncludeHidden_IsTheRowWithItsKey()
+    {
+        LiveMatchPlayer row = Player("seat", "#");
+        LiveMatchSnapshot snapshot = Snapshot(Player("other", "#"), row);
+
+        Assert.Same(row, snapshot.Find(Seat("名字#标签（匿名）", hidden: true), includeHidden: true));
+    }
+
+    [Fact]
+    public void Find_HiddenSeatWithIncludeHidden_OnTheOtherSide_HasNoRow()
+    {
+        LiveMatchSnapshot snapshot = Snapshot(Player("seat", "#", team: "CHAOS"));
+
+        Assert.Null(snapshot.Find(Seat("隐藏玩家", team: 100, hidden: true), includeHidden: true));
+    }
+
+    [Fact]
     public void Find_ASeatWhoseIdentityIsHidden_HasNoRow()
     {
         // Nothing can be matched against a nameless seat without risking the wrong player.

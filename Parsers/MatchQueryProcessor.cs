@@ -295,6 +295,8 @@ namespace League.Parsers
 
             stage?.Invoke("name");
             var name = await ReadHiddenPlayerNameAsync(host, lookup.Puuid, cancellationToken);
+            stage?.Invoke("rank");
+            var rankedStats = await ReadHiddenPlayerRankAsync(lookup.Puuid, cancellationToken);
             stage?.Invoke("parse");
             var result = await _parser.ParsePlayerMatchInfo(
                 lookup.Puuid,
@@ -312,14 +314,31 @@ namespace League.Parsers
                         : null!,
                 GameName = name.Display,
                 FullName = name.Full,
-                SoloRank = "隐藏",
-                FlexRank = "隐藏",
+                SoloRank = rankedStats == null ? "隐藏" : GetFormattedRank(rankedStats, "单双排"),
+                FlexRank = rankedStats == null ? "隐藏" : GetFormattedRank(rankedStats, "灵活组排"),
                 IsPublic = "隐藏",
                 NameColor = Color.Gray,
             };
             CalculatePlayerBehavior(result);
             cancellationToken.ThrowIfCancellationRequested();
             return result;
+        }
+
+        // 查不到段位时仍显示「隐藏」，不影响战绩。
+        private async Task<Dictionary<string, RankedStats>?> ReadHiddenPlayerRankAsync(
+            string puuid,
+            CancellationToken cancellationToken
+        )
+        {
+            try
+            {
+                return await _fetcher.GetRankedStatsAsync(puuid, cancellationToken);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or Newtonsoft.Json.JsonException)
+            {
+                AppLog.Shared.Warn(LogCategory.Data, "[匿名玩家] 按 puuid 查段位失败，显示隐藏", ex);
+                return null;
+            }
         }
 
         // 插件已经找到账号，名字按 puuid 向客户端查；查不到时仍显示「隐藏玩家」。

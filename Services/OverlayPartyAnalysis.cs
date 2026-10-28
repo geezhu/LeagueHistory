@@ -64,7 +64,7 @@ public static class OverlayPartyAnalysis
         var entries = new List<(LoadingPlayer Player, HashSet<string> Matches)>();
         foreach (var p in team.Take(5))
         {
-            if (OverlayPlayerRecords.Find(roster, p, infos) is { } info)
+            if (OverlayPlayerRecords.FindForParty(roster, p, infos) is { } info)
             {
                 entries.Add(
                     (p, info.MatchKeys.Where(k => !string.IsNullOrWhiteSpace(k)).ToHashSet(StringComparer.Ordinal))

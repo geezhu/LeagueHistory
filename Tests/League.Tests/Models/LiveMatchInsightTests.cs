@@ -392,6 +392,25 @@ public class LiveMatchInsightTests
         Assert.Equal(1, insight.Enemy.Aces);
     }
 
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 2)]
+    public void Calculate_HiddenSeat_GetsItsSpellsOnlyWhenHiddenSeatsAreIncluded(bool includeHidden, int spells)
+    {
+        var roster = Roster(
+            RosterPlayer("seat-1", "A1#1", 100, 1, self: true),
+            RosterPlayer("seat-2", "名字#标签（匿名）", 100, 2, hidden: true)
+        );
+        var snapshot = Snapshot(
+            Player("seat-1", "A1#1", "ORDER", self: true),
+            Player("seat-2", "#", "ORDER", spells: ["SummonerFlash", "SummonerHeal"])
+        );
+
+        var insight = LiveMatchInsight.Calculate(roster, snapshot, item => item.Price, includeHidden)!;
+
+        Assert.Equal(spells, insight.Players.GetValueOrDefault("seat-2")?.SummonerSpells.Length ?? 0);
+    }
+
     [Fact]
     public void Calculate_RosterWithoutSelf_FallsBackToTheSnapshotsSelf()
     {

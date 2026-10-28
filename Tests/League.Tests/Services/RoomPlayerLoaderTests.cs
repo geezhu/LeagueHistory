@@ -172,6 +172,54 @@ public class RoomPlayerLoaderTests
         Assert.Equal(3, teams.Two.Count);
     }
 
+    [Fact]
+    public void KeepSelectionOrder_HiddenPlayerAddedLast_ReturnsToItsChampionSelectSeat()
+    {
+        JArray selection = Seats(("a", 1), ("", 2), ("c", 3), ("d", 4), ("e", 5));
+        JArray session = Seats(("a", 1), ("c", 3), ("d", 4), ("e", 5), ("", 2));
+
+        JArray ordered = RoomPlayerLoader.KeepSelectionOrder(session, selection);
+
+        Assert.Equal([1, 2, 3, 4, 5], ordered.Select(p => p.Value<int>("championId")));
+    }
+
+    [Fact]
+    public void KeepSelectionOrder_ChampionChangedSinceSelection_MatchesByAccount()
+    {
+        JArray selection = Seats(("a", 1), ("b", 2), ("c", 3));
+        JArray session = Seats(("c", 30), ("a", 10), ("b", 20));
+
+        JArray ordered = RoomPlayerLoader.KeepSelectionOrder(session, selection);
+
+        Assert.Equal([10, 20, 30], ordered.Select(p => p.Value<int>("championId")));
+    }
+
+    [Fact]
+    public void KeepSelectionOrder_PlayerUnknownToTheSelection_FollowsTheKnownOnes()
+    {
+        JArray selection = Seats(("a", 1), ("b", 2));
+        JArray session = Seats(("x", 9), ("b", 2), ("a", 1));
+
+        JArray ordered = RoomPlayerLoader.KeepSelectionOrder(session, selection);
+
+        Assert.Equal([1, 2, 9], ordered.Select(p => p.Value<int>("championId")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void KeepSelectionOrder_NoEarlierOrder_ReturnsTheTeamAsItIs(bool emptyOrder)
+    {
+        JArray session = Seats(("a", 1), ("b", 2));
+
+        JArray ordered = RoomPlayerLoader.KeepSelectionOrder(session, emptyOrder ? new JArray() : null);
+
+        Assert.Same(session, ordered);
+    }
+
+    private static JArray Seats(params (string Puuid, int Champion)[] seats) =>
+        new(seats.Select(s => new JObject { ["puuid"] = s.Puuid, ["championId"] = s.Champion }));
+
     [Theory]
     [InlineData(100)]
     [InlineData(200)]

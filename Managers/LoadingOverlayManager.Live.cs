@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using League.Models;
+using League.Plugins;
 using League.Services;
 using Newtonsoft.Json.Linq;
 
@@ -64,7 +65,13 @@ internal sealed partial class LoadingOverlayManager
             return;
         }
 
-        var insight = LiveMatchInsight.Calculate(roster, snapshot, ItemValue);
+        // Hidden seats only have a live row of their own once the plugin has named them.
+        var insight = LiveMatchInsight.Calculate(
+            roster,
+            snapshot,
+            ItemValue,
+            includeHidden: AnonymousPlayerPluginLoader.Current != null
+        );
         if (insight == null)
         {
             _liveState = null;

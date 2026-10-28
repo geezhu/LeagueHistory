@@ -51,7 +51,8 @@ public sealed record LiveMatchInsight(
     public static LiveMatchInsight? Calculate(
         LoadingRoster roster,
         LiveMatchSnapshot snapshot,
-        Func<LiveMatchItem, int> itemValue
+        Func<LiveMatchItem, int> itemValue,
+        bool includeHidden = false
     )
     {
         int own =
@@ -69,7 +70,7 @@ public sealed record LiveMatchInsight(
         var players = new Dictionary<string, LivePlayerInsight>();
         foreach (var player in roster.Players)
         {
-            if (snapshot.Find(player) is not { } live)
+            if (snapshot.Find(player, includeHidden) is not { } live)
             {
                 continue;
             }

@@ -253,7 +253,7 @@ public sealed partial class GameBarBridge : IDisposable
         }
 
         var streak = deathStreaks?.GetValueOrDefault(p.Key) ?? LiveDeathStreak.Unavailable();
-        var party = p.IdentityHidden ? null : parties?.GetValueOrDefault(p.Key);
+        var party = parties?.GetValueOrDefault(p.Key);
         if (party?.Size is not (>= 2 and <= 5))
         {
             party = null;

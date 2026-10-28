@@ -216,12 +216,21 @@ public sealed record LiveMatchSnapshot(string Mode, int Map, double Time, LiveMa
             _ => 0,
         };
 
-    /// <summary>The live row for a client roster entry, when name and team identify exactly one.</summary>
-    public LiveMatchPlayer? Find(LoadingPlayer player)
+    /// <summary>
+    /// The live row for a client roster entry, when name and team identify exactly one. A hidden seat has no name to
+    /// compare; with <paramref name="includeHidden"/> it takes the live row it was built from, which has its key.
+    /// </summary>
+    public LiveMatchPlayer? Find(LoadingPlayer player, bool includeHidden = false)
     {
         if (player.IdentityHidden)
         {
-            return null;
+            if (!includeHidden)
+            {
+                return null;
+            }
+
+            var seats = Players.Where(l => l.Key == player.Key && TeamId(l.Team) == player.Team).Take(2).ToArray();
+            return seats.Length == 1 ? seats[0] : null;
         }
 
         var matches = Players.Where(l => l.Name == player.Name && TeamId(l.Team) == player.Team).Take(2).ToArray();

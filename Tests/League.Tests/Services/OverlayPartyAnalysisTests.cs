@@ -35,6 +35,25 @@ public class OverlayPartyAnalysisTests
             MatchKeys = [.. matches],
         };
 
+    private static LoadingPlayer HiddenSeat(string key, int champion) =>
+        new(
+            Key: key,
+            Name: "隐藏玩家",
+            Puuid: "",
+            SummonerId: 0,
+            ChampionId: champion,
+            Team: 100,
+            Self: false,
+            IdentityHidden: true
+        );
+
+    private static PlayerMatchInfo AnonymousInfo(string puuid, int champion, params string[] matches) =>
+        new()
+        {
+            Player = new PlayerInfo { Puuid = puuid, ChampionId = champion },
+            MatchKeys = [.. matches],
+        };
+
     // ---- the degenerate inputs ----
 
     [Fact]
@@ -198,6 +217,45 @@ public class OverlayPartyAnalysisTests
         LoadingRoster roster = Roster(Seat("a"), Seat("b", identityHidden: true));
 
         Assert.Empty(OverlayPartyAnalysis.ForRoster(roster, [Info("a", "m1", "m2"), Info("b", "m1", "m2")]));
+    }
+
+    [Fact]
+    public void ForRoster_HiddenSeatWithAPluginHistory_JoinsTheGroupOfItsChampion()
+    {
+        LoadingRoster roster = Roster(Seat("a"), HiddenSeat("b", champion: 7));
+
+        IReadOnlyDictionary<string, OverlayPartyMarker> marks = OverlayPartyAnalysis.ForRoster(
+            roster,
+            [Info("a", "m1", "m2"), AnonymousInfo("hidden-b", champion: 7, "m1", "m2")]
+        );
+
+        Assert.Equal(["a", "b"], [.. marks.Keys.OrderBy(k => k, StringComparer.Ordinal)]);
+    }
+
+    [Fact]
+    public void ForRoster_HiddenSeatWhoseChampionHasNoPluginHistory_IsLeftOut()
+    {
+        LoadingRoster roster = Roster(Seat("a"), HiddenSeat("b", champion: 7));
+
+        Assert.Empty(
+            OverlayPartyAnalysis.ForRoster(
+                roster,
+                [Info("a", "m1", "m2"), AnonymousInfo("hidden-b", champion: 8, "m1", "m2")]
+            )
+        );
+    }
+
+    [Fact]
+    public void ForRoster_TwoHiddenSeatsOnOneChampion_AreBothLeftOut()
+    {
+        LoadingRoster roster = Roster(Seat("a"), HiddenSeat("b", champion: 7), HiddenSeat("c", champion: 7));
+
+        Assert.Empty(
+            OverlayPartyAnalysis.ForRoster(
+                roster,
+                [Info("a", "m1", "m2"), AnonymousInfo("hidden-b", champion: 7, "m1", "m2")]
+            )
+        );
     }
 
     [Fact]
