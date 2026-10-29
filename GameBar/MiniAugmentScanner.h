@@ -1,9 +1,9 @@
 // The mini wave widget's augment row: one button asks the main program to read the screen, the other sends the
 // previewed augments. With the augment choice on screen the row shows its cards (usually three), for the own champion;
-// without it, the teammates' augments their 「已可用」 chat lines named, kept for the game, one champion at a time (tap
-// the text for the next). The preview shows only names; the main program adds arammeta's win and pick rates when it
-// builds the chat message, the same message the detail page's augment send produces. Nothing is sent without the
-// send button.
+// without it, the augments chat named (teammates' own, and enemies' a teammate pointed at), kept for the game, one
+// champion at a time (tap the text for the next; enemies are marked 对面). The preview shows only names; the main
+// program adds arammeta's win and pick rates when it builds the chat message, the same message the detail page's
+// augment send produces. Nothing is sent without the send button.
 #pragma once
 #include "VoiceProtocol.h"
 
@@ -38,6 +38,8 @@ struct MiniAugmentScanner : std::enable_shared_from_this<MiniAugmentScanner>
     static constexpr size_t MaxSentAugments = 8;
     // A choice offers two to four cards, as the main program reads them.
     static constexpr size_t MinCards = 2, MaxCards = 4;
+    // Snapshot slots from here on are the other team; chat lines that point at an enemy credit its augment there.
+    static constexpr int EnemyFirstSlot = 5;
     // A scan reads one frame and a few strips; the full-frame fallback stays well under this.
     static constexpr int64_t ScanTimeoutMilliseconds = 15000;
 
@@ -596,7 +598,8 @@ struct MiniAugmentScanner : std::enable_shared_from_this<MiniAugmentScanner>
         if (chat)
         {
             size_t sent = Shown().size() - Unsent().size();
-            names = std::wstring(teammates[shownTeammate].name) + L"：" + (names.empty() ? L"已全部发送" : names) +
+            names = std::wstring(teammates[shownTeammate].slot >= EnemyFirstSlot ? L"对面·" : L"") +
+                    std::wstring(teammates[shownTeammate].name) + L"：" + (names.empty() ? L"已全部发送" : names) +
                     (sent > 0 ? L"（已发 " + std::to_wstring(sent) + L" 个）" : L"");
         }
         else if (offerSent && !names.empty())
@@ -605,8 +608,8 @@ struct MiniAugmentScanner : std::enable_shared_from_this<MiniAugmentScanner>
         hstring value = state == State::Scanning ? hstring(L"识别中…")
                         : showNames              ? hstring(names + (chat && teammates.size() > 1 ? L" ▸" : L""))
                         : !brief.empty()         ? brief
-                        : !teammates.empty()     ? hstring(L"点这里查看队友海克斯")
-                        : state == State::Idle   ? hstring(L"三选一或队友展示海克斯时点击识别")
+                        : !teammates.empty()     ? hstring(L"点这里查看已识别的海克斯")
+                        : state == State::Idle   ? hstring(L"三选一或聊天里展示海克斯时点击识别")
                                                  : hstring(names);
         text.Text(value);
         text.Foreground(MakeBrush(showNames ? 0xe2eef3 : state == State::Idle && brief.empty() ? 0x91acbb : 0xdbc47f));
@@ -614,7 +617,7 @@ struct MiniAugmentScanner : std::enable_shared_from_this<MiniAugmentScanner>
         if (Resend())
             tip += (tip.empty() ? L"" : L"\n") + std::wstring(L"游戏里没看到这条消息时，点「重发」再发一次");
         if (teammates.size() > 1 || (!showingChat && !teammates.empty()))
-            tip += (tip.empty() ? L"" : L"\n") + std::wstring(L"点文字切换队友");
+            tip += (tip.empty() ? L"" : L"\n") + std::wstring(L"点文字切换英雄");
         if (!hint.empty())
             tip += (tip.empty() ? L"" : L"\n") + std::wstring(hint);
         ToolTipService::SetToolTip(text, tip.empty() ? nullptr : box_value(hstring(tip)));

@@ -88,15 +88,20 @@ internal sealed partial class LoadingOverlayManager
                 return AugmentScanResult.Failed("没有看清三张海克斯，请重新识别。");
             }
 
-            // No choice on screen: the teammates' 「已可用」 lines in chat instead.
-            var picks = await new AugmentChatReader(recognizer, matcher).ReadAsync(frame, Teammates(), token);
+            // No choice on screen: the augments shown in chat instead, teammates' own and enemies' pointed at.
+            var picks = await new AugmentChatReader(recognizer, matcher).ReadAsync(
+                frame,
+                Teammates(),
+                Enemies(),
+                token
+            );
             AppLog.Shared.Info(
                 LogCategory.Ui,
                 $"海克斯识别（聊天）：{picks.Count} 条，{watch.ElapsedMilliseconds} 毫秒"
             );
             return picks.Count > 0
                 ? AugmentScanResult.FoundInChat(picks)
-                : AugmentScanResult.Failed("没有海克斯三选一，聊天里也没有认出队友的「已可用」消息。");
+                : AugmentScanResult.Failed("没有海克斯三选一，聊天里也没有认出展示海克斯的消息。");
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -105,12 +110,18 @@ internal sealed partial class LoadingOverlayManager
         }
     }
 
-    // The own team holds the widget's first five slots; the chat names champions as the client does.
-    private AugmentChatChampion[] Teammates() =>
+    // The own team holds the widget's first five slots and the other team the last five; the chat names champions as
+    // the client does.
+    private AugmentChatChampion[] Teammates() => Seats(0);
+
+    private AugmentChatChampion[] Enemies() => Seats(5);
+
+    private AugmentChatChampion[] Seats(int first) =>
         GameBarBridge
             .Slots(_roster)
-            .Take(5)
             .Select((player, slot) => (player, slot))
+            .Skip(first)
+            .Take(5)
             .Where(seat => seat.player?.ChampionId > 0)
             .Select(seat => new AugmentChatChampion(
                 seat.slot,

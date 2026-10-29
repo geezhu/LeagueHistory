@@ -54,6 +54,15 @@ public class AugmentNameMatcherTests
     }
 
     [Fact]
+    public void Match_LongNameWithTwoMisreads_ReturnsTheClosestName()
+    {
+        // How 回归基本功 reads in orange over snow.
+        var match = _matcher.Match("回丿三基本功");
+
+        Assert.Equal("回归基本功", match?.Name);
+    }
+
+    [Fact]
     public void Match_ShortNameWithAMisread_ReturnsNull()
     {
         // 尤里卡 with its last character wrong: one in three is too much to trust.

@@ -12,6 +12,11 @@ public sealed class AugmentNameMatcher
     // One character wrong in four still matches; a name of three characters or fewer must be read whole.
     private const double MinimumScore = 0.7;
 
+    // Names of five characters or more may have two wrong (回归基本功 read over snow as 回丿三基本功): long names are
+    // far enough apart that the margin still rules out a neighbour.
+    private const int LongName = 5;
+    private const double LongNameScore = 0.6;
+
     // The best name must be this far ahead of the next, or the text could be either.
     private const double MinimumMargin = 0.2;
 
@@ -35,15 +40,14 @@ public sealed class AugmentNameMatcher
         }
 
         var ranked = _names
-            .Select(name => (name.Id, name.Name, Score: Similarity(key, name.Key)))
+            .Select(name => (name.Id, name.Name, name.Key, Score: Similarity(key, name.Key)))
             .OrderByDescending(name => name.Score)
             .Take(2)
             .ToArray();
         var best = ranked[0];
         double margin = best.Score - (ranked.Length > 1 ? ranked[1].Score : 0);
-        return best.Score >= MinimumScore && margin >= MinimumMargin
-            ? new(best.Id, best.Name, best.Score, margin)
-            : null;
+        double required = best.Key.Length >= LongName ? LongNameScore : MinimumScore;
+        return best.Score >= required && margin >= MinimumMargin ? new(best.Id, best.Name, best.Score, margin) : null;
     }
 
     // Spaces and punctuation are dropped on both sides: the reader puts spaces between Chinese characters and reads

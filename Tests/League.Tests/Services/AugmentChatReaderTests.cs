@@ -14,7 +14,12 @@ public class AugmentChatReaderTests
         var reader = Reader("真实伤害（镕铁少女）：回归基本功已可用");
         using var frame = AugmentFrames.Plain(AugmentFrames.ChatOrange);
 
-        var picks = await reader.ReadAsync(frame, AugmentFrames.Teammates, CancellationToken.None);
+        var picks = await reader.ReadAsync(
+            frame,
+            AugmentFrames.Teammates,
+            AugmentFrames.Enemies,
+            CancellationToken.None
+        );
 
         var pick = Assert.Single(picks);
         Assert.Equal(0, pick.Champion.Slot);
@@ -29,7 +34,12 @@ public class AugmentChatReaderTests
         var reader = Reader(line);
         using var frame = AugmentFrames.Plain(AugmentFrames.ChatOrange);
 
-        var picks = await reader.ReadAsync(frame, AugmentFrames.Teammates, CancellationToken.None);
+        var picks = await reader.ReadAsync(
+            frame,
+            AugmentFrames.Teammates,
+            AugmentFrames.Enemies,
+            CancellationToken.None
+        );
 
         Assert.Equal(AugmentFrames.UltimateAwakening, Assert.Single(picks).Augment.Id);
     }
@@ -43,7 +53,12 @@ public class AugmentChatReaderTests
         var reader = Reader(line);
         using var frame = AugmentFrames.Plain(AugmentFrames.ChatOrange);
 
-        var picks = await reader.ReadAsync(frame, AugmentFrames.Teammates, CancellationToken.None);
+        var picks = await reader.ReadAsync(
+            frame,
+            AugmentFrames.Teammates,
+            AugmentFrames.Enemies,
+            CancellationToken.None
+        );
 
         var pick = Assert.Single(picks);
         Assert.Equal(526, pick.Champion.ChampionId);
@@ -56,7 +71,12 @@ public class AugmentChatReaderTests
         var reader = Reader("真实伤害（沙漠皇帝）：质变：棱彩阶已可用");
         using var frame = AugmentFrames.Plain(AugmentFrames.ChatOrange);
 
-        var picks = await reader.ReadAsync(frame, AugmentFrames.Teammates, CancellationToken.None);
+        var picks = await reader.ReadAsync(
+            frame,
+            AugmentFrames.Teammates,
+            AugmentFrames.Enemies,
+            CancellationToken.None
+        );
 
         Assert.Equal("质变：棱彩阶", Assert.Single(picks).Augment.Name);
     }
@@ -70,7 +90,12 @@ public class AugmentChatReaderTests
         var reader = Reader(line);
         using var frame = AugmentFrames.Plain(AugmentFrames.ChatOrange);
 
-        var picks = await reader.ReadAsync(frame, AugmentFrames.Teammates, CancellationToken.None);
+        var picks = await reader.ReadAsync(
+            frame,
+            AugmentFrames.Teammates,
+            AugmentFrames.Enemies,
+            CancellationToken.None
+        );
 
         Assert.Empty(picks);
     }
@@ -82,7 +107,12 @@ public class AugmentChatReaderTests
         var reader = Reader("真实伤害（沙漠皇帝）：神射法师已可用");
         using var frame = AugmentFrames.Plain(Color.White);
 
-        var picks = await reader.ReadAsync(frame, AugmentFrames.Teammates, CancellationToken.None);
+        var picks = await reader.ReadAsync(
+            frame,
+            AugmentFrames.Teammates,
+            AugmentFrames.Enemies,
+            CancellationToken.None
+        );
 
         Assert.Empty(picks);
     }
@@ -97,7 +127,12 @@ public class AugmentChatReaderTests
         var reader = Reader(line);
         using var frame = AugmentFrames.Plain(AugmentFrames.ChatOrange);
 
-        var picks = await reader.ReadAsync(frame, AugmentFrames.Teammates, CancellationToken.None);
+        var picks = await reader.ReadAsync(
+            frame,
+            AugmentFrames.Teammates,
+            AugmentFrames.Enemies,
+            CancellationToken.None
+        );
 
         Assert.Empty(picks);
     }
@@ -113,7 +148,12 @@ public class AugmentChatReaderTests
         );
         using var frame = AugmentFrames.Plain(AugmentFrames.ChatOrange);
 
-        var picks = await reader.ReadAsync(frame, AugmentFrames.Teammates, CancellationToken.None);
+        var picks = await reader.ReadAsync(
+            frame,
+            AugmentFrames.Teammates,
+            AugmentFrames.Enemies,
+            CancellationToken.None
+        );
 
         Assert.Equal(
             [(0, AugmentFrames.BackToBasics), (1, AugmentFrames.UltimateAwakening), (0, AugmentFrames.DualWield)],
@@ -122,12 +162,51 @@ public class AugmentChatReaderTests
     }
 
     [Fact]
+    public async Task ReadAsync_AugmentAfterAnEnemysRedName_BelongsToTheEnemy()
+    {
+        var reader = Reader("玩家（不祥之刃）：暗裔剑魔巨人杀手");
+        using var frame = AugmentFrames.Striped(AugmentFrames.ChatRed, AugmentFrames.ChatOrange);
+
+        var picks = await reader.ReadAsync(
+            frame,
+            AugmentFrames.Teammates,
+            AugmentFrames.Enemies,
+            CancellationToken.None
+        );
+
+        var pick = Assert.Single(picks);
+        Assert.Equal(266, pick.Champion.ChampionId);
+        Assert.Equal(AugmentFrames.GiantSlayer, pick.Augment.Id);
+    }
+
+    [Fact]
+    public async Task ReadAsync_RedNameUnreadable_DropsTheLineInsteadOfCreditingTheSpeaker()
+    {
+        var reader = Reader("玩家（不祥之刃）：巨人杀手");
+        using var frame = AugmentFrames.Striped(AugmentFrames.ChatRed, AugmentFrames.ChatOrange);
+
+        var picks = await reader.ReadAsync(
+            frame,
+            AugmentFrames.Teammates,
+            AugmentFrames.Enemies,
+            CancellationToken.None
+        );
+
+        Assert.Empty(picks);
+    }
+
+    [Fact]
     public async Task ReadAsync_SameAugmentShownTwice_ReadsItOnce()
     {
         var reader = Reader("真实伤害（镕铁少女）：巨人杀手已可用", "真实伤害（镕铁少女）：巨人杀手");
         using var frame = AugmentFrames.Plain(AugmentFrames.ChatOrange);
 
-        var picks = await reader.ReadAsync(frame, AugmentFrames.Teammates, CancellationToken.None);
+        var picks = await reader.ReadAsync(
+            frame,
+            AugmentFrames.Teammates,
+            AugmentFrames.Enemies,
+            CancellationToken.None
+        );
 
         Assert.Single(picks);
     }
@@ -139,7 +218,12 @@ public class AugmentChatReaderTests
         var reader = WindowsReader();
         using var frame = AugmentFrames.ChatShown();
 
-        var picks = await reader.ReadAsync(frame, AugmentFrames.Teammates, CancellationToken.None);
+        var picks = await reader.ReadAsync(
+            frame,
+            AugmentFrames.Teammates,
+            AugmentFrames.Enemies,
+            CancellationToken.None
+        );
 
         Assert.Equal(
             [AugmentFrames.BackToBasics, AugmentFrames.DualWield, AugmentFrames.GiantSlayer],
@@ -155,7 +239,12 @@ public class AugmentChatReaderTests
         var reader = WindowsReader();
         using var frame = AugmentFrames.ChatTyped();
 
-        var picks = await reader.ReadAsync(frame, AugmentFrames.Teammates, CancellationToken.None);
+        var picks = await reader.ReadAsync(
+            frame,
+            AugmentFrames.Teammates,
+            AugmentFrames.Enemies,
+            CancellationToken.None
+        );
 
         Assert.Equal(
             [AugmentFrames.UltimateAwakening, AugmentFrames.OminousPact, AugmentFrames.DanceOfDeath],
@@ -171,7 +260,12 @@ public class AugmentChatReaderTests
         var reader = WindowsReader();
         using var frame = AugmentFrames.ChatBright();
 
-        var picks = await reader.ReadAsync(frame, AugmentFrames.Teammates, CancellationToken.None);
+        var picks = await reader.ReadAsync(
+            frame,
+            AugmentFrames.Teammates,
+            AugmentFrames.Enemies,
+            CancellationToken.None
+        );
 
         Assert.Equal(
             new[]
@@ -185,6 +279,33 @@ public class AugmentChatReaderTests
             picks.Select(pick => pick.Augment.Id).Order()
         );
         Assert.All(picks, pick => Assert.Equal(2, pick.Champion.Slot));
+    }
+
+    [Fact]
+    [Trait("Category", "UI")]
+    public async Task ReadAsync_ChatPointingAtEnemies_CreditsEachEnemyAndTheSpeakersOwn()
+    {
+        var reader = WindowsReader();
+        using var frame = AugmentFrames.ChatEnemy();
+
+        var picks = await reader.ReadAsync(
+            frame,
+            AugmentFrames.Teammates,
+            AugmentFrames.Enemies,
+            CancellationToken.None
+        );
+
+        Assert.Equal(
+            new[]
+            {
+                (3, AugmentFrames.CantTouchThis),
+                (5, AugmentFrames.GiantSlayer),
+                (6, AugmentFrames.HolySnowball),
+                (7, AugmentFrames.Archmage),
+                (8, AugmentFrames.BackToBasics),
+            },
+            picks.Select(pick => (pick.Champion.Slot, pick.Augment.Id)).Order()
+        );
     }
 
     private AugmentChatReader Reader(params string[] lines) => new(new LinesRecognizer(lines), _matcher);
@@ -201,7 +322,7 @@ public class AugmentChatReaderTests
     {
         public Task<IReadOnlyList<RecognizedLine>> RecognizeAsync(Bitmap image, CancellationToken token) =>
             Task.FromResult<IReadOnlyList<RecognizedLine>>(
-                lines.Select((line, row) => new RecognizedLine(line, new Rectangle(0, row * 40, 600, 36))).ToArray()
+                lines.Select((line, row) => new RecognizedLine(line, new Rectangle(200, row * 40, 400, 36))).ToArray()
             );
     }
 }
