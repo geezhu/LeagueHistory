@@ -86,4 +86,23 @@ public sealed class WidgetFiles
             }
         }
     }
+
+    /// <summary>Removes <paramref name="name"/> if it is there; a file the widget holds open is left for later.</summary>
+    public void Delete(string name)
+    {
+        string directory = _directory();
+        if (directory.Length == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(Path.Combine(directory, name));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Session and id checks on both sides keep a leftover file from being taken as current.
+        }
+    }
 }

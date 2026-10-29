@@ -34,6 +34,8 @@ struct MiniVoiceSender : std::enable_shared_from_this<MiniVoiceSender>
     bool available = false, stopped = false, chatDismissed = false, voiceReading = false, chatReading = false;
     // A failed send shows its reason instead of the kept text until the next action.
     bool sendFailed = false;
+    // Set while the augment row has a chat request out; the two rows share the one chat request file.
+    bool chatBlocked = false;
     bool voiceWriting = false, chatWriting = false, voiceCleanup = false, chatCleanup = false;
     hstring pendingVoiceWrite, pendingChatWrite;
 
@@ -177,7 +179,7 @@ struct MiniVoiceSender : std::enable_shared_from_this<MiniVoiceSender>
     void QueueSend()
     {
         hstring confirmed;
-        if (!available || chatCleanup || !widget || !ConfirmedVoiceText(recognized, confirmed))
+        if (!available || chatCleanup || chatBlocked || !widget || !ConfirmedVoiceText(recognized, confirmed))
             return;
         chatId = NewRequestId();
         chatSession = session;
@@ -473,6 +475,7 @@ struct MiniVoiceSender : std::enable_shared_from_this<MiniVoiceSender>
         send.Content(MakeText(pending ? L"取消" : L"发送", 12));
         send.Background(MakeBrush(pending ? 0x5a3a2a : 0x007f8f));
         send.IsEnabled(available && (state == State::Sending || (state == State::Recognized && !chatCleanup &&
+                                                                 !chatBlocked &&
                                                                  ConfirmedVoiceText(recognized, confirmed))));
         RefreshText();
     }

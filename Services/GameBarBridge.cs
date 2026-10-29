@@ -15,6 +15,7 @@ public sealed partial class GameBarBridge : IDisposable
     private readonly Dictionary<int, string> _images = new();
     private readonly string? _testDirectory;
     private readonly WidgetFiles _files;
+    private readonly GameBarAugmentScan _augmentScan;
     private readonly string _instance = Guid.NewGuid().ToString("N");
     private string _lastCommand = "",
         _command = "",
@@ -29,6 +30,7 @@ public sealed partial class GameBarBridge : IDisposable
     {
         _testDirectory = directory;
         _files = new WidgetFiles(() => WidgetDirectory);
+        _augmentScan = new GameBarAugmentScan(_files);
         Completion = Task.WhenAll(Task.Run(WriteLoop), Task.Run(WriteDetailLoop), Task.Run(WriteChatLoop));
     }
 
@@ -54,6 +56,8 @@ public sealed partial class GameBarBridge : IDisposable
             new("chatSummoner", true),
             // Augments picked on the detail page send their win rates.
             new("chatAugments", true),
+            // The mini wave widget can ask for the augment choice on screen to be read.
+            new("augmentScanProtocol", 1),
         ];
 
     public void Publish(
@@ -388,6 +392,20 @@ public sealed partial class GameBarBridge : IDisposable
     public Task PollVoiceAsync(bool enabled, CancellationToken token) =>
         _voiceRecognition.PollAsync(WidgetDirectory, _detailScope.Session, enabled && !_disposed, token);
 
+    /// <summary>Answers the mini wave widget's request to read the augments on screen with <paramref name="scan"/>.</summary>
+    public Task PollAugmentScanAsync(
+        bool enabled,
+        Func<CancellationToken, Task<AugmentScanResult>> scan,
+        CancellationToken token
+    ) =>
+        _augmentScan.PollAsync(
+            _detailScope.Session,
+            enabled && !_disposed,
+            scan,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            token
+        );
+
     public void Dispose()
     {
         if (_disposed)
@@ -397,6 +415,7 @@ public sealed partial class GameBarBridge : IDisposable
 
         _disposed = true;
         _voiceRecognition.Dispose();
+        _augmentScan.Dispose();
         _pending.Writer.TryComplete();
         _detailPending.Writer.TryComplete();
         _chatPending.Writer.TryComplete();

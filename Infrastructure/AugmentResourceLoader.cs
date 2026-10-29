@@ -95,6 +95,9 @@ namespace League.Infrastructure
 
         public AugmentInfo? GetById(int id) => _augments.FirstOrDefault(a => a.Id == id);
 
+        /// <summary>Every augment the client listed, Mayhem's (ids from 1000) first; empty until loaded.</summary>
+        public IReadOnlyList<AugmentInfo> All => _augments;
+
         /// <summary>
         /// Replaces the hand-written descriptions with the game's own, numbers filled, for every augment the game data
         /// covers; the others keep theirs. Called after <see cref="LoadAsync"/>, in the background: until it finishes,

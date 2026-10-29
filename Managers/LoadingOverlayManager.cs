@@ -74,7 +74,11 @@ internal sealed partial class LoadingOverlayManager : IDisposable
             _ = ReadChatCommand();
         };
         _detailPoll.Start();
-        _voicePoll.Tick += (_, _) => _ = ReadVoiceCommand();
+        _voicePoll.Tick += (_, _) =>
+        {
+            _ = ReadVoiceCommand();
+            _ = ReadAugmentScanCommand();
+        };
         _voicePoll.Start();
         _poll.Tick += (_, _) =>
         {

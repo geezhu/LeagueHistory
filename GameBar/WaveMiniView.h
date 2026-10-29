@@ -3,11 +3,13 @@
 #pragma once
 #include "WaveShapes.h"
 #include "MiniVoiceSender.h"
+#include "MiniAugmentScanner.h"
 
 struct WaveMiniView : std::enable_shared_from_this<WaveMiniView>
 {
     static constexpr double DefaultOpacity = .2, MinOpacity = .2;
-    static constexpr double HeaderHeight = 48, LaneHeight = 28, VoiceHeight = 36, DefaultWidth = 320;
+    static constexpr double HeaderHeight = 48, LaneHeight = 28, VoiceHeight = 36, AugmentHeight = 36,
+                            DefaultWidth = 320;
     static constexpr wchar_t const *CollapsedSetting = L"waveMiniCollapsed";
     static constexpr uint32_t Background = 0x071e29;
 
@@ -22,6 +24,7 @@ struct WaveMiniView : std::enable_shared_from_this<WaveMiniView>
     Button toggle;
     StackPanel lanes;
     std::shared_ptr<MiniVoiceSender> voice = std::make_shared<MiniVoiceSender>();
+    std::shared_ptr<MiniAugmentScanner> augments = std::make_shared<MiniAugmentScanner>();
     XboxGameBarWidget widget{nullptr};
     DispatcherTimer timer;
     CompositionTarget::Rendering_revoker frames;
@@ -39,6 +42,10 @@ struct WaveMiniView : std::enable_shared_from_this<WaveMiniView>
     bool fitPending = false;
     // The main program accepts confirmed voice text; the voice row shows only then and during a game.
     bool supportsVoice = false, voiceShown = false;
+    // The augment row shows in a Mayhem game when the main program reads the screen on request and sends augment
+    // rates; the own player's slot and champion are what the augment chat request names.
+    bool supportsAugmentScan = false, augmentShown = false;
+    int selfSlot = -1, selfChampion = 0;
     // Preview captures read a fixture with a frozen clock; nothing is sent to the game.
     bool preview = false, capturePending = false;
 
@@ -52,12 +59,14 @@ struct WaveMiniView : std::enable_shared_from_this<WaveMiniView>
     {
         root.RequestedTheme(ElementTheme::Dark);
         root.Padding({10, 6, 8, 6});
-        RowDefinition header, body, voiceRow;
+        RowDefinition header, body, voiceRow, augmentRow;
         header.Height({1, GridUnitType::Auto});
         voiceRow.Height({1, GridUnitType::Auto});
+        augmentRow.Height({1, GridUnitType::Auto});
         root.RowDefinitions().Append(header);
         root.RowDefinitions().Append(body);
         root.RowDefinitions().Append(voiceRow);
+        root.RowDefinitions().Append(augmentRow);
         root.Children().Append(CreateHeader());
         lanes.Margin({0, 4, 0, 0});
         Grid::SetRow(lanes, 1);
@@ -65,6 +74,9 @@ struct WaveMiniView : std::enable_shared_from_this<WaveMiniView>
         voice->row.Visibility(Visibility::Collapsed);
         Grid::SetRow(voice->row, 2);
         root.Children().Append(voice->row);
+        augments->row.Visibility(Visibility::Collapsed);
+        Grid::SetRow(augments->row, 3);
+        root.Children().Append(augments->row);
         ApplyBackground();
     }
     // Next wave on the left, the next cannon or super minion lanes beside it, the own death time and the collapse
@@ -121,6 +133,7 @@ struct WaveMiniView : std::enable_shared_from_this<WaveMiniView>
             widget.MinWindowSize({220, static_cast<float>(HeaderHeight)});
             widget.MaxWindowSize({640, 300});
             voice->widget = widget;
+            augments->widget = widget;
             widget.GameBarDisplayModeChanged(
                 [weak = weak_from_this()](auto &&, auto &&)
                 {
@@ -131,6 +144,7 @@ struct WaveMiniView : std::enable_shared_from_this<WaveMiniView>
                                                              if (auto view = weak.lock(); view && !view->stopped)
                                                              {
                                                                  view->voice->DisplayModeChanged();
+                                                                 view->augments->DisplayModeChanged();
                                                                  view->RetryFit();
                                                              }
                                                          });
@@ -156,6 +170,7 @@ struct WaveMiniView : std::enable_shared_from_this<WaveMiniView>
                     self->Read();
                     self->Update(false);
                     self->voice->Tick();
+                    self->augments->Tick();
                     self->RetryFit();
                 }
             });
@@ -174,10 +189,12 @@ struct WaveMiniView : std::enable_shared_from_this<WaveMiniView>
         RefreshToggle();
         // A sample result shows the voice row's layout; no request, audio or chat is produced.
         voice->Preview(L"先别开团，等队友到齐后一起推");
+        augments->Preview({{3131, L"屹立不倒"}, {1401, L"生机迸发"}, {3132, L"王冠之重"}});
     }
     void Stop()
     {
         voice->Stop();
+        augments->Stop();
         stopped = true;
         timer.Stop();
         frames.revoke();
@@ -209,7 +226,8 @@ struct WaveMiniView : std::enable_shared_from_this<WaveMiniView>
         Update(true);
         FitWindow();
     }
-    // Collapsed keeps one line; expanded grows by one row per lane, and the voice row adds one more while shown. The
+    // Collapsed keeps one line; expanded grows by one row per lane, and the voice and augment rows add one each while
+    // shown. The
     // width stays where the player left it.
     fire_and_forget FitWindow()
     {
@@ -219,7 +237,8 @@ struct WaveMiniView : std::enable_shared_from_this<WaveMiniView>
         int laneCount =
             collapsed ? 0 : (std::max)(1, static_cast<int>(waves.GetNamedArray(L"lanes", JsonArray()).Size()));
         double width = root.ActualWidth() > 0 ? root.ActualWidth() : DefaultWidth;
-        double height = HeaderHeight + laneCount * LaneHeight + (laneCount ? 8 : 0) + (voiceShown ? VoiceHeight : 0);
+        double height = HeaderHeight + laneCount * LaneHeight + (laneCount ? 8 : 0) + (voiceShown ? VoiceHeight : 0) +
+                        (augmentShown ? AugmentHeight : 0);
         Size size{static_cast<float>(width), static_cast<float>(height)};
         try
         {
@@ -286,6 +305,11 @@ struct WaveMiniView : std::enable_shared_from_this<WaveMiniView>
         session = data.GetNamedString(L"session", L"");
         supportsVoice = data.GetNamedNumber(L"chatProtocol", 0) == 1 && data.GetNamedBoolean(L"chatVoice", false) &&
                         data.GetNamedNumber(L"voiceProtocol", 0) == 2;
+        double queue = data.GetNamedNumber(L"queue", 0);
+        supportsAugmentScan = data.GetNamedNumber(L"chatProtocol", 0) == 1 &&
+                              data.GetNamedBoolean(L"chatAugments", false) &&
+                              data.GetNamedNumber(L"augmentScanProtocol", 0) == 1 && (queue == 2400 || queue == 3270);
+        ApplySelf(data.GetNamedArray(L"players", JsonArray()));
         auto settings = data.TryLookup(L"waveWidget");
         double nextOpacity = settings && settings.ValueType() == JsonValueType::Object
                                  ? settings.GetObject().GetNamedNumber(L"opacity", DefaultOpacity)
@@ -304,6 +328,22 @@ struct WaveMiniView : std::enable_shared_from_this<WaveMiniView>
             renderedSecond = -1;
         }
         ApplyRespawn(data.GetNamedArray(L"players", JsonArray()));
+    }
+    // Rows are in slot order, the order the main program checks a single-player chat request against.
+    void ApplySelf(JsonArray const &players)
+    {
+        selfSlot = -1;
+        selfChampion = 0;
+        for (uint32_t slot = 0; slot < players.Size(); ++slot)
+        {
+            if (players.GetAt(slot).ValueType() != JsonValueType::Object)
+                continue;
+            auto player = players.GetAt(slot).GetObject();
+            if (!player.GetNamedBoolean(L"self", false))
+                continue;
+            selfSlot = static_cast<int>(slot);
+            selfChampion = static_cast<int>(player.GetNamedNumber(L"championId", 0));
+        }
     }
     // The respawn countdown is relative to the snapshot time, like the roster widget's cards.
     void ApplyRespawn(JsonArray const &players)
@@ -384,7 +424,7 @@ struct WaveMiniView : std::enable_shared_from_this<WaveMiniView>
         nextPanel.Visibility(text.empty() ? Visibility::Visible : Visibility::Collapsed);
         upcoming.Visibility(text.empty() ? Visibility::Visible : Visibility::Collapsed);
         death.Visibility(text.empty() ? Visibility::Visible : Visibility::Collapsed);
-        UpdateVoice(connected);
+        UpdateRows(connected);
         if (!text.empty())
         {
             ClearLanes();
@@ -398,18 +438,40 @@ struct WaveMiniView : std::enable_shared_from_this<WaveMiniView>
         renderedSecond = second;
         RenderLanes(now);
     }
-    // The voice row appears in a game when the main program supports confirmed voice text, independent of the wave
-    // countdown, so a stale wave poll never cancels a recording. Showing or hiding it refits the window height.
-    void UpdateVoice(bool inGame)
+    // The bottom row is voice while the widget is collapsed and augment recognition while it is expanded, so there is
+    // one send button at a time; outside Mayhem the expanded widget keeps voice. Both follow the main program's
+    // support, independent of the wave countdown, so a stale wave poll never cancels a recording. A row with a
+    // recording, scan or send in progress stays until it ends, so it can still be cancelled. The two rows share the
+    // chat request file: while one has a message out, the other's send waits.
+    void UpdateRows(bool inGame)
     {
-        bool available = !preview && widget && inGame && supportsVoice;
+        bool voiceAvailable = !preview && widget && inGame && supportsVoice;
+        bool augmentAvailable =
+            !preview && widget && inGame && supportsAugmentScan && selfSlot >= 0 && selfChampion > 0;
+        voice->chatBlocked = augments->Sending();
+        augments->chatBlocked =
+            voice->state == MiniVoiceSender::State::Sending || voice->state == MiniVoiceSender::State::Cancelling;
         if (!preview)
-            voice->Update(available, session);
-        bool shown = available || (preview && inGame);
-        voice->row.Visibility(shown ? Visibility::Visible : Visibility::Collapsed);
-        if (shown != voiceShown)
         {
-            voiceShown = shown;
+            voice->Update(voiceAvailable, session);
+            augments->Update(augmentAvailable, session, selfSlot, selfChampion);
+        }
+        bool voiceOffered = voiceAvailable || (preview && inGame);
+        bool augmentOffered = augmentAvailable || (preview && inGame);
+        bool voiceBusy = voice->Busy();
+        bool augmentBusy = augments->state == MiniAugmentScanner::State::Scanning || augments->Sending();
+        bool augmentRow = augmentOffered && (augmentBusy || (!collapsed && !voiceBusy));
+        bool voiceRow = voiceOffered && (voiceBusy || (!augmentRow && !augmentBusy));
+        ShowRow(voice->row, voiceRow, voiceShown);
+        ShowRow(augments->row, augmentRow, augmentShown);
+    }
+    // Showing or hiding a row refits the window height.
+    void ShowRow(Grid const &row, bool shown, bool &current)
+    {
+        row.Visibility(shown ? Visibility::Visible : Visibility::Collapsed);
+        if (shown != current)
+        {
+            current = shown;
             FitWindow();
         }
     }
