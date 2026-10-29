@@ -7,7 +7,7 @@ using static StatisticsCheckSupport;
 /// statistics and the ARAM balance feed. They are <b>not</b> part of the default suite — they need the internet,
 /// and the answers change every patch — so they only assert what must always hold and report an unreachable
 /// source as a skip. Caches are written to the temp folder, never to the player's own cache.
-/// Run: dotnet Tests/StatisticsChecks/bin/Debug/net8.0-windows/StatisticsChecks.dll --live-source-checks
+/// Run: dotnet Tests/StatisticsChecks/bin/Debug/net8.0-windows10.0.19041.0/StatisticsChecks.dll --live-source-checks
 /// </summary>
 internal static class LiveSourceChecks
 {

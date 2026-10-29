@@ -8,7 +8,7 @@ using static StatisticsCheckSupport;
 /// Opt-in integration check for the paths that only have data after a game: the client's own copy of the match,
 /// the history parser reading it, and the history service listing the same game. Everything is a read.
 /// Not part of the default suite.
-/// Run: dotnet Tests/StatisticsChecks/bin/Debug/net8.0-windows/StatisticsChecks.dll --live-match-detail-checks
+/// Run: dotnet Tests/StatisticsChecks/bin/Debug/net8.0-windows10.0.19041.0/StatisticsChecks.dll --live-match-detail-checks
 /// </summary>
 internal static class LiveMatchDetailChecks
 {

@@ -9,7 +9,7 @@ using static StatisticsCheckSupport;
 /// Opt-in integration check for a <b>running</b> champion select. Everything here is read-only: it never picks,
 /// bans, swaps or changes a skin, so it cannot alter the player's selection. It reports a skip when the client is
 /// not in champion select. Not part of the default suite.
-/// Run: dotnet Tests/StatisticsChecks/bin/Debug/net8.0-windows/StatisticsChecks.dll --live-champ-select-checks
+/// Run: dotnet Tests/StatisticsChecks/bin/Debug/net8.0-windows10.0.19041.0/StatisticsChecks.dll --live-champ-select-checks
 /// </summary>
 internal static class LiveChampSelectChecks
 {

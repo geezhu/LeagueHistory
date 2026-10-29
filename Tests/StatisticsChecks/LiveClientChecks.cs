@@ -7,7 +7,7 @@ using static StatisticsCheckSupport;
 /// Opt-in integration checks against a <b>running</b> League client. Everything here is a read: no game is started,
 /// no chat is sent and no input is typed. When no client is found the whole check reports a skip and exits, so it
 /// is safe to run at any time. It is not part of the default suite.
-/// Run: dotnet Tests/StatisticsChecks/bin/Debug/net8.0-windows/StatisticsChecks.dll --live-client-checks
+/// Run: dotnet Tests/StatisticsChecks/bin/Debug/net8.0-windows10.0.19041.0/StatisticsChecks.dll --live-client-checks
 /// </summary>
 internal static class LiveClientChecks
 {

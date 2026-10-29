@@ -76,25 +76,25 @@ OP.GG 页面分别处理筛选、浏览历史、排行榜、分路解析与完�
 回归可独立运行，避免受界面测试上下文影响：
 
 ```powershell
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --model-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --client-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --overlay-lifecycle-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --scoreboard-layout-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --history-presentation-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --player-champion-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --selection-control-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --arammeta-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --composition-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --composition-lifecycle-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --profile-presentation-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --opgg-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --opgg-lifecycle-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --profile-surface-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --history-navigation-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --loading-view-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --settings-surface-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --tier-chat-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --balance-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --model-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --client-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --overlay-lifecycle-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --scoreboard-layout-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --history-presentation-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --player-champion-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --selection-control-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --arammeta-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --composition-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --composition-lifecycle-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --profile-presentation-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --opgg-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --opgg-lifecycle-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --profile-surface-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --history-navigation-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --loading-view-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --settings-surface-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --tier-chat-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --balance-checks
 ```
 
 全部 204 个原待整理文件已经完成工具排版，并分模块提交；控制流括号也已补齐。未列入样板的模块仍需处理过长方法、异步调用和资源边界，不能把排版完成视为全部结构整理完成。
@@ -105,9 +105,9 @@ dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --
 
 ```powershell
 dotnet build Tests/StatisticsChecks/StatisticsChecks.csproj -c Release
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --sensevoice-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --assistant-voice-checks
-dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows/StatisticsChecks.dll --gamebar-voice-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --sensevoice-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --assistant-voice-checks
+dotnet Tests/StatisticsChecks/bin/Release/net8.0-windows10.0.19041.0/StatisticsChecks.dll --gamebar-voice-checks
 powershell -NoProfile -ExecutionPolicy Bypass -File Tests/CodeQualityChecks.ps1
 ```
 

@@ -10,7 +10,7 @@ using static StatisticsCheckSupport;
 /// for the signed-in player, and the full game the client keeps locally. Everything is a read; nothing is started,
 /// sent or typed. It reports a skip when no client is running or the history service is unavailable.
 /// Not part of the default suite.
-/// Run: dotnet Tests/StatisticsChecks/bin/Debug/net8.0-windows/StatisticsChecks.dll --live-sgp-checks
+/// Run: dotnet Tests/StatisticsChecks/bin/Debug/net8.0-windows10.0.19041.0/StatisticsChecks.dll --live-sgp-checks
 /// </summary>
 internal static class LiveSgpChecks
 {

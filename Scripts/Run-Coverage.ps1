@@ -11,7 +11,7 @@ $repository = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $repository 'Tests/StatisticsChecks/StatisticsChecks.csproj'
 $testProject = Join-Path $repository 'Tests/League.Tests/League.Tests.csproj'
 # Debug output keeps a running bin/Release League untouched.
-$checksDll = Join-Path $repository 'Tests/StatisticsChecks/bin/Debug/net8.0-windows/StatisticsChecks.dll'
+$checksDll = Join-Path $repository 'Tests/StatisticsChecks/bin/Debug/net8.0-windows10.0.19041.0/StatisticsChecks.dll'
 $output = Join-Path $repository 'bin/coverage'
 $checksCoverage = Join-Path $output 'checks.cobertura.xml'
 $xunitCoverage = Join-Path $output 'xunit.cobertura.xml'
