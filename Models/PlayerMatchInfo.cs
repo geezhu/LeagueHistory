@@ -30,6 +30,36 @@
         public List<MatchStat> RecentMatches { get; set; } = new List<MatchStat>();
 
         public PlayerBehavior Behavior { get; set; } = new PlayerBehavior();
+
+        /// <summary>
+        /// Wins and counted games over the newest <paramref name="limit" /> entries. A remake is neither a win nor a
+        /// loss, so it is left out of both numbers.
+        /// </summary>
+        public (int Wins, int Games) WinRecord(int limit = int.MaxValue)
+        {
+            int wins = 0,
+                games = 0;
+            for (int i = 0; i < Math.Min(limit, WinHistory.Count); i++)
+            {
+                if (IsRemake(i))
+                {
+                    continue;
+                }
+
+                games++;
+                if (WinHistory[i])
+                {
+                    wins++;
+                }
+            }
+
+            return (wins, games);
+        }
+
+        /// <summary>Whether the game at <paramref name="index" /> of the history was a remake.</summary>
+        public bool IsRemake(int index) =>
+            index < MatchItems.Count && MatchItems[index].ForeColor == MatchResult.RemakeColor
+            || index < RecentMatches.Count && RecentMatches[index].GameEndedInEarlySurrender;
     }
 
     public class MatchStat

@@ -78,7 +78,7 @@ public static class OverlayRecordSections
         double kills = stats.Average(m => m.Kills),
             deaths = stats.Average(m => m.Deaths),
             assists = stats.Average(m => m.Assists);
-        double rate = wins * 100.0 / games;
+        double rate = games > remakes ? wins * 100.0 / (games - remakes) : 0;
         var (streak, streakTone) = Streak(results);
         var tiles = new List<JObject>
         {
@@ -89,7 +89,7 @@ public static class OverlayRecordSections
                 rate >= 55 ? "good"
                     : rate <= 45 ? "bad"
                     : "",
-                "胜率按全部场次计算（含重开），与发送的战绩一致。"
+                "胜率不计重开，与发送的战绩一致。"
             ),
             Tile("近况", streak, "左侧色块为最新", streakTone, "重开不计入连胜连败。"),
             Tile(

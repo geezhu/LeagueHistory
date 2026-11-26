@@ -140,13 +140,13 @@ namespace League.Services
         private string BuildSimpleLine(PlayerMatchInfo info, bool useChampionName, JToken? rawPlayerData)
         {
             string displayName = GetDisplayName(info, rawPlayerData, useChampionName);
-            int gameCount = info.WinHistory?.Count ?? 0;
+            var (wins, gameCount) = info.WinHistory == null ? (0, 0) : info.WinRecord();
             if (gameCount == 0)
             {
                 return $"{displayName} 暂无战绩";
             }
 
-            double winRate = CalculateWinRate(info, gameCount);
+            double winRate = wins * 100.0 / gameCount;
             string behavior = info.Behavior?.BehaviorSummary ?? "";
             string gameText = $"近{gameCount}场";
             string baseStr = $"{displayName} {gameText} 胜率 [{winRate:F0}%]";
@@ -165,17 +165,5 @@ namespace League.Services
         // 游戏内全队消息与选人消息同一格式。
         private string BuildDetailedLine(PlayerMatchInfo info, bool useChampionName, JToken? rawPlayerData) =>
             BuildSimpleLine(info, useChampionName, rawPlayerData);
-
-        private double CalculateWinRate(PlayerMatchInfo info, int gamesToUse)
-        {
-            if (info.WinHistory == null || info.WinHistory.Count == 0)
-            {
-                return 0.0;
-            }
-
-            var recent = info.WinHistory.Take(gamesToUse).ToList();
-            int wins = recent.Count(w => w);
-            return recent.Count > 0 ? (wins * 100.0 / recent.Count) : 0.0;
-        }
     }
 }

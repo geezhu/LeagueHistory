@@ -44,13 +44,12 @@ public static class OverlayRecordChatMessage
 
     public static string Line(string name, PlayerMatchInfo? info)
     {
-        int games = info?.WinHistory.Count ?? 0;
+        var (wins, games) = info?.WinRecord() ?? (0, 0);
         if (games == 0)
         {
             return name + " 暂无战绩";
         }
 
-        int wins = info!.WinHistory.Count(win => win);
         string line = $"{name} 近{games}场 胜率 [{wins * 100.0 / games:F0}%]";
         string[] tags = OverlayRecordSections.Tags(info.Behavior);
         if (tags.Length == 0)

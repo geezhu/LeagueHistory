@@ -147,7 +147,8 @@ public class OverlayRecordSectionsTests
     [InlineData("win,win,win", "100%", "3 胜 0 负", "good")]
     [InlineData("loss,loss,loss,loss", "0%", "0 胜 4 负", "bad")]
     [InlineData("win,win,loss,loss", "50%", "2 胜 2 负", "")]
-    [InlineData("win,win,remake,loss,win", "60%", "3 胜 1 负 1 重开", "good")]
+    [InlineData("win,win,remake,loss,win", "75%", "3 胜 1 负 1 重开", "good")]
+    [InlineData("remake,remake", "0%", "0 胜 0 负 2 重开", "bad")]
     [InlineData(
         "win,win,win,win,win,win,win,win,win,loss,loss,loss,loss,loss,loss,loss,loss,loss,loss,loss",
         "45%",

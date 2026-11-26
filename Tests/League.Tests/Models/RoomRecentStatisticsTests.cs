@@ -122,6 +122,26 @@ public class RoomRecentStatisticsTests
     // ---- the win rate ----
 
     [Fact]
+    public void From_ARemake_IsNotCountedInTheWinRate()
+    {
+        var info = new PlayerMatchInfo
+        {
+            WinHistory = [true, false, false],
+            MatchItems = [Row(null), Row(null, remake: true), Row(null)],
+        };
+
+        Assert.Equal(50, RoomRecentStatistics.From(info).WinRate.GetValueOrDefault(), 3);
+    }
+
+    [Fact]
+    public void From_OnlyRemakes_HaveNoWinRate()
+    {
+        var info = new PlayerMatchInfo { WinHistory = [false], MatchItems = [Row(null, remake: true)] };
+
+        Assert.Null(RoomRecentStatistics.From(info).WinRate);
+    }
+
+    [Fact]
     public void From_TheWinRate_IsTheShareWonAsAPercentage()
     {
         RoomRecentStatistics statistics = RoomRecentStatistics.From(Info([], [true, false, true, false]));

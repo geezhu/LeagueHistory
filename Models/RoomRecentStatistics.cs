@@ -16,7 +16,7 @@ public sealed record RoomRecentStatistics(int Games, double? Kda, double? WinRat
     public static RoomRecentStatistics From(PlayerMatchInfo info)
     {
         var games = info.RecentMatches.Take(Window).ToArray();
-        var wins = info.WinHistory.Take(Window).ToArray();
+        var (wins, counted) = info.WinRecord(Window);
         var scores = info
             .MatchItems.Take(Window)
             .Where(item => item.ForeColor != MatchResult.RemakeColor)
@@ -29,7 +29,7 @@ public sealed record RoomRecentStatistics(int Games, double? Kda, double? WinRat
             games.Length == 0
                 ? null
                 : 3d * games.Sum(g => (long)g.Kills + g.Assists) / Math.Max(1L, games.Sum(g => (long)g.Deaths)),
-            wins.Length == 0 ? null : 100d * wins.Count(w => w) / wins.Length
+            counted == 0 ? null : 100d * wins / counted
         )
         {
             AverageScore = scores.Length == 0 ? null : scores.Average(),

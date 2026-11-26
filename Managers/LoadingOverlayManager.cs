@@ -227,13 +227,9 @@ internal sealed partial class LoadingOverlayManager : IDisposable
         }
 
         string rank = cache.Player.SoloRank ?? "未定级";
-        var wins = cache.WinHistory;
+        var (wins, games) = cache.WinRecord();
         return $"单双排 {rank} · 灵活组排 {cache.Player.FlexRank ?? "未定级"} · "
-            + (
-                wins.Count > 0
-                    ? $"近期 {wins.Count} 场，{wins.Count(w => w)} 胜 / {wins.Count(w => !w)} 负"
-                    : "近期战绩未缓存"
-            );
+            + (games > 0 ? $"近期 {games} 场，{wins} 胜 / {games - wins} 负" : "近期战绩未缓存");
     }
 
     private void Dismiss()
