@@ -48,6 +48,7 @@ namespace League.UIState
 
         public void Dispose()
         {
+            DisposePlayerCard();
             _toolTip?.Dispose();
         }
 

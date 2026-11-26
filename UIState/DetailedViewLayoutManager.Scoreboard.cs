@@ -227,7 +227,15 @@ namespace League.UIState
         }
 
         // Augment art is light on transparency, so like the match list it sits on a dark plate to stay legible.
-        private void ScoreboardIcon(Panel row, Image? image, string? hint, int x, int y, int size, bool dark = false)
+        private PictureBox ScoreboardIcon(
+            Panel row,
+            Image? image,
+            string? hint,
+            int x,
+            int y,
+            int size,
+            bool dark = false
+        )
         {
             var picture = new PictureBox
             {
@@ -239,9 +247,10 @@ namespace League.UIState
             };
             row.Controls.Add(picture);
             _toolTip.SetToolTip(picture, StripHtmlTags(hint ?? ""));
+            return picture;
         }
 
-        private void CachedScoreboardIcon(
+        private PictureBox CachedScoreboardIcon(
             Panel row,
             System.Collections.Concurrent.ConcurrentDictionary<int, (Image, string, string)> cache,
             int id,
@@ -250,14 +259,9 @@ namespace League.UIState
             int size
         )
         {
-            if (cache.TryGetValue(id, out var data))
-            {
-                ScoreboardIcon(row, data.Item1, data.Item2 + "\n" + data.Item3, x, y, size);
-            }
-            else
-            {
-                ScoreboardIcon(row, null, id > 0 ? "资源暂未加载" : "空槽位", x, y, size);
-            }
+            return cache.TryGetValue(id, out var data)
+                ? ScoreboardIcon(row, data.Item1, data.Item2 + "\n" + data.Item3, x, y, size)
+                : ScoreboardIcon(row, null, id > 0 ? "资源暂未加载" : "空槽位", x, y, size);
         }
 
         private void AddScoreboardProfile(Panel row, JObject player, string name, bool isSelf, MatchInfo match)
@@ -267,7 +271,8 @@ namespace League.UIState
                 row.Controls.Add(new Panel { BackColor = Theme.Accent, Size = new Size(3, 44) });
             }
 
-            CachedScoreboardIcon(row, _championCache, player["championId"]?.Value<int>() ?? 0, 12, 5, 34);
+            var avatar = CachedScoreboardIcon(row, _championCache, player["championId"]?.Value<int>() ?? 0, 12, 5, 34);
+            AttachPlayerCard(avatar, player, name, match);
             var nameLabel = new League.Controls.PlayerNameLink
             {
                 Name = "PlayerName",
