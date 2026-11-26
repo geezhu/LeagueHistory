@@ -131,6 +131,12 @@ namespace League
             // 玩家界面顶部的空白区显示对局计时；窗口关闭时一并停止读取。
             League.Controls.PlayerTeamsLayout.AttachTimer(tableLayoutPanel1, _gameFlowWatcher.GameTimer.Clock);
             Disposed += (_, _) => _gameFlowWatcher?.GameTimer.Dispose();
+            League.Controls.PlayerTeamsLayout.AttachChampSelect(
+                tableLayoutPanel1,
+                _gameFlowWatcher.ChampSelect,
+                resources.GetChampionIconAsync,
+                id => resources.Champions?.GetById(id)?.Name
+            );
 
             _configUpdateManager = new ConfigUpdateManager(this, lcu, resources);
             _matchDetailManager = new MatchDetailManager(this, lcu);

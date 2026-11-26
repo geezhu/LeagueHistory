@@ -34,6 +34,9 @@ namespace League.Services
         /// </summary>
         public GameTimerService GameTimer { get; }
 
+        /// <summary>The champions of the latest champion select, for the strip above the teams.</summary>
+        public Models.ChampSelectRecord ChampSelect => _cardDisplayService.ChampSelect;
+
         public GameFlowWatcher(
             IGameFlowHost host,
             FormUiStateManager uiManager,
@@ -213,6 +216,7 @@ namespace League.Services
             _autoPickService.Stop();
             _cardDisplayService.ClearSnapshots();
             _uiManager.IsGame = false;
+            _cardDisplayService.ChampSelect.Reset();
             _cardManager.ClearAllCaches();
             _cardManager.ClearGameState();
             _matchQueryProcessor.ClearPlayerMatchCache();

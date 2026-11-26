@@ -32,8 +32,12 @@ public sealed class TeamCardDisplayService
         _lcu = lcu;
     }
 
+    /// <summary>The champions seen in the latest champion select; it outlives the champion select itself.</summary>
+    public Models.ChampSelectRecord ChampSelect { get; } = new();
+
     public async Task EnterChampSelectAsync()
     {
+        ChampSelect.Reset();
         StopGameSessionLoad();
         _cards.BeginSession();
         _fromChampionSelect = true;
@@ -59,6 +63,8 @@ public sealed class TeamCardDisplayService
         {
             return;
         }
+
+        ChampSelect.Update((JObject)session);
 
         // A custom game (-1) or a queue without its own history filter (Mayhem's 3270) is resolved from the game mode
         // once per champion select; later snapshots reuse it.

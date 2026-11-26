@@ -44,6 +44,29 @@ internal static class PlayerTeamsLayout
         return label;
     }
 
+    /// <summary>Puts the champion select portraits against the right edge of the same band as the timer.</summary>
+    public static ChampSelectStrip? AttachChampSelect(
+        TableLayoutPanel table,
+        ChampSelectRecord record,
+        Func<int, Task<Image?>> iconLoader,
+        Func<int, string?>? nameOf = null
+    )
+    {
+        if (table.Parent is not Panel { Name: "PlayerTeamsSurface" } host)
+        {
+            return null;
+        }
+
+        var strip = new ChampSelectStrip(record, iconLoader, nameOf)
+        {
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            Location = new Point(host.ClientSize.Width - ChampSelectStrip.TotalWidth - 16, 7),
+        };
+        host.Controls.Add(strip);
+        strip.BringToFront();
+        return strip;
+    }
+
     public static void Attach(TableLayoutPanel table)
     {
         var parent = table.Parent;
