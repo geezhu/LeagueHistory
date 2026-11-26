@@ -13,7 +13,8 @@ public sealed record CareerGame(
     int? Assists,
     long? Damage,
     long? Gold,
-    int? Penta
+    int? Penta,
+    bool Remake = false
 );
 
 public sealed class CareerStatistics
@@ -99,7 +100,8 @@ public sealed class CareerStatistics
                     Number("assists"),
                     Long("totalDamageDealtToChampions"),
                     Long("goldEarned"),
-                    Number("pentaKills")
+                    Number("pentaKills"),
+                    MatchResult.IsRemake(game)
                 )
             );
         }

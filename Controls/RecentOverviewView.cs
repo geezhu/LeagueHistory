@@ -160,7 +160,7 @@ internal sealed class RecentOverviewView : Control
             : "优先使用匹配、单双排和灵活排位（金色）";
         return i == 0
             ? $"{kdaSource}\n最近 50 场中参与计算：{_data.KdaGames} 场\n(总击杀+总助攻) / max(1,总死亡) × 3\n总死亡为 0 时按 1 计算；无场次或数据缺失显示 —"
-            : $"{title}：{_data.Modes[i - 1].Wins} 胜 / {_data.Modes[i - 1].Games} 场\n统计范围：{_status}，含重开";
+            : $"{title}：{_data.Modes[i - 1].Wins} 胜 / {_data.Modes[i - 1].Games} 场\n统计范围：{_status}，不含重开";
     }
 
     protected override void Dispose(bool disposing)

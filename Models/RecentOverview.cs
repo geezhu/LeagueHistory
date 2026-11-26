@@ -17,7 +17,9 @@ public sealed class RecentOverview
 
     public static RecentOverview Build(IEnumerable<CareerGame> source)
     {
+        // A remake is neither a win nor a loss, so it counts toward no mode's games or wins.
         var games = source
+            .Where(g => !g.Remake)
             .OrderByDescending(g => g.Created)
             .ThenByDescending(g => g.Id)
             .DistinctBy(g => g.Id)

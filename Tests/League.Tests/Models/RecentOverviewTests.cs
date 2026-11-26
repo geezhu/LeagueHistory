@@ -22,7 +22,8 @@ public class RecentOverviewTests
         int? kills = 5,
         int? deaths = 5,
         int? assists = 5,
-        long? id = null
+        long? id = null,
+        bool remake = false
     ) =>
         new(
             Id: id ?? _nextId++,
@@ -35,7 +36,8 @@ public class RecentOverviewTests
             Assists: assists,
             Damage: 0,
             Gold: 0,
-            Penta: null
+            Penta: null,
+            Remake: remake
         );
 
     private static RecentOverview Build(params CareerGame[] games) => RecentOverview.Build(games);
@@ -103,6 +105,20 @@ public class RecentOverviewTests
     {
         // The history is polled; a repeated id is the same game however it arrived.
         Assert.Equal(1, Build(Game(id: 7), Game(id: 7)).Sample);
+    }
+
+    [Fact]
+    public void Build_ARemake_IsNotCountedInTheModeGamesOrWins()
+    {
+        RecentOverview overview = Build(
+            Game(queue: 2400, win: true),
+            Game(queue: 2400, win: false, remake: true),
+            Game(queue: 2400, win: false)
+        );
+
+        ModeWinRate mode = overview.Modes.Single(m => m.Queue == 2400);
+
+        Assert.Equal((2, 1, 2), (mode.Games, mode.Wins, overview.Sample));
     }
 
     // ---- the modes ----
