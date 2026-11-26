@@ -15,7 +15,7 @@ public sealed record RoomRecentStatistics(int Games, double? Kda, double? WinRat
 
     public static RoomRecentStatistics From(PlayerMatchInfo info)
     {
-        var games = info.RecentMatches.Take(Window).ToArray();
+        var games = info.RecentMatches.Take(Window).Where((_, index) => !info.IsRemake(index)).ToArray();
         var (wins, counted) = info.WinRecord(Window);
         var scores = info
             .MatchItems.Take(Window)

@@ -134,6 +134,20 @@ public class RoomRecentStatisticsTests
     }
 
     [Fact]
+    public void From_ARemake_IsNotCountedInTheGamesOrTheKda()
+    {
+        var info = new PlayerMatchInfo
+        {
+            RecentMatches = [Stat(4, 2, 2), Stat(0, 5, 0)],
+            MatchItems = [Row(null), Row(null, remake: true)],
+        };
+
+        RoomRecentStatistics statistics = RoomRecentStatistics.From(info);
+
+        Assert.Equal((1, 9d), (statistics.Games, statistics.Kda.GetValueOrDefault()));
+    }
+
+    [Fact]
     public void From_OnlyRemakes_HaveNoWinRate()
     {
         var info = new PlayerMatchInfo { WinHistory = [false], MatchItems = [Row(null, remake: true)] };

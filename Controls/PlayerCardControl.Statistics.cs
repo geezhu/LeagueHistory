@@ -26,7 +26,7 @@ public partial class PlayerCardControl
             statistics.WinRate is not double shown ? Theme.Ink
             : shown >= 50 ? Theme.Win
             : Theme.Loss;
-        var sample = $"当前战绩列表最近 {statistics.Games} 场（最多 20 场，包含重开）";
+        var sample = $"当前战绩列表最近 {statistics.Games} 场（最多 20 场，不含重开）";
         // ARAM: Mayhem games carry an estimated score, which says more than the KDA in a mode of constant fights.
         if (statistics.AverageScore is double score)
         {
