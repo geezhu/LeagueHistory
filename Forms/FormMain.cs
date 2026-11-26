@@ -128,6 +128,10 @@ namespace League
                 resources
             );
 
+            // 玩家界面顶部的空白区显示对局计时；窗口关闭时一并停止读取。
+            League.Controls.PlayerTeamsLayout.AttachTimer(tableLayoutPanel1, _gameFlowWatcher.GameTimer.Clock);
+            Disposed += (_, _) => _gameFlowWatcher?.GameTimer.Dispose();
+
             _configUpdateManager = new ConfigUpdateManager(this, lcu, resources);
             _matchDetailManager = new MatchDetailManager(this, lcu);
 

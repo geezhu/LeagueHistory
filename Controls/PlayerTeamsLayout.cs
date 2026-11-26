@@ -1,3 +1,5 @@
+using League.Models;
+
 namespace League.Controls;
 
 internal static class PlayerTeamsLayout
@@ -24,6 +26,22 @@ internal static class PlayerTeamsLayout
         }
 
         table.Visible = false;
+    }
+
+    /// <summary>
+    /// Puts the game timer in the blank band above the teams, which the table leaves free by sitting 51 pixels down.
+    /// </summary>
+    public static GameTimerLabel? AttachTimer(TableLayoutPanel table, GameClock clock)
+    {
+        if (table.Parent is not Panel { Name: "PlayerTeamsSurface" } host)
+        {
+            return null;
+        }
+
+        var label = new GameTimerLabel(clock) { Location = new Point(table.Left + 8, 10), Size = new Size(320, 32) };
+        host.Controls.Add(label);
+        label.BringToFront();
+        return label;
     }
 
     public static void Attach(TableLayoutPanel table)

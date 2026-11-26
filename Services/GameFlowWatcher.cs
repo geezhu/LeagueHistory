@@ -28,15 +28,23 @@ namespace League.Services
 
         private CancellationTokenSource? _watcherCts;
 
+        /// <summary>
+        /// The game's clock, kept apart from the client connection: it keeps counting when the client or the game is
+        /// closed mid-match, so stopping the watcher does not stop it.
+        /// </summary>
+        public GameTimerService GameTimer { get; }
+
         public GameFlowWatcher(
             IGameFlowHost host,
             FormUiStateManager uiManager,
             PlayerCardManager cardManager,
             MatchQueryProcessor matchQueryProcessor,
             LcuSession lcu,
-            ResourceLoading resources
+            ResourceLoading resources,
+            GameTimerService? gameTimer = null
         )
         {
+            GameTimer = gameTimer ?? new GameTimerService();
             _host = host;
             _uiManager = uiManager;
             _cardManager = cardManager;
@@ -126,6 +134,7 @@ namespace League.Services
             // The timeline that ties every other log line to what the player was doing at the time.
             AppLog.Shared.Info(LogCategory.Game, $"游戏阶段 {previousPhase ?? "无"} → {phase}");
             CurrentPhase = phase;
+            GameTimer.OnPhase(phase);
             if (
                 (phase is "EndOfGame" or "PreEndOfGame" or "WaitingForStats")
                 && (previousPhase is "GameStart" or "InProgress" or "Reconnect")

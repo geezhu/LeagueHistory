@@ -61,13 +61,16 @@ internal static class GameFlowWatcherChecks
                 new PlayerCardFactory(LegacyGlobals.resLoading),
                 LegacyGlobals.lcuClient
             );
+            // The in-game API on 127.0.0.1:2999 may really be up on a development machine; the timer reads a stub.
+            using var timer = new GameTimerService(_ => Task.FromException<double>(new HttpRequestException()));
             var watcher = new GameFlowWatcher(
                 owner,
                 ui,
                 cards,
                 processor,
                 LegacyGlobals.lcuClient,
-                LegacyGlobals.resLoading
+                LegacyGlobals.resLoading,
+                timer
             );
 
             NotReady(watcher, ui);
