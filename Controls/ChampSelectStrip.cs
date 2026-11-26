@@ -4,14 +4,14 @@ using League.Services;
 namespace League.Controls;
 
 /// <summary>
-/// A row of champion portraits for a <see cref="ChampSelectRecord"/>: our team in seat order. It has a fixed size, so it can sit
+/// A row of champion portraits for a <see cref="ChampSelectRecord"/>: the bench champions nobody picked. It has a fixed size, so it can sit
 /// against the right edge of the blank band above the teams.
 /// </summary>
 public sealed class ChampSelectStrip : Control
 {
     public const int IconSize = 32;
     public const int IconGap = 3;
-    private const int TeamSize = 5;
+    private const int MaxIcons = 10;
 
     private readonly ChampSelectRecord _record;
     private readonly Func<int, Task<Image?>> _iconLoader;
@@ -36,7 +36,7 @@ public sealed class ChampSelectStrip : Control
         Rebuild();
     }
 
-    public static int TotalWidth => TeamSize * (IconSize + IconGap);
+    public static int TotalWidth => MaxIcons * (IconSize + IconGap);
 
     /// <summary>Where the icon at a seat sits.</summary>
     public static Rectangle IconBounds(int seat) => new(seat * (IconSize + IconGap), 2, IconSize, IconSize);
@@ -84,7 +84,7 @@ public sealed class ChampSelectStrip : Control
 
     private void AddIcons(IReadOnlyList<int> champions)
     {
-        for (int seat = 0; seat < champions.Count && seat < TeamSize; seat++)
+        for (int seat = 0; seat < champions.Count && seat < MaxIcons; seat++)
         {
             int id = champions[seat];
             var icon = new PickIcon(id) { Bounds = IconBounds(seat) };
@@ -142,7 +142,7 @@ public sealed class ChampSelectStrip : Control
         base.Dispose(disposing);
     }
 
-    /// <summary>One portrait with a border in the team colour.</summary>
+    /// <summary>One portrait with a border.</summary>
     private sealed class PickIcon : Control
     {
         private Image? _portrait;

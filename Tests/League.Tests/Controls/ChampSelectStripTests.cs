@@ -10,11 +10,8 @@ public class ChampSelectStripTests
 {
     private static Task<Image?> NoIcon(int id) => Task.FromResult<Image?>(null);
 
-    private static JObject Session(int[] mine) =>
-        new()
-        {
-            ["myTeam"] = new JArray(mine.Select((id, cell) => new JObject { ["cellId"] = cell, ["championId"] = id })),
-        };
+    private static JObject Session(params int[] bench) =>
+        new() { ["benchChampions"] = new JArray(bench.Select(id => new JObject { ["championId"] = id })) };
 
     [Fact]
     public void IconBounds_NextSeat_SitsOneIconAndGapToTheRight()
@@ -44,7 +41,7 @@ public class ChampSelectStripTests
             var record = new ChampSelectRecord();
             using var strip = new ChampSelectStrip(record, NoIcon);
 
-            record.Update(Session([1, 2, 3]));
+            record.Update(Session(1, 2, 3));
 
             Assert.Equal((3, true), (strip.Controls.Count, strip.Visible));
         });
@@ -57,7 +54,7 @@ public class ChampSelectStripTests
         {
             var record = new ChampSelectRecord();
             using var strip = new ChampSelectStrip(record, NoIcon);
-            record.Update(Session([1, 2]));
+            record.Update(Session(1, 2));
 
             record.Reset();
 
@@ -81,8 +78,8 @@ public class ChampSelectStripTests
                 }
             );
 
-            record.Update(Session([1]));
-            record.Update(Session([1, 2]));
+            record.Update(Session(1));
+            record.Update(Session(1, 2));
 
             Assert.Equal([1, 2], loaded);
         });
