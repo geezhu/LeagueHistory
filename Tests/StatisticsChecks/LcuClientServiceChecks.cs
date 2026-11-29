@@ -276,7 +276,7 @@ internal static class LcuClientServiceChecks
         var (swap, swapRecorder) = Picker(Bench);
         await swap.AutoSwapToHighestPriorityAsync([Hero(10, 5), Hero(20, 2)]);
         Check(
-            swapRecorder.Paths.Last() == "/lol-champ-select/v1/session/bench/swap/20",
+            swapRecorder.Paths.Contains("/lol-champ-select/v1/session/bench/swap/20"),
             "A better hero on the bench is taken"
         );
 

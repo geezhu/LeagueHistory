@@ -215,12 +215,13 @@ namespace League.Clients
         /// <summary>
         /// ARAM 模式自动抢英雄
         /// 支持模式：450=大乱斗、2400=海克斯乱斗、900=无限乱斗
+        /// 返回 true 表示已完成：手上的英雄是当前可选里预选优先级最高的（换上并回读确认，或本来就是），之后不必再换。
         /// </summary>
-        public async Task AutoSwapToHighestPriorityAsync(List<PreliminaryHero> preSelectedHeroes)
+        public async Task<bool> AutoSwapToHighestPriorityAsync(List<PreliminaryHero> preSelectedHeroes)
         {
             if (preSelectedHeroes == null || !preSelectedHeroes.Any())
             {
-                return;
+                return false;
             }
 
             try
@@ -228,7 +229,7 @@ namespace League.Clients
                 var session = await _gameflowService.GetChampSelectSessionAsync();
                 if (session == null)
                 {
-                    return;
+                    return false;
                 }
 
                 var queueId = session["queueId"]?.Value<int>() ?? 0;
@@ -236,13 +237,13 @@ namespace League.Clients
                 // 只有非ARAM模式才返回，450=大乱斗、2400=海克斯乱斗、900=无限乱斗
                 if (queueId != 450 && queueId != 2400 && queueId != 900)
                 {
-                    return;
+                    return false;
                 }
 
                 var currentChampId = GetMyChampionId(session);
                 if (currentChampId == 0)
                 {
-                    return;
+                    return false;
                 }
 
                 var currentPriority =
@@ -255,31 +256,40 @@ namespace League.Clients
                     .OrderBy(h => h.Priority)
                     .FirstOrDefault();
 
-                if (bestAvailable == null)
+                // 板凳上没有更好的：手上若已是预选英雄就到顶了，否则继续等板凳上出现预选英雄
+                if (bestAvailable == null || bestAvailable.Priority >= currentPriority)
                 {
-                    return;
+                    return currentPriority != int.MaxValue;
                 }
 
-                // 只有当 bench 中的最高优先级严格高于当前持有，才抢
-                if (bestAvailable.Priority < currentPriority)
-                {
-                    var response = await _client.PostAsync(
-                        $"/lol-champ-select/v1/session/bench/swap/{bestAvailable.ChampionId}"
-                    );
+                var response = await _client.PostAsync(
+                    $"/lol-champ-select/v1/session/bench/swap/{bestAvailable.ChampionId}"
+                );
 
-                    Services.AppLog.Shared.Info(
-                        Services.LogCategory.Automation,
-                        $"板凳席换英雄：{bestAvailable.ChampionName}（{bestAvailable.ChampionId}）→ {(int)response.StatusCode}"
-                    );
-                    if (response.IsSuccessStatusCode)
-                    {
-                        await Task.Delay(100); // 稍微延时，避免API过于频繁
-                    }
+                Services.AppLog.Shared.Info(
+                    Services.LogCategory.Automation,
+                    $"板凳席换英雄：{bestAvailable.ChampionName}（{bestAvailable.ChampionId}）→ {(int)response.StatusCode}"
+                );
+                if (!response.IsSuccessStatusCode)
+                {
+                    return false;
                 }
+
+                // 请求被接受不等于换上了（板凳可能同时被别人换走）；回读会话确认，没换上下一轮再试
+                await Task.Delay(150);
+                var after = await _gameflowService.GetChampSelectSessionAsync();
+                if (after == null || GetMyChampionId(after) != bestAvailable.ChampionId)
+                {
+                    LogPickState($"自动预选：板凳换 {bestAvailable.ChampionName} 的请求被接受但未换上，稍后重试");
+                    return false;
+                }
+
+                return true;
             }
             catch (Exception ex)
             {
                 AppLog.Shared.Warn(LogCategory.Automation, "[ARAM 贪婪抢] 异常", ex);
+                return false;
             }
         }
 

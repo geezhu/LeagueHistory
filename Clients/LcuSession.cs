@@ -230,9 +230,9 @@ namespace League.Clients
         /// <summary>
         /// ARAM 大乱斗自动抢英雄（极致贪婪版）
         /// </summary>
-        public async Task AutoSwapToHighestPriorityAsync(List<PreliminaryHero> preSelectedHeroes)
+        public Task<bool> AutoSwapToHighestPriorityAsync(List<PreliminaryHero> preSelectedHeroes)
         {
-            await _championSelectService.AutoSwapToHighestPriorityAsync(preSelectedHeroes);
+            return _championSelectService.AutoSwapToHighestPriorityAsync(preSelectedHeroes);
         }
 
         /// <summary>

@@ -15,7 +15,7 @@ namespace League.Services
         private CancellationTokenSource? _champSelectCts;
 
         private bool _hasAutoPreliminated = false;
-        private bool _hasSwappedInAram = false;
+        private bool _benchSwapSettled = false;
         private TeamCardDisplayService? _cardDisplayService;
         private int _lastSkinChampionId = 0; // 上次处理的英雄
         private int _lastAppliedSkinId = 0; // 上次成功/尝试的皮肤
@@ -43,7 +43,7 @@ namespace League.Services
             var token = _champSelectCts.Token;
 
             _hasAutoPreliminated = false;
-            _hasSwappedInAram = false;
+            _benchSwapSettled = false;
             // A new champion select: log its outcomes even if they match the previous game's.
             AppLog.Shared.ResetStates("auto-pick", "game-queue");
 
@@ -108,7 +108,7 @@ namespace League.Services
         public void Reset()
         {
             _hasAutoPreliminated = false;
-            _hasSwappedInAram = false;
+            _benchSwapSettled = false;
 
             _lastSkinChampionId = 0;
             _lastAppliedSkinId = 0;
@@ -160,7 +160,16 @@ namespace League.Services
                 LogPickState(
                     $"自动预选：队列 {queueId} 按「{PreliminaryLists.NameOf(listKey)}」列表从板凳席换优先英雄"
                 );
-                await _lcu.AutoSwapToHighestPriorityAsync(preList);
+                // 拿到当前可选里优先级最高的英雄就不再换，之后玩家手动换别的也不会被换回去
+                if (!_benchSwapSettled)
+                {
+                    _benchSwapSettled = await _lcu.AutoSwapToHighestPriorityAsync(preList);
+                    if (_benchSwapSettled)
+                    {
+                        LogPickState("自动预选：已拿到板凳席可选里优先级最高的英雄，本局不再更换");
+                    }
+                }
+
                 return false;
             }
 
