@@ -9,6 +9,15 @@ public class PlayerHoverCardTests
     private static readonly Size Card = new(470, 350);
 
     [Fact]
+    [Trait("Category", "UI")]
+    public void Constructor_NewCard_StaysAboveTheMainWindowAfterItIsActivatedAgain()
+    {
+        using var card = new PlayerHoverCard();
+
+        Assert.True(card.TopMost);
+    }
+
+    [Fact]
     public void Placement_RoomOnBothSides_PutsTheCardBelowAndRightOfThePointer()
     {
         Point at = PlayerHoverCard.Placement(new Point(300, 200), Card, Screen);

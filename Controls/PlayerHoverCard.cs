@@ -32,6 +32,8 @@ public sealed class PlayerHoverCard : Form
     {
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
+        // Without an owner, the main window rises above the card once it is activated again after a window switch.
+        TopMost = true;
         StartPosition = FormStartPosition.Manual;
         BackColor = Ground;
         ClientSize = new Size(CardWidth, CardHeight);
