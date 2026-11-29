@@ -102,6 +102,12 @@ public sealed class AugmentOfferReader
                 .MaxBy(match => match.Score);
             if (match == null)
             {
+                // The strip sits on a card's name, so what was read there is augment text, not chat or a player name.
+                string read = string.Join(" / ", lines.Select(line => line.Text));
+                AppLog.Shared.Info(
+                    LogCategory.Ui,
+                    $"海克斯识别：第 {card + 1} 张的名字条读到「{(read.Length == 0 ? "没有文字" : read)}」，没有匹配到海克斯"
+                );
                 return null;
             }
 
@@ -172,7 +178,16 @@ public sealed class AugmentOfferReader
             // Any two names are evenly spaced, so each name must also sit on a card's dark face.
             .Where(found => found.Layout.Names.All(strip => LooksLikeCardFace(frame, strip)))
             // A row the recognizer missed a card of must not pass for the whole choice, nor be kept as the layout.
-            .Where(found => !HasUnreadNeighbour(frame, found.Layout))
+            .Where(found =>
+            {
+                bool incomplete = HasUnreadNeighbour(frame, found.Layout);
+                if (incomplete)
+                {
+                    LogMissedCard(lines, found.Row, found.Layout);
+                }
+
+                return !incomplete;
+            })
             .Select(found => (found.Row.Select(named => named.Match!).ToArray(), found.Layout))
             .ToArray();
         return (named.Length, rows);
@@ -239,6 +254,32 @@ public sealed class AugmentOfferReader
             bounds
         );
         return LooksLikeCardFace(frame, before) || LooksLikeCardFace(frame, after);
+    }
+
+    // Logs what the recognizer read where the card beside a pair of names should have its name, so that a misread name
+    // can be told from a card it skipped. Only text at that spot is written, never the rest of the frame (chat, names).
+    private static void LogMissedCard(
+        IReadOnlyList<RecognizedLine> lines,
+        (RecognizedLine Line, AugmentNameMatch? Match)[] row,
+        AugmentCardLayout layout
+    )
+    {
+        var (first, second) = (layout.Names[0], layout.Names[1]);
+        int spacing = second.X - first.X;
+        var spots = new[]
+        {
+            new Rectangle(first.X - spacing, first.Y, first.Width, first.Height),
+            new Rectangle(second.X + spacing, second.Y, second.Width, second.Height),
+        };
+        var near = lines
+            .Where(line => spots.Any(spot => Rectangle.Inflate(spot, 0, spot.Height).Contains(Point.Round(Centre(line)))))
+            .Select(line => line.Text)
+            .ToArray();
+        AppLog.Shared.Info(
+            LogCategory.Ui,
+            $"海克斯识别：整屏只认出两张（{string.Join("、", row.Select(named => named.Match!.Name))}），"
+                + $"旁边还有卡牌，不采用；那个位置读到「{(near.Length == 0 ? "没有文字" : string.Join(" / ", near))}」"
+        );
     }
 
     private static PointF Centre(RecognizedLine line) =>
