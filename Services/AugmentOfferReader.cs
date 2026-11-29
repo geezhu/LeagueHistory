@@ -67,7 +67,7 @@ public sealed class AugmentOfferReader
         if (cards)
         {
             var matches = await ReadStripsAsync(frame, layout, token);
-            if (matches != null)
+            if (matches != null && !HasUnreadNeighbour(frame, layout))
             {
                 return new(AugmentOfferOutcome.Recognized, matches, layout, false);
             }
@@ -171,6 +171,8 @@ public sealed class AugmentOfferReader
             )
             // Any two names are evenly spaced, so each name must also sit on a card's dark face.
             .Where(found => found.Layout.Names.All(strip => LooksLikeCardFace(frame, strip)))
+            // A row the recognizer missed a card of must not pass for the whole choice, nor be kept as the layout.
+            .Where(found => !HasUnreadNeighbour(frame, found.Layout))
             .Select(found => (found.Row.Select(named => named.Match!).ToArray(), found.Layout))
             .ToArray();
         return (named.Length, rows);
@@ -216,6 +218,27 @@ public sealed class AugmentOfferReader
         }
 
         return ink;
+    }
+
+    // Only a pair of names can be a part of a bigger choice that is read as a whole: the recognizer skips a card now
+    // and then, and the two it did read are evenly spaced like any two. A card face one spacing beyond either end
+    // means the pair is not all there is. Three or four names are taken as read.
+    private static bool HasUnreadNeighbour(Bitmap frame, AugmentCardLayout layout)
+    {
+        if (layout.Names.Length != 2)
+        {
+            return false;
+        }
+
+        var (first, second) = (layout.Names[0], layout.Names[1]);
+        int spacing = second.X - first.X;
+        var bounds = new Rectangle(Point.Empty, frame.Size);
+        var before = Rectangle.Intersect(new Rectangle(first.X - spacing, first.Y, first.Width, first.Height), bounds);
+        var after = Rectangle.Intersect(
+            new Rectangle(second.X + spacing, second.Y, second.Width, second.Height),
+            bounds
+        );
+        return LooksLikeCardFace(frame, before) || LooksLikeCardFace(frame, after);
     }
 
     private static PointF Centre(RecognizedLine line) =>

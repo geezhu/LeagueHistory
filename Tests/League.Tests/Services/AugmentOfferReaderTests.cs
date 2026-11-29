@@ -91,6 +91,39 @@ public class AugmentOfferReaderTests
     }
 
     [Fact]
+    public async Task ReadAsync_RememberedLayoutOfTwoCardsOnAThreeCardChoice_IsNotTakenForTheWholeChoice()
+    {
+        // A layout learned from a read that missed the first card: it keeps reading the other two.
+        var twoCards = AugmentCardLayout.FromNameCentres(
+            new Size(1920, 1080),
+            [new PointF(960, 445), new PointF(1328, 445)]
+        );
+        var recognizer = new ScriptedRecognizer("生机迸发", "王冠之重");
+        var reader = new AugmentOfferReader(recognizer, _matcher);
+        using var cards = AugmentFrames.ThreeCards();
+
+        var read = await reader.ReadAsync(cards, twoCards, false, CancellationToken.None);
+
+        Assert.Equal(AugmentOfferOutcome.Unreadable, read.Outcome);
+    }
+
+    [Fact]
+    public async Task ReadAsync_FullFrameThatMissedTheFirstCard_IsNotTakenForTheWholeChoice()
+    {
+        var recognizer = ScriptedRecognizer.FullFrame(
+            new RecognizedLine("生机迸发", new Rectangle(920, 430, 80, 30)),
+            new RecognizedLine("王冠之重", new Rectangle(1288, 430, 80, 30))
+        );
+        var reader = new AugmentOfferReader(recognizer, _matcher);
+        using var cards = AugmentFrames.ThreeCards();
+        var noStrips = new AugmentCardLayout(cards.Size, [new Rectangle(0, 0, 10, 10)]);
+
+        var read = await reader.ReadAsync(cards, noStrips, true, CancellationToken.None);
+
+        Assert.NotEqual(AugmentOfferOutcome.Recognized, read.Outcome);
+    }
+
+    [Fact]
     public async Task ReadAsync_CancelledWhileReading_ThrowsInsteadOfReturningTheCards()
     {
         using var cancel = new CancellationTokenSource();

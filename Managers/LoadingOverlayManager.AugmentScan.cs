@@ -85,6 +85,8 @@ internal sealed partial class LoadingOverlayManager
 
             if (read.Outcome == AugmentOfferOutcome.Unreadable)
             {
+                // Cards were on screen but not all read: forget the layout, so the next scan starts from the default.
+                _augmentLayout = null;
                 return AugmentScanResult.Failed("没有看清三张海克斯，请重新识别。");
             }
 
