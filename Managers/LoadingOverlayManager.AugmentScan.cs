@@ -80,6 +80,12 @@ internal sealed partial class LoadingOverlayManager
             if (read.Outcome == AugmentOfferOutcome.Recognized)
             {
                 _augmentLayout = read.Layout;
+                int selfChampion = _roster?.Players.FirstOrDefault(p => p.Self)?.ChampionId ?? 0;
+                if (selfChampion > 0)
+                {
+                    PrefetchAugments([selfChampion]);
+                }
+
                 return AugmentScanResult.Found(read.Cards);
             }
 
@@ -101,15 +107,57 @@ internal sealed partial class LoadingOverlayManager
                 LogCategory.Ui,
                 $"海克斯识别（聊天）：{picks.Count} 条，{watch.ElapsedMilliseconds} 毫秒"
             );
-            return picks.Count > 0
-                ? AugmentScanResult.FoundInChat(picks)
-                : AugmentScanResult.Failed("没有海克斯三选一，聊天里也没有认出展示海克斯的消息。");
+            if (picks.Count > 0)
+            {
+                PrefetchAugments(picks.Select(pick => pick.Champion.ChampionId).Where(id => id > 0).Distinct());
+                return AugmentScanResult.FoundInChat(picks);
+            }
+
+            return AugmentScanResult.Failed("没有海克斯三选一，聊天里也没有认出展示海克斯的消息。");
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             AppLog.Shared.Warn(LogCategory.Ui, "海克斯识别截图或识别失败", e);
             return AugmentScanResult.Failed("截图或识别失败，请重试。");
         }
+    }
+
+    // Warms the arammeta detail cache in display order right after recognition so clicking send hits memory.
+    private void PrefetchAugments(IEnumerable<int> championIds)
+    {
+        int[] ids = championIds.ToArray();
+        if (ids.Length == 0 || _disposed || _life.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            foreach (int id in ids)
+            {
+                if (_disposed || _life.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                try
+                {
+                    await _championDetails.PrefetchAugmentsAsync(id, _life.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (ObjectDisposedException)
+                {
+                    return;
+                }
+                catch (Exception e)
+                {
+                    AppLog.Shared.Warn(LogCategory.Data, "后台预热海克斯胜率失败", e);
+                }
+            }
+        });
     }
 
     // The own team holds the widget's first five slots and the other team the last five; the chat names champions as

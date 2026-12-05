@@ -571,6 +571,35 @@ public class AramMetaClientTests
         Assert.Equal(0, handler.Requests);
     }
 
+    [Fact]
+    public async Task PrefetchAsync_AnUncachedHero_WarmsTheSharedCacheForGetAsync()
+    {
+        var handler = new StubHandler();
+        using var client = new AramMetaClient(handler);
+
+        await client.PrefetchAsync(AramMetaFixture.Ahri, CancellationToken.None);
+        int requestsAfterPrefetch = handler.Requests;
+        AramMetaPage page = await client.GetAsync(AramMetaFixture.Ahri, refresh: false, CancellationToken.None);
+
+        Assert.Equal(3, requestsAfterPrefetch);
+        Assert.Equal(requestsAfterPrefetch, handler.Requests);
+        Assert.True(page.Cached);
+        Assert.NotNull(page.Detail);
+    }
+
+    [Fact]
+    public async Task PrefetchAsync_ACachedHero_MakesNoNetworkRequest()
+    {
+        var handler = new StubHandler();
+        using var client = new AramMetaClient(handler);
+        await client.GetAsync(AramMetaFixture.Ahri, refresh: false, CancellationToken.None);
+        int requestsBefore = handler.Requests;
+
+        await client.PrefetchAsync(AramMetaFixture.Ahri, CancellationToken.None);
+
+        Assert.Equal(requestsBefore, handler.Requests);
+    }
+
     private static async Task WriteSnapshotAsync(
         string path,
         DateTime fetched,

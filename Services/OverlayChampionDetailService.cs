@@ -618,6 +618,9 @@ public sealed class OverlayChampionDetailService : IDisposable
         );
     }
 
+    /// <summary>Warms the arammeta detail cache for a champion so a later augment chat send hits memory.</summary>
+    public Task PrefetchAugmentsAsync(int hero, CancellationToken token) => _am.PrefetchAsync(hero, token);
+
     public async Task<AramMetaIndex> LoadAramMetaIndexAsync(CancellationToken token) =>
         (await _am.GetAsync(0, false, token)).Index;
 

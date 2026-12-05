@@ -72,16 +72,21 @@ internal sealed partial class LoadingOverlayManager
                 return;
             }
 
-            var messages = await BuildRequestedMessagesAsync(roster, request);
-            Report("waiting", "请在 20 秒内按 Win＋G 返回游戏，保持聊天输入框关闭；返回后发送到游戏聊天。");
-            var readiness = await WaitForChatReadinessAsync(request, Current);
+            var gate = new OverlayChatReady(request);
+            var (readiness, messages) = await OverlayChatPreparation.PrepareAsync(
+                token => BuildRequestedMessagesAsync(roster, request, token),
+                _ => ObserveChatReadinessAsync(gate),
+                Current,
+                Report,
+                _life.Token
+            );
             if (!Current() || readiness == OverlayChatReadiness.Cancelled)
             {
                 state = "cancelled";
                 message = "未发送：请求已取消或对局已变化。";
                 return;
             }
-            if (readiness != OverlayChatReadiness.Ready)
+            if (readiness != OverlayChatReadiness.Ready || messages == null)
             {
                 state = "timeout";
                 message = "未发送：等待返回游戏超时，请重新点击发送。";
@@ -170,15 +175,17 @@ internal sealed partial class LoadingOverlayManager
     // Augment rates come from arammeta's cache, which may need a read; every other message is built from polled data.
     private async Task<IReadOnlyList<string>> BuildRequestedMessagesAsync(
         LoadingRoster? roster,
-        OverlayChatRequest request
+        OverlayChatRequest request,
+        CancellationToken token
     ) =>
         request.Kind == "augments"
-            ? await BuildAugmentMessagesAsync(roster, request)
+            ? await BuildAugmentMessagesAsync(roster, request, token)
             : BuildChatMessages(roster, request);
 
     private async Task<IReadOnlyList<string>> BuildAugmentMessagesAsync(
         LoadingRoster? roster,
-        OverlayChatRequest request
+        OverlayChatRequest request,
+        CancellationToken token
     )
     {
         if (roster?.Queue is not (2400 or 3270))
@@ -190,7 +197,7 @@ internal sealed partial class LoadingOverlayManager
         AramMetaRecommendation[] rows;
         try
         {
-            (patch, rows) = await _championDetails.ReadAugmentsAsync(request.ChampionId, _life.Token);
+            (patch, rows) = await _championDetails.ReadAugmentsAsync(request.ChampionId, token);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -246,27 +253,15 @@ internal sealed partial class LoadingOverlayManager
         return OverlayDeathStreakChatMessage.Build(_roster!, request, _deathStreaks, Champion);
     }
 
-    private async Task<OverlayChatReadiness> WaitForChatReadinessAsync(OverlayChatRequest request, Func<bool> current)
+    private async Task<OverlayChatReadiness> ObserveChatReadinessAsync(OverlayChatReady gate)
     {
-        var gate = new OverlayChatReady(request);
-        var readiness = OverlayChatReadiness.Waiting;
-        while (current())
-        {
-            var latest = await _gameBar.ReadChatRequestAsync();
-            // SDK dismissal and foreground game must both agree. Pinning is not required.
-            readiness = gate.Observe(
-                latest,
-                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                latest?.Dismissed == true && GameInputService.ModifiersReleased() && GameInputService.IsGameForeground()
-            );
-            if (readiness != OverlayChatReadiness.Waiting)
-            {
-                break;
-            }
-
-            await Task.Delay(200, _life.Token);
-        }
-        return readiness;
+        var latest = await _gameBar.ReadChatRequestAsync();
+        // SDK dismissal and foreground game must both agree. Pinning is not required.
+        return gate.Observe(
+            latest,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            latest?.Dismissed == true && GameInputService.ModifiersReleased() && GameInputService.IsGameForeground()
+        );
     }
 
     private async Task SendWithMonitorAsync(

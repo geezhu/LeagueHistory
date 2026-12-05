@@ -184,7 +184,54 @@ public sealed class AramMetaClient : IDisposable
         }
     }
 
+    /// <summary>Warms the shared cache for a champion without cloning the snapshot for the caller.</summary>
+    public async Task PrefetchAsync(int champion, CancellationToken token)
+    {
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        if (champion <= 0)
+        {
+            return;
+        }
+
+        await _cache.Gate.WaitAsync(token);
+        try
+        {
+            if (!_cache.DiskLoaded)
+            {
+                await LoadDiskAsync();
+                _cache.DiskLoaded = true;
+            }
+            token.ThrowIfCancellationRequested();
+            var index = _cache.Index;
+            if (
+                index != null
+                && DateTime.UtcNow - _cache.Fetched < _cacheLifetime()
+                && _cache.Details.ContainsKey(index.Version + ":" + champion)
+            )
+            {
+                return;
+            }
+
+            await ReadPageCoreAsync(champion, false, token, null);
+        }
+        finally
+        {
+            _cache.Gate.Release();
+        }
+    }
+
     private async Task<AramMetaPage> ReadPageAsync(
+        int champion,
+        bool refresh,
+        CancellationToken token,
+        Action<AramMetaPage>? preview
+    )
+    {
+        var (index, detail, cached, fetchedAt) = await ReadPageCoreAsync(champion, refresh, token, preview);
+        return await ClonePageAsync(index, detail, cached, fetchedAt, token);
+    }
+
+    private async Task<(AramMetaIndex Index, JObject? Detail, bool Cached, DateTime FetchedAt)> ReadPageCoreAsync(
         int champion,
         bool refresh,
         CancellationToken token,
@@ -228,7 +275,7 @@ public sealed class AramMetaClient : IDisposable
             QueueDiskSave();
         }
 
-        return await ClonePageAsync(index, detail, cached, _cache.Fetched, token);
+        return (index, detail, cached, _cache.Fetched);
     }
 
     private async Task<AramMetaPage> ReadDetailAsync(
