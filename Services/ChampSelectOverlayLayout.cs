@@ -8,14 +8,13 @@ public static class ChampSelectOverlayLayout
     public const int MaxBenchSlots = 10;
     public const int MaxTeamRows = 5;
 
-    // Measured against the fixed 16:9 LeagueClientUx layout (e.g. 1280x720):
-    // Bench has 10 square portraits centered horizontally across the top bar (50px slots, 8px gaps).
-    // Badges sit directly below each portrait (portrait bottom ~0.081, blue timer bar ~0.112).
-    private const double BenchFirstLeft = 0.2765;
-    private const double BenchSlotWidth = 0.0391;
-    private const double BenchSlotPitch = 0.0453;
-    private const double BenchBadgeTop = 0.0825;
-    private const double BenchBadgeHeight = 0.0265;
+    // Measured against the fixed 16:9 LeagueClientUx layout:
+    // Bench has 10 square portraits across the top bar; badges sit directly below each portrait.
+    private const double BenchFirstLeft = 0.2779;
+    private const double BenchSlotWidth = 0.0397;
+    private const double BenchSlotPitch = 0.04594;
+    private const double BenchBadgeTop = 0.0820;
+    private const double BenchBadgeHeight = 0.0245;
     private const double BenchBadgeWidth = 0.0410;
     private const double BenchMasteryTop = 0.0130;
     private const double BenchMasteryHeight = 0.0215;
@@ -25,9 +24,9 @@ public static class ChampSelectOverlayLayout
     private const double TeamCenterY = 0.4180;
     private const double TeamRowPitch = 0.1167;
     private const double TeamBadgeLeft = 0.0940;
-    private const double TeamBadgeOffsetY = 0.0255;
+    private const double TeamBadgeOffsetY = 0.0215;
     private const double TeamBadgeWidth = 0.1560;
-    private const double TeamBadgeHeight = 0.0365;
+    private const double TeamBadgeHeight = 0.0355;
 
     /// <summary>
     /// Bottom badge rect for a bench champion slot (0..9), relative to the overlay bitmap origin (0, 0).
