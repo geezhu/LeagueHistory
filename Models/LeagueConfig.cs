@@ -6,6 +6,9 @@ namespace League.Models
     {
         public bool EnableChampionSelectAssistant { get; set; } = true;
         public bool EnableChampSelectClientOverlay { get; set; } = true;
+        public bool EnableInGameOverlay { get; set; } = true;
+        public double InGameOverlayBallX { get; set; } = 0.96;
+        public double InGameOverlayBallY { get; set; } = 0.38;
         public bool EnableLoadingOverlay { get; set; } = true;
         public string LoadingOverlayBackend { get; set; } = "Desktop";
 

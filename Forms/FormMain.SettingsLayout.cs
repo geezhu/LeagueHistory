@@ -218,6 +218,19 @@ public partial class FormMain
                 SaveAppConfig();
             }
         };
+        var inGameOverlay = new CheckBox
+        {
+            AccessibleName = "无边框局内悬浮球",
+            Checked = _appConfig?.EnableInGameOverlay ?? true,
+        };
+        inGameOverlay.CheckedChanged += (_, _) =>
+        {
+            if (_appConfig != null)
+            {
+                _appConfig.EnableInGameOverlay = inGameOverlay.Checked;
+                SaveAppConfig();
+            }
+        };
         SettingsCard(
             general,
             "选人助手",
@@ -230,6 +243,11 @@ public partial class FormMain
                 "客户端选人界面叠加角标",
                 "在客户端交换池与队友列表上叠加梯队、胜率与熟练度（点击穿透，不影响选人）。",
                 clientOverlay
+            ),
+            new SettingRow(
+                "无边框局内悬浮球",
+                "无边框对局中显示不抢焦点的可拖动悬浮球（独立于 Game Bar）；左键展开战局与抗性速览，右键或按钮一键在海克斯卡片上方贴胜率。",
+                inGameOverlay
             )
         );
     }

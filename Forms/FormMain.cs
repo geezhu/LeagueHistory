@@ -208,6 +208,8 @@ namespace League
                 {
                     var assistant = new ChampionSelectAssistant(this, _lcu, _resources);
                     Disposed += (_, _) => assistant.Dispose();
+                    var inGameOverlay = new InGameOverlayManager(this, _resources);
+                    Disposed += (_, _) => inGameOverlay.Dispose();
                 }
 
                 // 先恢复控件状态再绑定事件，防止初始化触发不必要的自动保存
