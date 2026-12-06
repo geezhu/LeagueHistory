@@ -140,6 +140,7 @@ internal sealed partial class ChampionSelectAssistant : Form, IGameServicesHost
         SyncFilters();
         _toggle = CreateToggleTab();
         _toggleLayer = new(_toggle);
+        InitializeClientOverlay();
         BindAssistantActions(guide);
         BindLoadFailureRetry();
         BindAssistantClosing();
@@ -475,6 +476,7 @@ internal sealed partial class ChampionSelectAssistant : Form, IGameServicesHost
         // The open panel sits flush against the client; the tab only appears once it is closed.
         var panel = AssistantPlacement.Beside(client, screen, new Size(Width, wanted), 0);
         _toggle.PanelOnLeft = panel.Left < client.Left;
+        SyncClientOverlay(handle);
         if (!_panelOpen)
         {
             PlaceToggle(handle, AssistantPlacement.TabBeside(client, screen, panel, _toggle.Size));
@@ -578,6 +580,8 @@ internal sealed partial class ChampionSelectAssistant : Form, IGameServicesHost
         {
             _toggle.Hide();
         }
+
+        HideClientOverlay();
     }
 
     private Task TickAsync() => TrackAssistantWork(PollChampionSessionAsync());
@@ -671,6 +675,7 @@ internal sealed partial class ChampionSelectAssistant : Form, IGameServicesHost
         int queue = GameQueues.Effective(flow["gameData"]);
         _queue = queue;
         UpdateRoster(session, queue);
+        UpdateClientOverlaySession(session, queue);
         var pick = ChampSelectPick.From(session);
         _masteryPuuid = pick.Puuid;
         if (string.IsNullOrWhiteSpace(_masteryPuuid) || _masteryPuuid == Guid.Empty.ToString())
@@ -745,6 +750,7 @@ internal sealed partial class ChampionSelectAssistant : Form, IGameServicesHost
         _apply.Enabled = false;
         ClearRoster();
         HideAttached();
+        ResetClientOverlay();
         _panelOpen = true;
         _windowLayer.Detach();
         _toggleLayer.Detach();
@@ -1169,6 +1175,7 @@ internal sealed partial class ChampionSelectAssistant : Form, IGameServicesHost
             _windowLayer.Dispose();
             _toggleLayer.Dispose();
             _toggle.Dispose();
+            DisposeClientOverlay();
             var pending = PendingAssistantWork();
             _cleanupWork = Task.Run(() => CleanupAssistantResourcesAsync(pending), CancellationToken.None);
             _tips.Dispose();

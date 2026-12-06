@@ -205,6 +205,19 @@ public partial class FormMain
                 SaveAppConfig();
             }
         };
+        var clientOverlay = new CheckBox
+        {
+            AccessibleName = "客户端选人界面叠加角标",
+            Checked = _appConfig?.EnableChampSelectClientOverlay ?? true,
+        };
+        clientOverlay.CheckedChanged += (_, _) =>
+        {
+            if (_appConfig != null)
+            {
+                _appConfig.EnableChampSelectClientOverlay = clientOverlay.Checked;
+                SaveAppConfig();
+            }
+        };
         SettingsCard(
             general,
             "选人助手",
@@ -212,6 +225,11 @@ public partial class FormMain
                 "选人时显示选人助手",
                 "贴靠客户端显示英雄推荐，可从客户端旁的标签开关；符文仅在点击「应用方案」时修改。",
                 assistant
+            ),
+            new SettingRow(
+                "客户端选人界面叠加角标",
+                "在客户端交换池与队友列表上叠加梯队、胜率与熟练度（点击穿透，不影响选人）。",
+                clientOverlay
             )
         );
     }

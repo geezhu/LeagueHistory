@@ -5,6 +5,7 @@ namespace League.Models
     public class LeagueConfig
     {
         public bool EnableChampionSelectAssistant { get; set; } = true;
+        public bool EnableChampSelectClientOverlay { get; set; } = true;
         public bool EnableLoadingOverlay { get; set; } = true;
         public string LoadingOverlayBackend { get; set; } = "Desktop";
 
