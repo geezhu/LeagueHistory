@@ -30,8 +30,26 @@ namespace League.Controls
             {
                 _matchInfo = value;
                 _ownScoreKnown = false;
+                _selfPresenceKnown = false;
                 _fullRowLoad = null;
                 Invalidate();
+            }
+        }
+
+        private string? _selfPuuidOverride;
+
+        /// <summary>Optional signed-in player PUUID override; falls back to FormMain.Globals.CurrentPuuid.</summary>
+        public string? SelfPuuidOverride
+        {
+            get => _selfPuuidOverride;
+            set
+            {
+                if (!string.Equals(_selfPuuidOverride, value, StringComparison.OrdinalIgnoreCase))
+                {
+                    _selfPuuidOverride = value;
+                    _selfPresenceKnown = false;
+                    Invalidate();
+                }
             }
         }
 
@@ -79,6 +97,70 @@ namespace League.Controls
 
         private OwnMatchScore? _ownScore;
         private bool _ownScoreKnown;
+        private MatchSelfPresence _selfPresence = MatchSelfPresence.Absent;
+        private bool _selfPresenceKnown;
+
+        private MatchSelfPresence SelfPresence
+        {
+            get
+            {
+                if (!_selfPresenceKnown)
+                {
+                    string? selfPuuid = _selfPuuidOverride ?? FormMain.Globals.CurrentPuuid;
+                    _selfPresence = MatchSelfPresence.Evaluate(_matchInfo, selfPuuid);
+                    _selfPresenceKnown = true;
+                }
+
+                return _selfPresence;
+            }
+        }
+
+        private static readonly Color OpponentBadgeFill = Color.FromArgb(217, 119, 6);
+
+        private void PaintSelfBadge(Graphics g, Rectangle bounds, bool addHint)
+        {
+            var presence = SelfPresence;
+            if (!presence.Present || bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                return;
+            }
+
+            Color fill = presence.Relation == MatchSelfRelation.Teammate ? Theme.Accent : OpponentBadgeFill;
+            var prevSmoothing = g.SmoothingMode;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            try
+            {
+                using var path = new System.Drawing.Drawing2D.GraphicsPath();
+                int diameter = Math.Min(8, Math.Min(bounds.Width, bounds.Height));
+                path.AddArc(bounds.Left, bounds.Top, diameter, diameter, 180, 90);
+                path.AddArc(bounds.Right - diameter, bounds.Top, diameter, diameter, 270, 90);
+                path.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0, 90);
+                path.AddArc(bounds.Left, bounds.Bottom - diameter, diameter, diameter, 90, 90);
+                path.CloseFigure();
+                using var brush = new SolidBrush(fill);
+                g.FillPath(brush, path);
+            }
+            finally
+            {
+                g.SmoothingMode = prevSmoothing;
+            }
+
+            using var badgeFont = new Font(Font.FontFamily, 8f, FontStyle.Bold);
+            using var format = new StringFormat
+            {
+                Alignment = StringAlignment.Center,
+                LineAlignment = StringAlignment.Center,
+            };
+            g.DrawString(presence.BadgeText, badgeFont, Brushes.White, bounds, format);
+
+            if (addHint && !string.IsNullOrEmpty(presence.TooltipText))
+            {
+                _imageHints.Insert(
+                    0,
+                    (ScreenRect(bounds.X, bounds.Y, bounds.Width, bounds.Height), presence.TooltipText)
+                );
+            }
+        }
 
         // Worked out once per match: the estimate compares all ten players, and the row repaints often.
         private OwnMatchScore? OwnScore
@@ -357,6 +439,11 @@ namespace League.Controls
                 : MatchInfo.GameTime;
             // The compact row only finds the game; its score is one click away in the detail.
             Draw(date, 50, 31, Width - 112, Theme.Muted);
+            if (SelfPresence.Present && Width >= 150)
+            {
+                int badgeX = Math.Min(92, Width - 82);
+                PaintSelfBadge(g, new Rectangle(badgeX, 31, 22, 17), addHint: false);
+            }
             using var resultFont = new Font(Font.FontFamily, 12f, FontStyle.Bold);
             TextRenderer.DrawText(
                 g,
@@ -415,7 +502,8 @@ namespace League.Controls
             PaintOwnScore(canvas.Graphics, 88, 18, 52, hint: true);
             canvas.Text(MatchInfo.ChampionName, canvas.Strong, Ink, 150, 16, 120);
             canvas.Text(MatchInfo.Mode, canvas.Normal, Muted, 150, 43, 120);
-            canvas.Text(MatchInfo.GameTime, canvas.Small, Muted, 88, 80, 184);
+            canvas.Text(MatchInfo.GameTime, canvas.Small, Muted, 88, 80, 146);
+            PaintSelfBadge(canvas.Graphics, new Rectangle(238, 77, 24, 18), addHint: true);
         }
 
         private void PaintItems(RowCanvas canvas)

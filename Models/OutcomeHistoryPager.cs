@@ -10,9 +10,17 @@ public sealed class OutcomeHistoryPager
     public bool Exhausted { get; private set; }
     public int Matches { get; private set; }
 
-    public async Task<JArray> LoadPage(string puuid, bool win, int page, int size, Func<int, int, Task<JArray>> fetch)
+    public Task<JArray> LoadPage(string puuid, bool win, int page, int size, Func<int, int, Task<JArray>> fetch) =>
+        LoadPage(page, size, g => MatchOutcomeFilter.GetWin(g, puuid) == win, fetch);
+
+    public async Task<JArray> LoadPage(
+        int page,
+        int size,
+        Func<JObject, bool> predicate,
+        Func<int, int, Task<JArray>> fetch
+    )
     {
-        var matches = _records.Where(g => MatchOutcomeFilter.GetWin(g, puuid) == win).ToList();
+        var matches = _records.Where(predicate).ToList();
         int wanted = checked(page * size);
         while (matches.Count < wanted && !Exhausted)
         {
@@ -37,7 +45,7 @@ public sealed class OutcomeHistoryPager
             {
                 var record = token as JObject ?? new JObject();
                 _records.Add((JObject)record.DeepClone());
-                if (MatchOutcomeFilter.GetWin(record, puuid) == win)
+                if (predicate(record))
                 {
                     matches.Add(record);
                 }

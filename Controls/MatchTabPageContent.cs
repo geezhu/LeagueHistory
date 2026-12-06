@@ -195,6 +195,7 @@ namespace League.Controls
             }
 
             _puuid = puuid;
+            SyncSelfFilterVisibility();
             _ = LoadDataAsync(); // 异步初始化加载
         }
 
@@ -265,7 +266,7 @@ namespace League.Controls
 
                 // ★ 关键：本页数据 < 请求数量 → 已是最后一页；胜负筛选的页数由分页器根据已检查记录决定
                 bool hasMore = HistoryPaging.HasNext(
-                    _selectedWin.HasValue,
+                    IsFilteredMode,
                     _currentPage,
                     TotalPages,
                     startIndex,
@@ -295,7 +296,7 @@ namespace League.Controls
         /// </summary>
         private async Task<JArray> LoadCurrentPageAsync(int startIndex, int count)
         {
-            if (_selectedWin.HasValue)
+            if (IsFilteredMode)
             {
                 return await LoadOutcomePage();
             }
@@ -365,7 +366,7 @@ namespace League.Controls
         {
             if (
                 _currentPage != 1
-                || _selectedWin.HasValue
+                || IsFilteredMode
                 || _isRefreshing
                 || RefreshDataRequested == null
                 || string.IsNullOrEmpty(_puuid)
@@ -569,6 +570,7 @@ namespace League.Controls
             }
 
             _puuid = puuid;
+            SyncSelfFilterVisibility();
             if (!string.IsNullOrEmpty(summonerId))
             {
                 _summonerId = summonerId;
@@ -952,6 +954,7 @@ namespace League.Controls
         {
             // 翻页按钮由 UpdateMatchesDisplay 根据数据量单独控制，这里不要动
             SafeSetEnabled(_outcomeFilter, !isLoading);
+            SafeSetEnabled(_selfFilter, !isLoading);
             SafeSetEnabled(comboPage, !isLoading);
             SafeSetEnabled(comboFilter, !isLoading);
 

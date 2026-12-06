@@ -214,10 +214,17 @@ public partial class MatchTabPageContent
             Margin = Padding.Empty,
         };
         ButtonStyles.Secondary(filter);
+        ApplySelfFilterStyle();
+        _selfFilter.Click += OnSelfFilterClicked;
+        var selfTip = new ToolTip();
+        components ??= new System.ComponentModel.Container();
+        components.Add(selfTip);
+        selfTip.SetToolTip(_selfFilter, "只看包含我的对局（仅查看他人战绩时显示）");
         // Keep the button a pill inside the 40-pixel toolbar rather than a full-height block.
         toolbar.Padding = new Padding(0, 4, 0, 4);
         ApplyOwnedFont(heading, new Font(Font.FontFamily, 12f, FontStyle.Bold));
         toolbar.Controls.Add(heading);
+        toolbar.Controls.Add(_selfFilter);
         toolbar.Controls.Add(filter);
         ConfigureFilterPopup(filter, CreateFilterOptions());
         return toolbar;

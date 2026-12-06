@@ -7,6 +7,14 @@ namespace League.Controls;
 public partial class MatchTabPageContent
 {
     private readonly ComboBox _outcomeFilter = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly Button _selfFilter = new()
+    {
+        Text = "我",
+        Dock = DockStyle.Right,
+        Width = 38,
+        Margin = new Padding(0, 0, 6, 0),
+        Visible = false,
+    };
     private readonly Label _filterScope = new()
     {
         AutoSize = false,
@@ -14,16 +22,41 @@ public partial class MatchTabPageContent
         Dock = DockStyle.Bottom,
     };
     private bool? _selectedWin;
+    private bool _onlyWithSelf;
     private readonly OutcomePagerSlot _outcomePagers = new();
 
-    private sealed record OutcomePageRequest(string Player, string Queue, bool Win, int Page, int Size);
+    private bool IsFilteredMode => _selectedWin.HasValue || _onlyWithSelf;
+
+    private bool IsViewingOtherPlayer => MatchSelfPresence.IsViewingOtherPlayer(_puuid, FormMain.Globals.CurrentPuuid);
+
+    private sealed record OutcomePageRequest(
+        string Player,
+        string Queue,
+        bool? Win,
+        bool OnlyWithSelf,
+        string SelfPuuid,
+        int Page,
+        int Size
+    );
 
     private async Task<JArray> LoadOutcomePage()
     {
-        var request = new OutcomePageRequest(_puuid, _selectedQueueId, _selectedWin!.Value, _currentPage, _pageSize);
+        string selfPuuid = FormMain.Globals.CurrentPuuid ?? string.Empty;
+        var request = new OutcomePageRequest(
+            _puuid,
+            _selectedQueueId,
+            _selectedWin,
+            _onlyWithSelf,
+            selfPuuid,
+            _currentPage,
+            _pageSize
+        );
         var pager = _outcomePagers.For(request.Player, request.Queue);
         Task<JArray> Fetch(int offset, int count) => FetchOutcomeRecordsAsync(request, offset, count);
-        var result = await pager.LoadPage(request.Player, request.Win, request.Page, request.Size, Fetch);
+        bool Matches(JObject record) =>
+            (!request.Win.HasValue || MatchOutcomeFilter.GetWin(record, request.Player) == request.Win.Value)
+            && (!request.OnlyWithSelf || MatchSelfPresence.ContainsPlayer(record, request.SelfPuuid));
+        var result = await pager.LoadPage(request.Page, request.Size, Matches, Fetch);
         EnsureCurrentOutcomeRequest(request);
         int loadedPages = Math.Max(1, (int)Math.Ceiling(pager.Matches / (double)request.Size));
         TotalPages = pager.Exhausted ? loadedPages : Math.Max(loadedPages, request.Page + 1);
@@ -31,7 +64,7 @@ public partial class MatchTabPageContent
         {
             _currentPage = TotalPages;
             request = request with { Page = TotalPages };
-            result = await pager.LoadPage(request.Player, request.Win, request.Page, request.Size, Fetch);
+            result = await pager.LoadPage(request.Page, request.Size, Matches, Fetch);
             EnsureCurrentOutcomeRequest(request);
         }
         SafeInvoke(() =>
@@ -61,6 +94,7 @@ public partial class MatchTabPageContent
         && _puuid == request.Player
         && _selectedQueueId == request.Queue
         && _selectedWin == request.Win
+        && _onlyWithSelf == request.OnlyWithSelf
         && _currentPage == request.Page
         && _pageSize == request.Size;
 
@@ -69,6 +103,62 @@ public partial class MatchTabPageContent
         if (!IsCurrentOutcomeRequest(request))
         {
             throw new OperationCanceledException("玩家或筛选条件已改变，丢弃旧的战绩请求。");
+        }
+    }
+
+    private void SyncSelfFilterVisibility()
+    {
+        bool show = IsViewingOtherPlayer;
+        if (!show)
+        {
+            _onlyWithSelf = false;
+        }
+
+        SafeInvoke(() =>
+        {
+            _selfFilter.Visible = show;
+            ApplySelfFilterStyle();
+        });
+    }
+
+    private void ApplySelfFilterStyle()
+    {
+        if (_onlyWithSelf)
+        {
+            _selfFilter.FlatStyle = FlatStyle.Flat;
+            _selfFilter.BackColor = Theme.Accent;
+            _selfFilter.ForeColor = Color.White;
+            _selfFilter.FlatAppearance.BorderSize = 1;
+            _selfFilter.FlatAppearance.BorderColor = Theme.Accent;
+        }
+        else
+        {
+            ButtonStyles.Secondary(_selfFilter);
+        }
+    }
+
+    private async void OnSelfFilterClicked(object? sender, EventArgs e)
+    {
+        if (!IsViewingOtherPlayer || _navigationClosing)
+        {
+            return;
+        }
+
+        _onlyWithSelf = !_onlyWithSelf;
+        ApplySelfFilterStyle();
+        _currentPage = 1;
+        if (string.IsNullOrEmpty(_puuid))
+        {
+            return;
+        }
+
+        try
+        {
+            await UpdateMatchesDisplay();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Shared.Warn(LogCategory.Ui, "含我战绩筛选失败", ex);
         }
     }
 
