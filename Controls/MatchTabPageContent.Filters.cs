@@ -106,12 +106,25 @@ public partial class MatchTabPageContent
         }
     }
 
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        SyncSelfFilterVisibility();
+    }
+
     private void SyncSelfFilterVisibility()
     {
         bool show = IsViewingOtherPlayer;
         if (!show)
         {
             _onlyWithSelf = false;
+        }
+
+        // Never touch WinForms controls before the handle exists: InvokeRequired returns false on background
+        // threads when IsHandleCreated is false, which would create a child HWND off the UI thread and deadlock.
+        if (!IsHandleCreated)
+        {
+            return;
         }
 
         SafeInvoke(() =>

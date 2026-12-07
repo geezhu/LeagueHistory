@@ -213,10 +213,43 @@ namespace League.Controls
             await UpdateMatchesDisplay();
         }
 
+        private async Task<bool> TryAcquireAsync(SemaphoreSlim semaphore, int millisecondsTimeout = Timeout.Infinite)
+        {
+            if (_disposed || IsDisposed || Disposing)
+            {
+                return false;
+            }
+
+            try
+            {
+                return await semaphore.WaitAsync(millisecondsTimeout, CancellationToken.None);
+            }
+            catch (ObjectDisposedException)
+            {
+                // The tab closed while waiting for an in-flight load to finish.
+                return false;
+            }
+        }
+
+        private static void SafeRelease(SemaphoreSlim semaphore)
+        {
+            try
+            {
+                semaphore.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The tab was disposed while the async load held the semaphore.
+            }
+        }
+
         private async Task UpdateMatchesDisplay()
         {
             // _updateCts 只代表当前这一次列表更新，不是页面生命周期；排队等上一页加载结束不能被它取消。
-            await _loadSemaphore.WaitAsync(CancellationToken.None);
+            if (!await TryAcquireAsync(_loadSemaphore))
+            {
+                return;
+            }
             Debug.WriteLine($"[{DateTime.Now:HH:mm:ss}] 开始加载数据 - PUUID: {_puuid}");
 
             try
@@ -283,11 +316,15 @@ namespace League.Controls
             }
             finally
             {
-                SetLoadingState(isLoading: false);
+                if (!_disposed && !IsDisposed)
+                {
+                    SetLoadingState(isLoading: false);
+                }
+
                 // 注意：SetLoadingState(false) 可能会把按钮重新 Enable，
                 // 所以如果上面已经设过 Prev/Next，需要在 finally 里不要覆盖。
                 // 若你的 SetLoadingState 会强制 Enabled=true，见下面「修改 3」
-                _loadSemaphore.Release();
+                SafeRelease(_loadSemaphore);
             }
         }
 
@@ -376,7 +413,7 @@ namespace League.Controls
                 return;
             }
             // 正在加载的那一页本身就是最新的，不插队。
-            if (!await _loadSemaphore.WaitAsync(0, CancellationToken.None))
+            if (!await TryAcquireAsync(_loadSemaphore, 0))
             {
                 return;
             }
@@ -408,7 +445,7 @@ namespace League.Controls
             }
             finally
             {
-                _loadSemaphore.Release();
+                SafeRelease(_loadSemaphore);
             }
         }
 
@@ -416,7 +453,10 @@ namespace League.Controls
         {
             _shownNewestId = matches.Count > 0 ? MatchCache.GameId(matches[0]) : null;
             // 等的是上一次列表更新退出，新的取消源要在拿到锁之后才创建，所以这里不能用旧的取消源。
-            await _updateLock.WaitAsync(CancellationToken.None);
+            if (!await TryAcquireAsync(_updateLock))
+            {
+                return;
+            }
             try
             {
                 if (_updateCts != null)
@@ -446,7 +486,7 @@ namespace League.Controls
             }
             finally
             {
-                _updateLock.Release();
+                SafeRelease(_updateLock);
             }
         }
 
@@ -570,7 +610,6 @@ namespace League.Controls
             }
 
             _puuid = puuid;
-            SyncSelfFilterVisibility();
             if (!string.IsNullOrEmpty(summonerId))
             {
                 _summonerId = summonerId;
@@ -581,6 +620,7 @@ namespace League.Controls
 
             SafeInvoke(() =>
             {
+                SyncSelfFilterVisibility();
                 _masteryView.LoadPlayer(puuid);
                 _profileBackground.LoadPlayer(puuid);
                 _recentActivity.LoadPlayer(puuid);
