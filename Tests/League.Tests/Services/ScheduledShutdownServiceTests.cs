@@ -254,6 +254,21 @@ public class ScheduledShutdownServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ReadAsync_TaskTimeDiffersFromPlanJson_WarnsAndKeepsConfiguredTime()
+    {
+        var service = Service();
+        await service.CreateAsync("09:00", 5);
+        _tasks.Record = new(TaskXml(new(true, "08:00", 5), Now), true, false);
+
+        var view = await service.ReadAsync();
+
+        Assert.Equal("09:00", view.Plan.Time);
+        Assert.Contains("08:00", view.Message);
+        Assert.Contains("09:00", view.Message);
+        Assert.Contains("不一致", view.Message);
+    }
+
+    [Fact]
     public async Task ReadAsync_NoTask_DoesNotCreateOrEnableAnything()
     {
         var service = Service();
