@@ -31,6 +31,31 @@ public sealed record InGameAugmentBadge(
     public string Headline => WinRate.HasValue ? $"{Tier} {WinRateText}" : "暂无统计";
 }
 
+public sealed record InGameEnemySpellSlot(
+    int Slot,
+    string RawName,
+    string ShortName,
+    double CooldownSeconds,
+    double RemainingSeconds
+)
+{
+    public bool OnCooldown => RemainingSeconds > 0.5;
+
+    public string ButtonText =>
+        OnCooldown
+            ? $"{ShortName} {Math.Ceiling(RemainingSeconds).ToString("0", CultureInfo.InvariantCulture)}s"
+            : ShortName;
+}
+
+public sealed record InGameEnemySpellRow(
+    string PlayerKey,
+    string ChampionName,
+    int Level,
+    IReadOnlyList<InGameEnemySpellSlot> Spells,
+    IReadOnlyList<string> SurvivalTags,
+    string ControlSummary
+);
+
 public sealed record InGameOverlayDrawerState(
     string ChampionName,
     int ChampionId,
@@ -47,6 +72,16 @@ public sealed record InGameOverlayDrawerState(
     IReadOnlyList<InGameAugmentBadge> LastAugments
 )
 {
+    public double GameTimeSeconds { get; init; }
+
+    public string NextCannonText { get; init; } = string.Empty;
+
+    public string DeathTimingText { get; init; } = string.Empty;
+
+    public string NextItemText { get; init; } = string.Empty;
+
+    public IReadOnlyList<InGameEnemySpellRow> Enemies { get; init; } = Array.Empty<InGameEnemySpellRow>();
+
     public static InGameOverlayDrawerState Empty { get; } =
         new(
             string.Empty,
@@ -59,7 +94,7 @@ public sealed record InGameOverlayDrawerState(
             false,
             null,
             LiveDefensePriority.Unknown,
-            "点击「识别海克斯」或右键悬浮球扫描三选一强化。",
+            "自动检测海克斯选卡；也可点击识别或右键悬浮球。",
             false,
             Array.Empty<InGameAugmentBadge>()
         );
@@ -88,7 +123,22 @@ public sealed record InGameOverlayDrawerState(
         }
     }
 
-    public static string FormatGold(int gold) => Math.Max(0, gold).ToString("N0", CultureInfo.InvariantCulture) + " 金";
+    public static string BuildAugmentsChatMessage(IReadOnlyList<InGameAugmentBadge> augments, string championName)
+    {
+        if (augments.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        string hero = string.IsNullOrWhiteSpace(championName) ? "海克斯" : championName;
+        var items = augments
+            .OrderByDescending(a => a.WinRate ?? -1)
+            .Select(a => a.WinRate.HasValue ? $"{a.Name}({a.Tier} {a.WinRateText})" : $"{a.Name}(暂无统计)");
+        return $"【海克斯】{hero}：{string.Join(" / ", items)}";
+    }
+
+    public static string FormatGold(int gold) =>
+        Math.Max(0, gold).ToString("N0", CultureInfo.InvariantCulture) + " 金";
 
     public static string FormatClock(double seconds)
     {

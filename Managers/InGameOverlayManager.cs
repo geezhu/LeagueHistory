@@ -1,23 +1,25 @@
-using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using League.Clients;
 using League.Controls;
 using League.Infrastructure;
 using League.Models;
 using League.Services;
+using Newtonsoft.Json.Linq;
 
 namespace League.Managers;
 
 /// <summary>
-/// Standalone borderless in-game overlay manager (floating orb, tactical drawer, and
+/// Standalone borderless in-game overlay manager (floating orb, 3-tab tactical drawer, and
 /// click-through Hextech augment win-rate badges). Independent of Game Bar.
 /// </summary>
-internal sealed class InGameOverlayManager : IDisposable
+internal sealed partial class InGameOverlayManager : IDisposable
 {
     private const int FirstMayhemAugment = 1000;
     private const int HighGoldThreshold = 1800;
 
     private readonly FormMain _owner;
+    private readonly LcuSession _lcu;
     private readonly ResourceLoading _resources;
     private readonly LiveMatchClient _live = new();
     private readonly AramMetaClient _aramMeta;
@@ -25,9 +27,13 @@ internal sealed class InGameOverlayManager : IDisposable
     private readonly InGameOverlayDrawerForm _drawer = new();
     private readonly InGameAugmentOverlayForm _augmentOverlay = new();
     private readonly InGameAugmentWatcher _augmentWatcher = new();
+    private readonly InGameSummonerTimers _summonerTimers = new();
+    private readonly Dictionary<int, string> _controlSummaries = new();
+    private readonly HashSet<int> _controlLoading = new();
     private readonly System.Windows.Forms.Timer _followTimer = new() { Interval = 300 };
     private readonly System.Windows.Forms.Timer _liveTimer = new() { Interval = 2000 };
     private readonly System.Windows.Forms.Timer _watchTimer = new() { Interval = 650 };
+    private readonly System.Windows.Forms.Timer _timerTick = new() { Interval = 1000 };
     private readonly CancellationTokenSource _life = new();
 
     private AugmentCardLayout? _augmentLayout;
@@ -35,6 +41,10 @@ internal sealed class InGameOverlayManager : IDisposable
     private bool _recognizerChecked;
     private AugmentNameMatcher? _matcher;
     private int _matcherCount;
+    private AramMetaPage? _cachedMetaPage;
+    private int _cachedMetaChampionId;
+    private LiveMatchSnapshot? _lastLiveSnapshot;
+    private long _lastLiveTick;
     private InGameOverlayDrawerState _state = InGameOverlayDrawerState.Empty;
     private Size _activeBadgeFrame;
     private Rectangle _lastGameBounds;
@@ -42,12 +52,14 @@ internal sealed class InGameOverlayManager : IDisposable
     private bool _pollingLive;
     private bool _scanning;
     private bool _watching;
+    private bool _sendingChat;
     private bool _disposed;
     private int _prefetchedChampionId;
 
-    public InGameOverlayManager(FormMain owner, ResourceLoading resources)
+    public InGameOverlayManager(FormMain owner, LcuSession lcu, ResourceLoading resources)
     {
         _owner = owner;
+        _lcu = lcu;
         _resources = resources;
         _aramMeta = new AramMetaClient(cacheLifetime: () =>
             TimeSpan.FromMinutes(Math.Clamp(_owner.GetAppConfig()?.AramMetaCacheMinutes ?? 1440, 1, 10080))
@@ -59,17 +71,28 @@ internal sealed class InGameOverlayManager : IDisposable
 
         _drawer.ScanAugmentsRequested += (_, _) => _ = ScanAugmentsAsync();
         _drawer.ClearBadgesRequested += (_, _) => ClearActiveBadges();
+        _drawer.SendAugmentsRequested += (_, _) => _ = SendAugmentsToChatAsync();
+        _drawer.SummonerSpellClicked += OnSummonerSpellClicked;
+        _drawer.SendTimersRequested += (_, _) => _ = SendTimersToChatAsync();
+        _drawer.ClearTimersRequested += (_, _) => ClearSummonerTimers();
         _drawer.CloseRequested += (_, _) => CloseDrawer();
 
         _followTimer.Tick += (_, _) => SyncWindowVisibility();
         _liveTimer.Tick += (_, _) => _ = PollLiveAsync();
         _watchTimer.Tick += (_, _) => _ = WatchAugmentsAsync();
+        _timerTick.Tick += (_, _) => RefreshCountdownView();
         _followTimer.Start();
         _liveTimer.Start();
         _watchTimer.Start();
+        _timerTick.Start();
     }
 
     private bool Enabled => _owner.GetAppConfig()?.EnableInGameOverlay ?? true;
+
+    private double EstimatedGameTime =>
+        _lastLiveSnapshot == null
+            ? _state.GameTimeSeconds
+            : _lastLiveSnapshot.Time + Math.Max(0, (Environment.TickCount64 - _lastLiveTick) / 1000.0);
 
     private void ToggleDrawer()
     {
@@ -106,7 +129,132 @@ internal sealed class InGameOverlayManager : IDisposable
             _state = _state with { ScanStatus = statusMessage };
         }
 
-        _drawer.ApplyState(_state, hasActiveBadges: false);
+        PublishDrawerState();
+    }
+
+    private void OnSummonerSpellClicked(string playerKey, int slot, double cooldownSeconds)
+    {
+        double now = EstimatedGameTime;
+        _summonerTimers.Toggle(playerKey, slot, now, cooldownSeconds);
+        RefreshEnemyRowsAndPublish(now);
+    }
+
+    private void ClearSummonerTimers()
+    {
+        _summonerTimers.Clear();
+        RefreshEnemyRowsAndPublish(EstimatedGameTime);
+    }
+
+    private void RefreshCountdownView()
+    {
+        if (_disposed || !_drawerOpen || _lastLiveSnapshot == null)
+        {
+            return;
+        }
+
+        double now = EstimatedGameTime;
+        if (_summonerTimers.HasActiveTimers(now))
+        {
+            RefreshEnemyRowsAndPublish(now);
+        }
+    }
+
+    private void RefreshEnemyRowsAndPublish(double gameTime)
+    {
+        if (_lastLiveSnapshot == null)
+        {
+            PublishDrawerState();
+            return;
+        }
+
+        var self = _lastLiveSnapshot.Players.FirstOrDefault(p => p.Self);
+        if (self == null)
+        {
+            PublishDrawerState();
+            return;
+        }
+
+        var enemies = BuildEnemyRows(_lastLiveSnapshot, self.Team, gameTime);
+        _state = _state with { GameTimeSeconds = gameTime, Enemies = enemies };
+        PublishDrawerState();
+    }
+
+    private void PublishDrawerState()
+    {
+        if (_disposed || _drawer.IsDisposed)
+        {
+            return;
+        }
+
+        bool hasTimers = _summonerTimers.HasActiveTimers(EstimatedGameTime);
+        _drawer.ApplyState(_state, _augmentWatcher.HasActiveBadges, hasTimers);
+    }
+
+    private async Task SendAugmentsToChatAsync()
+    {
+        string text = InGameOverlayDrawerState.BuildAugmentsChatMessage(_state.LastAugments, _state.ChampionName);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        await SendChatLineAsync(text, "海克斯胜率");
+    }
+
+    private async Task SendTimersToChatAsync()
+    {
+        string text = _summonerTimers.BuildChatSummary(_state.Enemies, EstimatedGameTime);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        await SendChatLineAsync(text, "敌方技能冷却");
+    }
+
+    private async Task SendChatLineAsync(string message, string label)
+    {
+        if (_disposed || _sendingChat)
+        {
+            return;
+        }
+
+        _sendingChat = true;
+        _state = _state with { ScanStatus = $"正在发送{label}到聊天…" };
+        PublishDrawerState();
+        try
+        {
+            await _owner.SendOverlayTiersAsync(
+                [message],
+                (_, status) =>
+                {
+                    if (!_disposed && !string.IsNullOrWhiteSpace(status))
+                    {
+                        _state = _state with { ScanStatus = status };
+                        PublishDrawerState();
+                    }
+                },
+                () => !_disposed && !_life.IsCancellationRequested,
+                _life.Token
+            );
+        }
+        catch (OperationCanceledException)
+        {
+            // Disposing.
+        }
+        catch (Exception ex)
+        {
+            AppLog.Shared.Warn(LogCategory.Ui, $"局内浮窗发送{label}失败", ex);
+            if (!_disposed)
+            {
+                _state = _state with { ScanStatus = $"发送{label}失败，请确认游戏在前台。" };
+            }
+        }
+        finally
+        {
+            _sendingChat = false;
+            PublishDrawerState();
+        }
     }
 
     private void OnBallPositionCommitted(Rectangle ballBounds)
@@ -248,15 +396,8 @@ internal sealed class InGameOverlayManager : IDisposable
             return true;
         }
 
-        if (
-            (_ball.IsHandleCreated && foreground == _ball.Handle)
-            || (_drawer.IsHandleCreated && foreground == _drawer.Handle)
-        )
-        {
-            return true;
-        }
-
-        return false;
+        return (_ball.IsHandleCreated && foreground == _ball.Handle)
+            || (_drawer.IsHandleCreated && foreground == _drawer.Handle);
     }
 
     private void HideAll()
@@ -323,6 +464,9 @@ internal sealed class InGameOverlayManager : IDisposable
             return;
         }
 
+        _lastLiveSnapshot = snapshot;
+        _lastLiveTick = Environment.TickCount64;
+
         int championId = ResolveChampionId(self);
         bool isMayhem = snapshot.Mode.Contains("KIWI", StringComparison.OrdinalIgnoreCase);
         if (championId > 0 && championId != _prefetchedChampionId)
@@ -333,15 +477,19 @@ internal sealed class InGameOverlayManager : IDisposable
 
         double? physicalShare = EstimateEnemyPhysicalShare(snapshot, self.Team);
         var defense = snapshot.Active?.Stats is { } stats ? LiveDefenseAdvice.Calculate(stats, physicalShare) : null;
-
         string score =
             self.Kills is int k && self.Deaths is int d && self.Assists is int a ? $"{k}/{d}/{a}" : string.Empty;
         int gold = (int)Math.Round(snapshot.Active?.CurrentGold ?? 0);
+
+        var (cannonText, deathTimingText) = BuildTempoTexts(snapshot);
+        string nextItemText = BuildNextItemText(championId, self.Items);
+        var enemies = BuildEnemyRows(snapshot, self.Team, snapshot.Time);
 
         _state = _state with
         {
             ChampionName = string.IsNullOrWhiteSpace(self.ChampionName) ? self.ChampionAlias : self.ChampionName,
             ChampionId = championId,
+            GameTimeSeconds = snapshot.Time,
             GameTimeText = InGameOverlayDrawerState.FormatClock(snapshot.Time),
             ScoreText = score,
             CurrentGold = gold,
@@ -350,16 +498,164 @@ internal sealed class InGameOverlayManager : IDisposable
             IsMayhem = isMayhem,
             EnemyPhysicalShare = defense?.PhysicalShare ?? physicalShare,
             DefensePriority = defense?.Priority ?? LiveDefensePriority.Unknown,
+            NextCannonText = cannonText,
+            DeathTimingText = deathTimingText,
+            NextItemText = nextItemText,
+            Enemies = enemies,
         };
-        _drawer.ApplyState(_state, _augmentWatcher.HasActiveBadges);
+        PublishDrawerState();
     }
 
-    private int ResolveChampionId(LiveMatchPlayer self)
+    private static (string CannonText, string DeathTimingText) BuildTempoTexts(LiveMatchSnapshot snapshot)
     {
-        if (!string.IsNullOrWhiteSpace(self.ChampionAlias))
+        var waves = MinionWaveForecaster.Calculate(snapshot, Environment.TickCount64);
+        if (waves == null)
+        {
+            return (string.Empty, string.Empty);
+        }
+
+        string cannonText = string.Empty;
+        var nextCannon = waves.Spawns.FirstOrDefault(s => s.Siege > 0);
+        if (nextCannon != null)
+        {
+            int seconds = Math.Max(0, (int)Math.Ceiling(nextCannon.Time - snapshot.Time));
+            cannonText = $"下波炮车 {seconds.ToString(CultureInfo.InvariantCulture)}s";
+        }
+
+        string deathTimingText = string.Empty;
+        var timing = DeathTimingAdvisor.Evaluate(snapshot, waves, null);
+        if (timing != null)
+        {
+            deathTimingText = timing.Verdict switch
+            {
+                DeathTimingVerdict.Good => "送塔：推荐",
+                DeathTimingVerdict.Okay => "送塔：可以",
+                _ => "送塔：暂缓",
+            };
+        }
+
+        return (cannonText, deathTimingText);
+    }
+
+    private string BuildNextItemText(int championId, LiveMatchItem[]? ownedItems)
+    {
+        if (championId <= 0 || _cachedMetaPage == null || _cachedMetaChampionId != championId)
+        {
+            return string.Empty;
+        }
+
+        var recommendations = AramMetaRecommendation.Read(_cachedMetaPage, championId, "core");
+        if (recommendations.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var options = recommendations.Select(r => new LiveBuildOption(r.Ids, r.WinRate, r.PickRate, r.Games));
+        var ownedIds = (ownedItems ?? []).Select(i => SurvivalItems.BaseId(i.Id)).Where(id => id > 0);
+        var advice = LiveBuildAdvice.Choose(options, ownedIds);
+        if (advice?.Next is not int nextId)
+        {
+            return string.Empty;
+        }
+
+        string name = _resources.GetItemById(nextId)?.Name ?? $"装备 {nextId}";
+        return $"下一件推荐：{name}";
+    }
+
+    private IReadOnlyList<InGameEnemySpellRow> BuildEnemyRows(
+        LiveMatchSnapshot snapshot,
+        string ownTeam,
+        double gameTime
+    )
+    {
+        int ownTeamId = LiveMatchSnapshot.TeamId(ownTeam);
+        if (ownTeamId is not (100 or 200))
+        {
+            return Array.Empty<InGameEnemySpellRow>();
+        }
+
+        var rows = new List<InGameEnemySpellRow>(5);
+        foreach (var enemy in snapshot.Players)
+        {
+            if (LiveMatchSnapshot.TeamId(enemy.Team) == ownTeamId)
+            {
+                continue;
+            }
+
+            int enemyChampId = ResolveChampionId(enemy);
+            if (enemyChampId > 0)
+            {
+                EnsureControlSummaryLoaded(enemyChampId);
+            }
+
+            var spells = new List<InGameEnemySpellSlot>(2);
+            for (int slot = 0; slot < Math.Min(2, enemy.SummonerSpells.Length); slot++)
+            {
+                string raw = enemy.SummonerSpells[slot];
+                double cd = InGameSummonerTimers.EffectiveCooldown(raw, snapshot.Mode, snapshot.Map);
+                double remaining = _summonerTimers.RemainingSeconds(enemy.Key, slot, gameTime);
+                spells.Add(new InGameEnemySpellSlot(slot, raw, InGameSummonerTimers.ShortName(raw), cd, remaining));
+            }
+
+            string[] survivalTags = SurvivalItems.Find(enemy.Items).Select(item => item.Effect).Distinct().ToArray();
+            string control = enemyChampId > 0 ? _controlSummaries.GetValueOrDefault(enemyChampId) ?? string.Empty : string.Empty;
+            string displayName = string.IsNullOrWhiteSpace(enemy.ChampionName) ? enemy.ChampionAlias : enemy.ChampionName;
+            rows.Add(new InGameEnemySpellRow(enemy.Key, displayName, enemy.Level, spells, survivalTags, control));
+        }
+
+        return rows;
+    }
+
+    private void EnsureControlSummaryLoaded(int championId)
+    {
+        if (_controlSummaries.ContainsKey(championId) || !_controlLoading.Add(championId))
+        {
+            return;
+        }
+
+        _ = Task.Run(() => LoadControlSummaryAsync(championId, _life.Token), _life.Token);
+    }
+
+    private async Task LoadControlSummaryAsync(int championId, CancellationToken token)
+    {
+        try
+        {
+            var client = _lcu.Client;
+            if (client == null)
+            {
+                return;
+            }
+
+            string json = await client
+                .GetStringAsync($"/lol-game-data/assets/v1/champions/{championId}.json", token)
+                .ConfigureAwait(false);
+            var skills = ChampionControlSkills.Parse(JObject.Parse(json));
+            string summary =
+                skills.Length == 0
+                    ? string.Empty
+                    : "控：" + string.Join(" / ", skills.Take(3).Select(s => $"{s.Key}{string.Join("·", s.Effects.Take(2))}"));
+            _controlSummaries[championId] = summary;
+        }
+        catch (OperationCanceledException)
+        {
+            // Shutdown.
+        }
+        catch
+        {
+            // LCU game data may be temporarily unavailable; leave summary empty.
+        }
+        finally
+        {
+            _controlLoading.Remove(championId);
+        }
+    }
+
+    private int ResolveChampionId(LiveMatchPlayer player)
+    {
+        if (!string.IsNullOrWhiteSpace(player.ChampionAlias))
         {
             var byAlias = _resources.Champions.Champions.FirstOrDefault(c =>
-                c.Alias.Equals(self.ChampionAlias, StringComparison.OrdinalIgnoreCase)
+                c.Alias.Equals(player.ChampionAlias, StringComparison.OrdinalIgnoreCase)
             );
             if (byAlias != null)
             {
@@ -367,10 +663,10 @@ internal sealed class InGameOverlayManager : IDisposable
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(self.ChampionName))
+        if (!string.IsNullOrWhiteSpace(player.ChampionName))
         {
             var byName = _resources.Champions.Champions.FirstOrDefault(c =>
-                c.Name.Equals(self.ChampionName, StringComparison.OrdinalIgnoreCase)
+                c.Name.Equals(player.ChampionName, StringComparison.OrdinalIgnoreCase)
             );
             if (byName != null)
             {
@@ -421,382 +717,23 @@ internal sealed class InGameOverlayManager : IDisposable
         return total > 0 ? (double)physicalWeight / total : null;
     }
 
-    private async Task PrefetchChampionAugmentsAsync(int championId)
-    {
-        try
-        {
-            await _aramMeta.GetAsync(championId, false, _life.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            // Shutdown.
-        }
-        catch (Exception ex)
-        {
-            AppLog.Shared.Warn(LogCategory.Data, "局内浮窗预热海克斯胜率失败", ex);
-        }
-    }
-
-    private async Task WatchAugmentsAsync()
-    {
-        if (_disposed || _scanning || _watching || !Enabled)
-        {
-            return;
-        }
-
-        if (!_state.IsMayhem && !_augmentWatcher.HasActiveBadges)
-        {
-            return;
-        }
-
-        IntPtr gameWindow = GameWindowCapture.FindGameWindow();
-        if (
-            gameWindow == IntPtr.Zero
-            || !IsGameOrOverlayForeground(gameWindow)
-            || !ClientWindowTracker.TryGetClientArea(gameWindow, out var gameBounds)
-        )
-        {
-            return;
-        }
-
-        _watching = true;
-        int championId = _state.ChampionId;
-        var layout = _augmentLayout;
-        try
-        {
-            var result = await Task.Run(
-                () => RunStripWatchAsync(gameBounds, championId, layout, _life.Token),
-                _life.Token
-            );
-            if (_disposed || _life.IsCancellationRequested || _scanning)
-            {
-                return;
-            }
-
-            if (result.Layout != null)
-            {
-                _augmentLayout = result.Layout;
-            }
-
-            var action = _augmentWatcher.Apply(result.Outcome, result.Badges);
-            if (action == AugmentWatchAction.ShowOrUpdate)
-            {
-                _activeBadgeFrame = result.FrameSize;
-                _state = _state with
-                {
-                    ScanStatus = $"已自动识别 {result.Badges.Count} 张强化，选完或刷新后自动更新。",
-                    LastAugments = result.Badges,
-                };
-                _drawer.ApplyState(_state, hasActiveBadges: true);
-                SyncWindowVisibility();
-            }
-            else if (action == AugmentWatchAction.Clear)
-            {
-                ClearActiveBadges("强化卡片已关闭，贴片已自动清除。");
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Disposing.
-        }
-        catch (Exception ex)
-        {
-            AppLog.Shared.Warn(LogCategory.Ui, "局内浮窗自动检测海克斯失败", ex);
-        }
-        finally
-        {
-            _watching = false;
-        }
-    }
-
-    private async Task ScanAugmentsAsync()
-    {
-        if (_disposed || _scanning)
-        {
-            return;
-        }
-
-        _scanning = true;
-        _state = _state with { Scanning = true, ScanStatus = "正在识别屏幕上的海克斯强化…" };
-        _drawer.ApplyState(_state, _augmentWatcher.HasActiveBadges);
-        SyncWindowVisibility();
-
-        try
-        {
-            var result = await Task.Run(() => RunAugmentScanAsync(_life.Token), _life.Token);
-            if (_disposed || _life.IsCancellationRequested)
-            {
-                return;
-            }
-
-            if (result.Badges.Count > 0)
-            {
-                _augmentWatcher.Apply(AugmentOfferOutcome.Recognized, result.Badges);
-                _activeBadgeFrame = result.FrameSize;
-                _state = _state with
-                {
-                    Scanning = false,
-                    ScanStatus = $"已识别 {result.Badges.Count} 张强化，卡片关闭后自动清除。",
-                    LastAugments = result.Badges,
-                };
-            }
-            else
-            {
-                if (_augmentWatcher.HasActiveBadges)
-                {
-                    _augmentWatcher.Clear();
-                }
-
-                _state = _state with { Scanning = false, ScanStatus = result.Message };
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Disposing.
-        }
-        catch (Exception ex)
-        {
-            AppLog.Shared.Warn(LogCategory.Ui, "局内浮窗海克斯识别失败", ex);
-            _state = _state with { Scanning = false, ScanStatus = "海克斯识别失败，请确认游戏为无边框模式后重试。" };
-        }
-        finally
-        {
-            _scanning = false;
-            if (!_disposed)
-            {
-                _drawer.ApplyState(_state, _augmentWatcher.HasActiveBadges);
-                SyncWindowVisibility();
-            }
-        }
-    }
-
-    private async Task<(
-        AugmentOfferOutcome Outcome,
-        IReadOnlyList<InGameAugmentBadge> Badges,
-        Size FrameSize,
-        AugmentCardLayout? Layout
-    )> RunStripWatchAsync(Rectangle gameBounds, int championId, AugmentCardLayout? layout, CancellationToken token)
-    {
-        var matcher = GetOrBuildMatcher();
-        var recognizer = GetOrCreateRecognizer();
-        if (matcher == null || recognizer == null)
-        {
-            return (AugmentOfferOutcome.NoCards, Array.Empty<InGameAugmentBadge>(), Size.Empty, null);
-        }
-
-        using var frame = CaptureBorderlessFrame(gameBounds);
-        if (frame == null)
-        {
-            return (AugmentOfferOutcome.NoCards, Array.Empty<InGameAugmentBadge>(), Size.Empty, null);
-        }
-
-        var read = await new AugmentOfferReader(recognizer, matcher).ReadAsync(frame, layout, false, token);
-        if (read.Outcome != AugmentOfferOutcome.Recognized || read.Layout == null || read.Cards.Count == 0)
-        {
-            return (read.Outcome, Array.Empty<InGameAugmentBadge>(), frame.Size, null);
-        }
-
-        var stats = await LoadAugmentStatsAsync(championId, token);
-        var badges = BuildAugmentBadges(read.Cards, read.Layout, stats);
-        return (AugmentOfferOutcome.Recognized, badges, frame.Size, read.Layout);
-    }
-
-    private async Task<(IReadOnlyList<InGameAugmentBadge> Badges, Size FrameSize, string Message)> RunAugmentScanAsync(
-        CancellationToken token
-    )
-    {
-        var matcher = GetOrBuildMatcher();
-        if (matcher == null)
-        {
-            return (Array.Empty<InGameAugmentBadge>(), Size.Empty, "海克斯名单尚未加载，请稍后重试。");
-        }
-
-        var recognizer = GetOrCreateRecognizer();
-        if (recognizer == null)
-        {
-            return (
-                Array.Empty<InGameAugmentBadge>(),
-                Size.Empty,
-                "系统缺少简体中文 OCR 语言包，请在 Windows 设置中添加中文。"
-            );
-        }
-
-        IntPtr gameWindow = GameWindowCapture.FindGameWindow();
-        using var frame =
-            (ClientWindowTracker.TryGetClientArea(gameWindow, out var bounds) ? CaptureBorderlessFrame(bounds) : null)
-            ?? await GameWindowCapture.CaptureAsync(gameWindow, token);
-        if (frame == null)
-        {
-            return (Array.Empty<InGameAugmentBadge>(), Size.Empty, "未捕获到游戏画面，请确认游戏未最小化。");
-        }
-
-        var watch = Stopwatch.StartNew();
-        var read = await new AugmentOfferReader(recognizer, matcher).ReadAsync(frame, _augmentLayout, true, token);
-        AppLog.Shared.Info(
-            LogCategory.Ui,
-            $"局内浮窗海克斯识别：{read.Outcome}，{frame.Width}×{frame.Height}，{watch.ElapsedMilliseconds}ms"
-        );
-        if (read.Outcome != AugmentOfferOutcome.Recognized || read.Layout == null || read.Cards.Count == 0)
-        {
-            if (read.Outcome == AugmentOfferOutcome.Unreadable)
-            {
-                _augmentLayout = null;
-                return (Array.Empty<InGameAugmentBadge>(), Size.Empty, "未看清海克斯卡片名称，请重试。");
-            }
-
-            return (Array.Empty<InGameAugmentBadge>(), Size.Empty, "当前画面未检测到海克斯三选一卡片。");
-        }
-
-        _augmentLayout = read.Layout;
-        var stats = await LoadAugmentStatsAsync(_state.ChampionId, token);
-        var badges = BuildAugmentBadges(read.Cards, read.Layout, stats);
-        return (badges, frame.Size, string.Empty);
-    }
-
-    private ITextRecognizer? GetOrCreateRecognizer()
-    {
-        if (!_recognizerChecked)
-        {
-            _recognizer = WindowsTextRecognizer.TryCreate();
-            _recognizerChecked = true;
-        }
-
-        return _recognizer;
-    }
-
-    private AugmentNameMatcher? GetOrBuildMatcher()
-    {
-        var all = _resources.Augments.All;
-        if (all.Count == 0)
-        {
-            return null;
-        }
-
-        if (_matcher != null && _matcherCount == all.Count)
-        {
-            return _matcher;
-        }
-
-        var names = all
-            .Where(augment => augment.Id >= FirstMayhemAugment)
-            .Select(augment => (augment.Id, augment.Name))
-            .ToArray();
-        if (names.Length == 0)
-        {
-            return null;
-        }
-
-        _matcher = new AugmentNameMatcher(names);
-        _matcherCount = all.Count;
-        return _matcher;
-    }
-
-    // BitBlt from the desktop DC works in borderless windowed mode without triggering the Windows 11 yellow border.
-    private static Bitmap? CaptureBorderlessFrame(Rectangle bounds)
-    {
-        if (bounds.Width <= 0 || bounds.Height <= 0)
-        {
-            return null;
-        }
-
-        var bitmap = new Bitmap(bounds.Width, bounds.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        try
-        {
-            using var graphics = Graphics.FromImage(bitmap);
-            graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size, CopyPixelOperation.SourceCopy);
-            return bitmap;
-        }
-        catch
-        {
-            bitmap.Dispose();
-            return null;
-        }
-    }
-
-    private async Task<Dictionary<int, AramMetaRecommendation>> LoadAugmentStatsAsync(
-        int championId,
-        CancellationToken token
-    )
-    {
-        var map = new Dictionary<int, AramMetaRecommendation>();
-        if (championId <= 0)
-        {
-            return map;
-        }
-
-        try
-        {
-            var page = await _aramMeta.GetAsync(championId, false, token);
-            foreach (string category in new[] { "kPrismatic", "kGold", "kSilver" })
-            {
-                foreach (var row in AramMetaRecommendation.Read(page, championId, category))
-                {
-                    if (row.Ids.Length > 0 && !map.ContainsKey(row.Ids[0]))
-                    {
-                        map[row.Ids[0]] = row;
-                    }
-                }
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            AppLog.Shared.Warn(LogCategory.Data, "读取海克斯胜率统计失败", ex);
-        }
-
-        return map;
-    }
-
-    private static IReadOnlyList<InGameAugmentBadge> BuildAugmentBadges(
-        IReadOnlyList<AugmentNameMatch> cards,
-        AugmentCardLayout layout,
-        IReadOnlyDictionary<int, AramMetaRecommendation> stats
-    )
-    {
-        int count = Math.Min(cards.Count, layout.Names.Length);
-        double bestWinRate = -1;
-        int bestIndex = -1;
-        for (int i = 0; i < count; i++)
-        {
-            if (stats.TryGetValue(cards[i].Id, out var row) && row.WinRate is double wr && wr > bestWinRate)
-            {
-                bestWinRate = wr;
-                bestIndex = i;
-            }
-        }
-
-        var result = new List<InGameAugmentBadge>(count);
-        for (int i = 0; i < count; i++)
-        {
-            stats.TryGetValue(cards[i].Id, out var row);
-            result.Add(
-                new InGameAugmentBadge(
-                    cards[i].Id,
-                    cards[i].Name,
-                    row?.WinRate,
-                    row?.PickRate,
-                    row?.Games,
-                    i == bestIndex && bestWinRate > 0,
-                    layout.Names[i]
-                )
-            );
-        }
-
-        return result;
-    }
-
     private void ResetMatchState()
     {
-        if (_state == InGameOverlayDrawerState.Empty && !_augmentWatcher.HasActiveBadges)
+        if (_state == InGameOverlayDrawerState.Empty && !_augmentWatcher.HasActiveBadges && _lastLiveSnapshot == null)
         {
             return;
         }
 
         _prefetchedChampionId = 0;
+        _cachedMetaChampionId = 0;
+        _cachedMetaPage = null;
+        _lastLiveSnapshot = null;
         _augmentLayout = null;
         _drawerOpen = false;
         _augmentWatcher.Clear();
+        _summonerTimers.Clear();
         _state = InGameOverlayDrawerState.Empty;
-        _drawer.ApplyState(_state, hasActiveBadges: false);
+        PublishDrawerState();
         HideAll();
     }
 
@@ -814,6 +751,8 @@ internal sealed class InGameOverlayManager : IDisposable
         _liveTimer.Dispose();
         _watchTimer.Stop();
         _watchTimer.Dispose();
+        _timerTick.Stop();
+        _timerTick.Dispose();
         _life.Cancel();
         _life.Dispose();
         _live.Dispose();
