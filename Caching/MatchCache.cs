@@ -86,6 +86,42 @@ namespace League.Caching
             }
         }
 
+        /// <summary>
+        /// Returns a read-only snapshot of all cached games for this player across filters (newest-first per run),
+        /// used for zero-request party-size estimation without triggering any network fetch.
+        /// </summary>
+        public static List<JObject> SnapshotPlayerMatches(string puuid)
+        {
+            var result = new List<JObject>();
+            if (string.IsNullOrWhiteSpace(puuid))
+            {
+                return result;
+            }
+
+            lock (_gate)
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var pair in _runs)
+                {
+                    if (!string.Equals(pair.Key.Puuid, puuid, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    JArray slice = pair.Value.Slice(0, pair.Value.Count);
+                    foreach (var token in slice)
+                    {
+                        if (token is JObject obj && seen.Add(GameId(obj)))
+                        {
+                            result.Add(obj);
+                        }
+                    }
+                }
+            }
+
+            return result;
+        }
+
         private static async Task<bool> RefreshHeadAsync(
             MatchRun run,
             int begIndex,

@@ -515,15 +515,17 @@ namespace League.Controls
         private async Task<List<Panel>> ParsePanelsAsync(JArray matches, CancellationToken token)
         {
             var panelList = new List<Panel>();
+            var pageGames = matches.OfType<JObject>().ToList();
+            var partyPool = MatchCache.SnapshotPlayerMatches(_puuid);
+            partyPool.AddRange(pageGames);
+            var partyEstimates = MatchPartyEstimate.EstimateAll(_puuid, partyPool);
+
             int num = 1;
-            var tasks = matches
-                .Cast<JObject>()
-                .Select(match => ParsePanelRequested?.Invoke(match, _puuid, num++))
-                .ToList();
+            var tasks = pageGames.Select(match => ParsePanelRequested?.Invoke(match, _puuid, num++)).ToList();
 
             _currentParsingTask = Task.WhenAll(tasks);
 
-            foreach (var t in tasks)
+            for (int i = 0; i < tasks.Count; i++)
             {
                 if (token.IsCancellationRequested)
                 {
@@ -532,9 +534,17 @@ namespace League.Controls
 
                 try
                 {
-                    var panel = await t.ConfigureAwait(false);
+                    var panel = await tasks[i].ConfigureAwait(false);
                     if (panel != null)
                     {
+                        if (
+                            panel is MatchListPanel matchPanel
+                            && partyEstimates.TryGetValue(MatchCache.GameId(pageGames[i]), out var estimate)
+                        )
+                        {
+                            matchPanel.PartyEstimate = estimate;
+                        }
+
                         panelList.Add(panel);
                         _allParsedPanels.Add(new WeakReference(panel)); // 🔥 跟踪
                     }

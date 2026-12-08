@@ -95,6 +95,22 @@ namespace League.Controls
             }
         }
 
+        private MatchPartyEstimate? _partyEstimate;
+
+        /// <summary>Estimated premade party size (2排–5排) inferred from this player's cached match history.</summary>
+        public MatchPartyEstimate? PartyEstimate
+        {
+            get => _partyEstimate;
+            set
+            {
+                if (!Equals(_partyEstimate, value))
+                {
+                    _partyEstimate = value;
+                    Invalidate();
+                }
+            }
+        }
+
         private OwnMatchScore? _ownScore;
         private bool _ownScoreKnown;
         private MatchSelfPresence _selfPresence = MatchSelfPresence.Absent;
@@ -116,16 +132,17 @@ namespace League.Controls
         }
 
         private static readonly Color OpponentBadgeFill = Color.FromArgb(217, 119, 6);
+        private static readonly Color PartyTwoFill = Color.FromArgb(59, 130, 214);
+        private static readonly Color PartyThreeFill = Color.FromArgb(132, 99, 190);
+        private static readonly Color PartyLargeFill = Color.FromArgb(196, 140, 32);
 
-        private void PaintSelfBadge(Graphics g, Rectangle bounds, bool addHint)
+        private void PaintPillBadge(Graphics g, Rectangle bounds, string text, Color fill, string? tooltip)
         {
-            var presence = SelfPresence;
-            if (!presence.Present || bounds.Width <= 0 || bounds.Height <= 0)
+            if (string.IsNullOrEmpty(text) || bounds.Width <= 0 || bounds.Height <= 0)
             {
                 return;
             }
 
-            Color fill = presence.Relation == MatchSelfRelation.Teammate ? Theme.Accent : OpponentBadgeFill;
             var prevSmoothing = g.SmoothingMode;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             try
@@ -151,15 +168,38 @@ namespace League.Controls
                 Alignment = StringAlignment.Center,
                 LineAlignment = StringAlignment.Center,
             };
-            g.DrawString(presence.BadgeText, badgeFont, Brushes.White, bounds, format);
+            g.DrawString(text, badgeFont, Brushes.White, bounds, format);
 
-            if (addHint && !string.IsNullOrEmpty(presence.TooltipText))
+            if (!string.IsNullOrEmpty(tooltip))
             {
-                _imageHints.Insert(
-                    0,
-                    (ScreenRect(bounds.X, bounds.Y, bounds.Width, bounds.Height), presence.TooltipText)
-                );
+                _imageHints.Insert(0, (ScreenRect(bounds.X, bounds.Y, bounds.Width, bounds.Height), tooltip));
             }
+        }
+
+        private void PaintSelfBadge(Graphics g, Rectangle bounds, bool addHint)
+        {
+            var presence = SelfPresence;
+            if (!presence.Present)
+            {
+                return;
+            }
+
+            Color fill = presence.Relation == MatchSelfRelation.Teammate ? Theme.Accent : OpponentBadgeFill;
+            PaintPillBadge(g, bounds, presence.BadgeText, fill, addHint ? presence.TooltipText : null);
+        }
+
+        private void PaintPartyBadge(Graphics g, Rectangle bounds, bool addHint)
+        {
+            if (_partyEstimate is not { IsPremade: true } party)
+            {
+                return;
+            }
+
+            Color fill =
+                party.Size == 2 ? PartyTwoFill
+                : party.Size == 3 ? PartyThreeFill
+                : PartyLargeFill;
+            PaintPillBadge(g, bounds, party.BadgeText, fill, addHint ? party.TooltipText : null);
         }
 
         // Worked out once per match: the estimate compares all ten players, and the row repaints often.
@@ -439,10 +479,15 @@ namespace League.Controls
                 : MatchInfo.GameTime;
             // The compact row only finds the game; its score is one click away in the detail.
             Draw(date, 50, 31, Width - 112, Theme.Muted);
-            if (SelfPresence.Present && Width >= 150)
+            int compactBadgeX = 90;
+            if (SelfPresence.Present && compactBadgeX + 20 <= Width - 60)
             {
-                int badgeX = Math.Min(92, Width - 82);
-                PaintSelfBadge(g, new Rectangle(badgeX, 31, 22, 17), addHint: false);
+                PaintSelfBadge(g, new Rectangle(compactBadgeX, 31, 20, 17), addHint: false);
+                compactBadgeX += 23;
+            }
+            if (_partyEstimate is { IsPremade: true } && compactBadgeX + 26 <= Width - 60)
+            {
+                PaintPartyBadge(g, new Rectangle(compactBadgeX, 31, 26, 17), addHint: false);
             }
             using var resultFont = new Font(Font.FontFamily, 12f, FontStyle.Bold);
             TextRenderer.DrawText(
@@ -502,8 +547,26 @@ namespace League.Controls
             PaintOwnScore(canvas.Graphics, 88, 18, 52, hint: true);
             canvas.Text(MatchInfo.ChampionName, canvas.Strong, Ink, 150, 16, 120);
             canvas.Text(MatchInfo.Mode, canvas.Normal, Muted, 150, 43, 120);
-            canvas.Text(MatchInfo.GameTime, canvas.Small, Muted, 88, 80, 146);
-            PaintSelfBadge(canvas.Graphics, new Rectangle(238, 77, 24, 18), addHint: true);
+            bool hasSelf = SelfPresence.Present;
+            bool hasParty = _partyEstimate is { IsPremade: true };
+            int timeWidth =
+                hasSelf && hasParty ? 114
+                : hasSelf || hasParty ? 144
+                : 184;
+            canvas.Text(MatchInfo.GameTime, canvas.Small, Muted, 88, 80, timeWidth);
+            if (hasSelf && hasParty)
+            {
+                PaintPartyBadge(canvas.Graphics, new Rectangle(206, 77, 28, 18), addHint: true);
+                PaintSelfBadge(canvas.Graphics, new Rectangle(238, 77, 24, 18), addHint: true);
+            }
+            else if (hasSelf)
+            {
+                PaintSelfBadge(canvas.Graphics, new Rectangle(238, 77, 24, 18), addHint: true);
+            }
+            else if (hasParty)
+            {
+                PaintPartyBadge(canvas.Graphics, new Rectangle(234, 77, 28, 18), addHint: true);
+            }
         }
 
         private void PaintItems(RowCanvas canvas)
