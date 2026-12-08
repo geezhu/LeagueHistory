@@ -118,6 +118,55 @@ namespace League.Controls
         }
 
         /// <summary>
+        /// 关闭除指定标签页和自己之外的全部他人标签页
+        /// </summary>
+        public void CloseOtherTabs(TabPage keep)
+        {
+            var tabsToClose = MainTabControl
+                .TabPages.Cast<TabPage>()
+                .Where(t => !ReferenceEquals(t, keep) && !IsSelfTab(t))
+                .ToList();
+            foreach (var tab in tabsToClose)
+            {
+                PerformCloseTab(tab);
+            }
+        }
+
+        /// <summary>
+        /// 关闭指定标签页右侧的全部他人标签页
+        /// </summary>
+        public void CloseTabsToRight(TabPage anchor)
+        {
+            int index = MainTabControl.TabPages.IndexOf(anchor);
+            if (index < 0)
+            {
+                return;
+            }
+
+            var tabsToClose = MainTabControl
+                .TabPages.Cast<TabPage>()
+                .Skip(index + 1)
+                .Where(t => !IsSelfTab(t))
+                .ToList();
+            foreach (var tab in tabsToClose)
+            {
+                PerformCloseTab(tab);
+            }
+        }
+
+        /// <summary>
+        /// 一键关闭全部他人标签页（保留自己的主页）
+        /// </summary>
+        public void CloseAllOtherPlayers()
+        {
+            var tabsToClose = MainTabControl.TabPages.Cast<TabPage>().Where(t => !IsSelfTab(t)).ToList();
+            foreach (var tab in tabsToClose)
+            {
+                PerformCloseTab(tab);
+            }
+        }
+
+        /// <summary>
         /// 清理所有 Tab
         /// </summary>
         public void CleanupAllTabs(bool isFormClosing = false)
@@ -138,21 +187,14 @@ namespace League.Controls
                 return;
             }
 
-            // 普通模式：保留自己
+            // 普通模式：保留自己（不清空 _tabPageContents，保留自己页的映射）
             if (MainTabControl.TabPages.Count == 1 && IsSelfTab(MainTabControl.TabPages[0]))
             {
                 Debug.WriteLine("只剩自己 Tab，跳过 CleanupAllTabs");
                 return;
             }
 
-            var tabsToClose = MainTabControl.TabPages.Cast<TabPage>().Where(t => !IsSelfTab(t)).ToList();
-
-            foreach (var tab in tabsToClose)
-            {
-                CloseTab(tab);
-            }
-
-            _tabPageContents.Clear();
+            CloseAllOtherPlayers();
         }
 
         /// <summary>

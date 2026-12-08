@@ -249,6 +249,59 @@ public class MatchTabContentTests : IDisposable
         });
     }
 
+    [Fact]
+    public void CloseOtherTabs_KeepsAnchorAndSelfOnly()
+    {
+        Globals.CurrentPuuid = "self-puuid";
+        UiHost.Run(host =>
+        {
+            using var content = Content(host);
+            Open(content, "self-puuid", "自己", "0001");
+            Open(content, "p1", "甲", "0001");
+            Open(content, "p2", "乙", "0002");
+            Open(content, "p3", "丙", "0003");
+
+            content.CloseOtherTabs(Page(content, "乙#0002"));
+
+            Assert.Equal(["自己#0001", "乙#0002"], Titles(content));
+        });
+    }
+
+    [Fact]
+    public void CloseTabsToRight_RemovesOnlyTabsAfterAnchorAndKeepsSelf()
+    {
+        Globals.CurrentPuuid = "self-puuid";
+        UiHost.Run(host =>
+        {
+            using var content = Content(host);
+            Open(content, "self-puuid", "自己", "0001");
+            Open(content, "p1", "甲", "0001");
+            Open(content, "p2", "乙", "0002");
+            Open(content, "p3", "丙", "0003");
+
+            content.CloseTabsToRight(Page(content, "甲#0001"));
+
+            Assert.Equal(["自己#0001", "甲#0001"], Titles(content));
+        });
+    }
+
+    [Fact]
+    public void CloseAllOtherPlayers_RemovesAllExceptSelf()
+    {
+        Globals.CurrentPuuid = "self-puuid";
+        UiHost.Run(host =>
+        {
+            using var content = Content(host);
+            Open(content, "self-puuid", "自己", "0001");
+            Open(content, "p1", "甲", "0001");
+            Open(content, "p2", "乙", "0002");
+
+            content.CloseAllOtherPlayers();
+
+            Assert.Equal(["自己#0001"], Titles(content));
+        });
+    }
+
     private static async Task WaitFor(Func<bool> ready)
     {
         for (int attempt = 0; attempt < 600 && !ready(); attempt++)
