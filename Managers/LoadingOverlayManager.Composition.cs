@@ -28,7 +28,7 @@ internal sealed partial class LoadingOverlayManager
     private void RequestComposition()
     {
         var roster = _roster;
-        if (!UseGameBar || roster == null || !GameBarComposition.Supports(roster))
+        if (!OverlayDataEnabled || roster == null || !GameBarComposition.Supports(roster))
         {
             return;
         }

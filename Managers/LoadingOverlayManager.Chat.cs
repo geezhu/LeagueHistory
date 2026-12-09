@@ -134,6 +134,78 @@ internal sealed partial class LoadingOverlayManager
         return null;
     }
 
+    internal bool TryBuildQuickChatMessages(
+        string kind,
+        IReadOnlyList<string> targets,
+        out IReadOnlyList<string> messages,
+        out string error
+    )
+    {
+        messages = [];
+        error = string.Empty;
+        if (_disposed)
+        {
+            error = "未发送：对局服务已停止。";
+            return false;
+        }
+
+        var rejection = ChatRejection();
+        if (rejection.HasValue)
+        {
+            error = rejection.Value.Message;
+            return false;
+        }
+
+        var roster = _roster;
+        bool rosterFree = kind is "voice" or "waves";
+        if (!rosterFree && roster == null)
+        {
+            error = "未发送：对局名单尚未就绪，请稍后再试。";
+            return false;
+        }
+
+        var combined = new List<string>();
+        string lastError = string.Empty;
+        foreach (string target in targets)
+        {
+            var request = new OverlayChatRequest(
+                Id: string.Empty,
+                Session: string.Empty,
+                Target: target,
+                Slot: -1,
+                ChampionId: 0,
+                CreatedAt: 0,
+                Dismissed: true,
+                Cancelled: false,
+                Kind: kind
+            );
+            try
+            {
+                var lines = BuildChatMessages(roster, request);
+                foreach (string line in lines)
+                {
+                    if (!string.IsNullOrWhiteSpace(line))
+                    {
+                        combined.Add(line);
+                    }
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                lastError = ex.Message;
+            }
+        }
+
+        if (combined.Count == 0)
+        {
+            error = string.IsNullOrWhiteSpace(lastError) ? "未发送：当前暂无可发送的数据。" : lastError;
+            return false;
+        }
+
+        messages = combined;
+        return true;
+    }
+
     private IReadOnlyList<string> BuildChatMessages(LoadingRoster? roster, OverlayChatRequest request) =>
         request.Kind switch
         {

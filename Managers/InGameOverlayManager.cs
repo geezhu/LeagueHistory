@@ -21,6 +21,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
     private readonly FormMain _owner;
     private readonly LcuSession _lcu;
     private readonly ResourceLoading _resources;
+    private readonly LoadingOverlayManager? _loadingOverlay;
     private readonly LiveMatchClient _live = new();
     private readonly AramMetaClient _aramMeta;
     private readonly InGameOverlayBallForm _ball = new();
@@ -56,11 +57,17 @@ internal sealed partial class InGameOverlayManager : IDisposable
     private bool _disposed;
     private int _prefetchedChampionId;
 
-    public InGameOverlayManager(FormMain owner, LcuSession lcu, ResourceLoading resources)
+    public InGameOverlayManager(
+        FormMain owner,
+        LcuSession lcu,
+        ResourceLoading resources,
+        LoadingOverlayManager? loadingOverlay = null
+    )
     {
         _owner = owner;
         _lcu = lcu;
         _resources = resources;
+        _loadingOverlay = loadingOverlay;
         _aramMeta = new AramMetaClient(cacheLifetime: () =>
             TimeSpan.FromMinutes(Math.Clamp(_owner.GetAppConfig()?.AramMetaCacheMinutes ?? 1440, 1, 10080))
         );
@@ -75,6 +82,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _drawer.SummonerSpellClicked += OnSummonerSpellClicked;
         _drawer.SendTimersRequested += (_, _) => _ = SendTimersToChatAsync();
         _drawer.ClearTimersRequested += (_, _) => ClearSummonerTimers();
+        _drawer.QuickChatRequested += (kind, scope) => _ = SendQuickChatAsync(kind, scope);
         _drawer.CloseRequested += (_, _) => CloseDrawer();
 
         _followTimer.Tick += (_, _) => SyncWindowVisibility();
@@ -195,10 +203,11 @@ internal sealed partial class InGameOverlayManager : IDisposable
         string text = InGameOverlayDrawerState.BuildAugmentsChatMessage(_state.LastAugments, _state.ChampionName);
         if (string.IsNullOrWhiteSpace(text))
         {
+            UpdateChatStatus("未发送：请先识别海克斯选卡。");
             return;
         }
 
-        await SendChatLineAsync(text, "海克斯胜率");
+        await SendChatLinesAsync([text], "海克斯胜率");
     }
 
     private async Task SendTimersToChatAsync()
@@ -206,32 +215,78 @@ internal sealed partial class InGameOverlayManager : IDisposable
         string text = _summonerTimers.BuildChatSummary(_state.Enemies, EstimatedGameTime);
         if (string.IsNullOrWhiteSpace(text))
         {
+            UpdateChatStatus("未发送：当前没有进行中的闪现/技能倒计时。");
             return;
         }
 
-        await SendChatLineAsync(text, "敌方技能冷却");
+        await SendChatLinesAsync([text], "敌方技能冷却");
     }
 
-    private async Task SendChatLineAsync(string message, string label)
+    private async Task SendQuickChatAsync(InGameQuickChatKind kind, InGameQuickChatScope scope)
     {
-        if (_disposed || _sendingChat)
+        if (kind == InGameQuickChatKind.Augments)
+        {
+            await SendAugmentsToChatAsync();
+            return;
+        }
+
+        if (kind == InGameQuickChatKind.Summoners)
+        {
+            await SendTimersToChatAsync();
+            return;
+        }
+
+        if (_loadingOverlay == null)
+        {
+            UpdateChatStatus("未发送：对局数据服务未就绪。");
+            return;
+        }
+
+        var (overlayKind, targets, label) = InGameQuickChatCatalog.Resolve(kind, scope);
+        if (string.IsNullOrEmpty(overlayKind))
+        {
+            UpdateChatStatus($"未发送：{label}暂无数据。");
+            return;
+        }
+
+        if (!_loadingOverlay.TryBuildQuickChatMessages(overlayKind, targets, out var messages, out string error))
+        {
+            UpdateChatStatus(string.IsNullOrWhiteSpace(error) ? $"未发送：{label}暂无数据。" : error);
+            return;
+        }
+
+        await SendChatLinesAsync(messages, label);
+    }
+
+    private void UpdateChatStatus(string status)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _state = _state with { ScanStatus = status, ChatStatus = status };
+        PublishDrawerState();
+    }
+
+    private async Task SendChatLinesAsync(IReadOnlyList<string> messages, string label)
+    {
+        if (_disposed || _sendingChat || messages.Count == 0)
         {
             return;
         }
 
         _sendingChat = true;
-        _state = _state with { ScanStatus = $"正在发送{label}到聊天…" };
-        PublishDrawerState();
+        UpdateChatStatus($"正在发送{label}到聊天…");
         try
         {
             await _owner.SendOverlayTiersAsync(
-                [message],
+                messages,
                 (_, status) =>
                 {
                     if (!_disposed && !string.IsNullOrWhiteSpace(status))
                     {
-                        _state = _state with { ScanStatus = status };
-                        PublishDrawerState();
+                        UpdateChatStatus(status);
                     }
                 },
                 () => !_disposed && !_life.IsCancellationRequested,
@@ -247,7 +302,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
             AppLog.Shared.Warn(LogCategory.Ui, $"局内浮窗发送{label}失败", ex);
             if (!_disposed)
             {
-                _state = _state with { ScanStatus = $"发送{label}失败，请确认游戏在前台。" };
+                UpdateChatStatus($"发送{label}失败，请确认游戏在前台。");
             }
         }
         finally

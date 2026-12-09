@@ -82,6 +82,8 @@ public sealed record InGameOverlayDrawerState(
 
     public IReadOnlyList<InGameEnemySpellRow> Enemies { get; init; } = Array.Empty<InGameEnemySpellRow>();
 
+    public string ChatStatus { get; init; } = "点击下方按钮直接发送到局内聊天";
+
     public static InGameOverlayDrawerState Empty { get; } =
         new(
             string.Empty,
@@ -144,5 +146,60 @@ public sealed record InGameOverlayDrawerState(
     {
         int total = Math.Max(0, (int)Math.Floor(seconds));
         return $"{total / 60}:{total % 60:00}";
+    }
+}
+
+public enum InGameQuickChatScope
+{
+    Own,
+    Enemy,
+    Both,
+}
+
+public enum InGameQuickChatKind
+{
+    Record,
+    Tier,
+    Party,
+    Mastery,
+    HardControls,
+    Controls,
+    Composition,
+    DeathStreak,
+    WaveSpawn,
+    WaveDeaths,
+    Summoners,
+    Augments,
+}
+
+public static class InGameQuickChatCatalog
+{
+    public static (string OverlayKind, string[] Targets, string Label) Resolve(
+        InGameQuickChatKind kind,
+        InGameQuickChatScope scope
+    )
+    {
+        string[] sideTargets = scope switch
+        {
+            InGameQuickChatScope.Own => ["own"],
+            InGameQuickChatScope.Enemy => ["enemy"],
+            _ => ["own", "enemy"],
+        };
+        return kind switch
+        {
+            InGameQuickChatKind.Record => ("record", sideTargets, "战绩"),
+            InGameQuickChatKind.Tier => ("tier", sideTargets, "英雄梯队"),
+            InGameQuickChatKind.Party => ("party", sideTargets, "开黑信息"),
+            InGameQuickChatKind.Mastery => ("mastery", sideTargets, "英雄熟练度"),
+            InGameQuickChatKind.HardControls => ("hardControls", sideTargets, "硬控统计"),
+            InGameQuickChatKind.Controls => ("controls", sideTargets, "控制统计"),
+            InGameQuickChatKind.Composition => ("composition", sideTargets, "阵容分析"),
+            InGameQuickChatKind.DeathStreak => ("deathStreak", sideTargets, "连死赏金"),
+            InGameQuickChatKind.WaveSpawn => ("waves", [MinionWaveChatMessage.Spawn], "炮车兵线"),
+            InGameQuickChatKind.WaveDeaths => ("waves", [MinionWaveChatMessage.Deaths], "复活时长"),
+            InGameQuickChatKind.Summoners => ("summoner", [], "敌方技能冷却"),
+            InGameQuickChatKind.Augments => ("augments", [], "海克斯胜率"),
+            _ => (string.Empty, [], "消息"),
+        };
     }
 }

@@ -62,4 +62,29 @@ public sealed class InGameOverlayStateTests
 
         Assert.Equal(expected, actual);
     }
+
+    [Theory]
+    [InlineData(InGameQuickChatKind.Record, InGameQuickChatScope.Own, "record", new[] { "own" })]
+    [InlineData(InGameQuickChatKind.Tier, InGameQuickChatScope.Enemy, "tier", new[] { "enemy" })]
+    [InlineData(InGameQuickChatKind.Party, InGameQuickChatScope.Both, "party", new[] { "own", "enemy" })]
+    [InlineData(InGameQuickChatKind.Mastery, InGameQuickChatScope.Enemy, "mastery", new[] { "enemy" })]
+    [InlineData(InGameQuickChatKind.HardControls, InGameQuickChatScope.Enemy, "hardControls", new[] { "enemy" })]
+    [InlineData(InGameQuickChatKind.Controls, InGameQuickChatScope.Both, "controls", new[] { "own", "enemy" })]
+    [InlineData(InGameQuickChatKind.Composition, InGameQuickChatScope.Own, "composition", new[] { "own" })]
+    [InlineData(InGameQuickChatKind.DeathStreak, InGameQuickChatScope.Both, "deathStreak", new[] { "own", "enemy" })]
+    [InlineData(InGameQuickChatKind.WaveSpawn, InGameQuickChatScope.Both, "waves", new[] { "spawn" })]
+    [InlineData(InGameQuickChatKind.WaveDeaths, InGameQuickChatScope.Own, "waves", new[] { "deaths" })]
+    public void QuickChatCatalog_Resolve_MapsKindAndScopeToOverlayRequest(
+        InGameQuickChatKind kind,
+        InGameQuickChatScope scope,
+        string expectedKind,
+        string[] expectedTargets
+    )
+    {
+        var (overlayKind, targets, label) = InGameQuickChatCatalog.Resolve(kind, scope);
+
+        Assert.Equal(expectedKind, overlayKind);
+        Assert.Equal(expectedTargets, targets);
+        Assert.False(string.IsNullOrWhiteSpace(label));
+    }
 }

@@ -3,7 +3,7 @@ using League.Models;
 namespace League.Controls;
 
 /// <summary>
-/// Compact non-activating 3-tab tactical drawer (本局 / 闪现 / 敌方) opened from the in-game floating ball.
+/// Compact non-activating 4-tab tactical drawer (本局 / 闪现 / 敌方 / 发消息) opened from the in-game floating ball.
 /// </summary>
 public sealed class InGameOverlayDrawerForm : Form
 {
@@ -34,8 +34,8 @@ public sealed class InGameOverlayDrawerForm : Form
         Padding = new Padding(10, 0, 0, 0),
         AutoEllipsis = true,
     };
-    private readonly Button[] _tabButtons = new Button[3];
-    private readonly Panel[] _tabPages = new Panel[3];
+    private readonly Button[] _tabButtons = new Button[4];
+    private readonly Panel[] _tabPages = new Panel[4];
     private int _activeTab;
 
     // Tab 0: 本局
@@ -56,6 +56,20 @@ public sealed class InGameOverlayDrawerForm : Form
 
     // Tab 2: 敌方
     private readonly FlowLayoutPanel _enemyIntelList = CreateListPanel();
+
+    // Tab 3: 发消息
+    private readonly Button[] _scopeButtons = new Button[3];
+    private readonly Label _chatStatus = new()
+    {
+        Dock = DockStyle.Bottom,
+        Height = 34,
+        Padding = new Padding(10, 2, 10, 4),
+        TextAlign = ContentAlignment.MiddleLeft,
+        ForeColor = MutedText,
+        BackColor = HeaderSurface,
+        AutoEllipsis = true,
+    };
+    private InGameQuickChatScope _chatScope = InGameQuickChatScope.Enemy;
 
     private readonly Font _uiFont;
     private string _renderedEnemyKey = string.Empty;
@@ -81,6 +95,7 @@ public sealed class InGameOverlayDrawerForm : Form
         _tabPages[0] = CreateLiveTab();
         _tabPages[1] = CreateSummonerTab();
         _tabPages[2] = CreateEnemyTab();
+        _tabPages[3] = CreateChatTab();
         foreach (var page in _tabPages)
         {
             page.Dock = DockStyle.Fill;
@@ -106,6 +121,8 @@ public sealed class InGameOverlayDrawerForm : Form
     public event EventHandler? SendTimersRequested;
 
     public event EventHandler? ClearTimersRequested;
+
+    public event Action<InGameQuickChatKind, InGameQuickChatScope>? QuickChatRequested;
 
     public event EventHandler? CloseRequested;
 
@@ -175,6 +192,7 @@ public sealed class InGameOverlayDrawerForm : Form
         _sendAugmentsButton.Visible = state.LastAugments.Count > 0;
         _clearButton.Visible = hasActiveBadges;
         _scanStatus.Text = state.ScanStatus;
+        _chatStatus.Text = state.ChatStatus;
 
         _sendTimersButton.Enabled = hasActiveTimers;
         _clearTimersButton.Enabled = hasActiveTimers;
@@ -214,16 +232,16 @@ public sealed class InGameOverlayDrawerForm : Form
         {
             Dock = DockStyle.Top,
             Height = 28,
-            ColumnCount = 3,
+            ColumnCount = 4,
             RowCount = 1,
             BackColor = HeaderSurface,
             Margin = Padding.Empty,
             Padding = new Padding(4, 2, 4, 2),
         };
-        string[] labels = ["本局", "闪现计时", "敌方速查"];
-        for (int i = 0; i < 3; i++)
+        string[] labels = ["本局", "闪现", "敌方", "发消息"];
+        for (int i = 0; i < 4; i++)
         {
-            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
             int tabIndex = i;
             var button = new Button
             {
@@ -336,6 +354,132 @@ public sealed class InGameOverlayDrawerForm : Form
         page.Controls.Add(_enemyIntelList);
         page.Controls.Add(hint);
         return page;
+    }
+
+    private Panel CreateChatTab()
+    {
+        var page = new Panel { BackColor = Surface };
+        var scopeBar = CreateChatScopeBar();
+        var grid = CreateChatActionGrid();
+        page.Controls.Add(grid);
+        page.Controls.Add(scopeBar);
+        page.Controls.Add(_chatStatus);
+        SelectChatScope(_chatScope);
+        return page;
+    }
+
+    private FlowLayoutPanel CreateChatScopeBar()
+    {
+        var bar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 32,
+            Padding = new Padding(10, 5, 10, 2),
+            WrapContents = false,
+            BackColor = Surface,
+        };
+        bar.Controls.Add(
+            new Label
+            {
+                Width = 38,
+                Height = 22,
+                Text = "对象",
+                ForeColor = MutedText,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Margin = new Padding(0, 1, 4, 0),
+            }
+        );
+
+        (string Text, InGameQuickChatScope Scope)[] scopes =
+        [
+            ("我方", InGameQuickChatScope.Own),
+            ("敌方", InGameQuickChatScope.Enemy),
+            ("双方", InGameQuickChatScope.Both),
+        ];
+        for (int i = 0; i < scopes.Length; i++)
+        {
+            var scope = scopes[i].Scope;
+            var button = CreateActionButton(scopes[i].Text, CardSurface, MutedText, 52);
+            button.Height = 23;
+            button.Click += (_, _) => SelectChatScope(scope);
+            _scopeButtons[i] = button;
+            bar.Controls.Add(button);
+        }
+
+        return bar;
+    }
+
+    private void SelectChatScope(InGameQuickChatScope scope)
+    {
+        _chatScope = scope;
+        int activeIndex = scope switch
+        {
+            InGameQuickChatScope.Own => 0,
+            InGameQuickChatScope.Enemy => 1,
+            _ => 2,
+        };
+        for (int i = 0; i < _scopeButtons.Length; i++)
+        {
+            bool active = i == activeIndex;
+            _scopeButtons[i].BackColor = active ? TabActiveSurface : CardSurface;
+            _scopeButtons[i].ForeColor = active ? AccentText : MutedText;
+        }
+    }
+
+    private TableLayoutPanel CreateChatActionGrid()
+    {
+        (string Label, InGameQuickChatKind Kind)[] items =
+        [
+            ("发战绩", InGameQuickChatKind.Record),
+            ("发英雄梯队", InGameQuickChatKind.Tier),
+            ("发开黑", InGameQuickChatKind.Party),
+            ("发熟练度", InGameQuickChatKind.Mastery),
+            ("发硬控", InGameQuickChatKind.HardControls),
+            ("发全控制", InGameQuickChatKind.Controls),
+            ("发阵容", InGameQuickChatKind.Composition),
+            ("发连死赏金", InGameQuickChatKind.DeathStreak),
+            ("发炮车兵线", InGameQuickChatKind.WaveSpawn),
+            ("发复活时长", InGameQuickChatKind.WaveDeaths),
+            ("发闪现冷却", InGameQuickChatKind.Summoners),
+            ("发海克斯胜率", InGameQuickChatKind.Augments),
+        ];
+
+        int rows = (items.Length + 1) / 2;
+        var grid = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = rows,
+            BackColor = Surface,
+            Padding = new Padding(10, 4, 10, 6),
+        };
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        for (int r = 0; r < rows; r++)
+        {
+            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / rows));
+        }
+
+        for (int i = 0; i < items.Length; i++)
+        {
+            var kind = items[i].Kind;
+            var button = new Button
+            {
+                Dock = DockStyle.Fill,
+                Text = items[i].Label,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = CardSurface,
+                ForeColor = PrimaryText,
+                Cursor = Cursors.Hand,
+                Margin = new Padding(3),
+            };
+            button.FlatAppearance.BorderSize = 1;
+            button.FlatAppearance.BorderColor = BorderColor;
+            button.Click += (_, _) => QuickChatRequested?.Invoke(kind, _chatScope);
+            grid.Controls.Add(button, i % 2, i / 2);
+        }
+
+        return grid;
     }
 
     private void RenderAugmentList(IReadOnlyList<InGameAugmentBadge> augments)

@@ -46,7 +46,7 @@ internal sealed partial class LoadingOverlayManager
     /// <summary>Starts reading the control skills of roster champions that have none yet.</summary>
     private void RequestControls()
     {
-        if (!UseGameBar || _roster == null)
+        if (!OverlayDataEnabled || _roster == null)
         {
             return;
         }

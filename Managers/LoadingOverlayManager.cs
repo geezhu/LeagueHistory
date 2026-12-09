@@ -42,6 +42,7 @@ internal sealed partial class LoadingOverlayManager : IDisposable
         _configuredGameBar;
     private bool? _configuredEnabled;
     private bool UseGameBar => _owner.GetAppConfig()?.LoadingOverlayBackend == "GameBar";
+    private bool OverlayDataEnabled => UseGameBar || (_owner.GetAppConfig()?.EnableInGameOverlay ?? true);
     public string GameBarStatus => _gameBar.Status;
     private readonly LoadingOverlayDisplayState _display = new();
     private readonly OverlayFullscreenGuard _fullscreen = new();
@@ -350,7 +351,8 @@ internal sealed partial class LoadingOverlayManager : IDisposable
             _busy = false;
             if (!_disposed)
             {
-                _poll.Interval = _wanted || UseGameBar || _phase is "ChampSelect" or "GameStart" ? 3000 : 10000;
+                _poll.Interval =
+                    _wanted || OverlayDataEnabled || _phase is "ChampSelect" or "GameStart" ? 3000 : 10000;
             }
         }
     }
