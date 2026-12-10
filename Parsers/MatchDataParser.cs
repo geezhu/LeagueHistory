@@ -112,6 +112,7 @@ namespace League.Parsers
             result.RecentMatches.Add(
                 new MatchStat
                 {
+                    ChampionId = championId,
                     Kills = kills,
                     Deaths = deaths,
                     Assists = assists,
@@ -124,6 +125,7 @@ namespace League.Parsers
                     EnemyVisionPings = visionPings,
                     GetBackPings = getBackPings,
                     DangerPings = dangerPings,
+                    TeamDamageRank = TeamDamageRank(gameJson, participant),
                 }
             );
             result.WinHistory.Add(isWin);
@@ -166,6 +168,53 @@ namespace League.Parsers
                 participants.IndexOf(participant)
             );
         }
+
+        // Standard competition rank (1 = highest) of the player's champion damage among teammates; needs at least two
+        // teammates with damage figures so solo or incomplete records do not fabricate a rank.
+        private static int? TeamDamageRank(JObject gameJson, JObject participant)
+        {
+            if (
+                gameJson["participants"] is not JArray array
+                || participant["teamId"]?.Type != JTokenType.Integer
+                || ReadChampionDamage(participant) is not long selfDamage
+            )
+            {
+                return null;
+            }
+
+            int teamId = participant["teamId"]!.Value<int>();
+            if (teamId <= 0)
+            {
+                return null;
+            }
+
+            int teammates = 0;
+            int higher = 0;
+            foreach (var member in array.OfType<JObject>())
+            {
+                if (
+                    member["teamId"]?.Type != JTokenType.Integer
+                    || member["teamId"]!.Value<int>() != teamId
+                    || ReadChampionDamage(member) is not long damage
+                )
+                {
+                    continue;
+                }
+
+                teammates++;
+                if (damage > selfDamage)
+                {
+                    higher++;
+                }
+            }
+
+            return teammates >= 2 ? 1 + higher : null;
+        }
+
+        private static long? ReadChampionDamage(JObject participant) =>
+            participant["totalDamageDealtToChampions"] is { Type: JTokenType.Integer or JTokenType.Float } token
+                ? token.Value<long>()
+                : null;
 
         private JObject FindParticipant(JObject gameJson, string puuid)
         {

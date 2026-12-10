@@ -15,7 +15,41 @@ public sealed class PlayerCardUIManager
     private readonly CancellationTokenSource _closed = new();
     private readonly int _uiThread = Environment.CurrentManagedThreadId;
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _filterCurrentChampion;
+    private IReadOnlyList<RoomPlayerState> _lastStates = [];
     public Action<string, long>? RetryRequested { get; set; }
+
+    public bool FilterCurrentChampion => _filterCurrentChampion;
+
+    public void SetFilterCurrentChampion(bool enabled)
+    {
+        if (_filterCurrentChampion == enabled)
+        {
+            return;
+        }
+
+        _filterCurrentChampion = enabled;
+        if (_lastStates.Count == 0 || _table.IsDisposed)
+        {
+            return;
+        }
+
+        _table.SuspendLayout();
+        try
+        {
+            foreach (var state in _lastStates)
+            {
+                if (_cards.TryGetValue(state.Key, out var item) && !item.Card.IsDisposed)
+                {
+                    ApplyState(item.Card, state);
+                }
+            }
+        }
+        finally
+        {
+            _table.ResumeLayout(true);
+        }
+    }
 
     public PlayerCardUIManager(FormMain form, LcuSession lcu)
         : this(form, form.tableLayoutPanel1)
@@ -93,6 +127,7 @@ public sealed class PlayerCardUIManager
 
     public void Render(IReadOnlyList<RoomPlayerState> states)
     {
+        _lastStates = states.ToArray();
         _table.SuspendLayout();
         try
         {
@@ -197,6 +232,8 @@ public sealed class PlayerCardUIManager
         int champion = state.Player.Value<int?>("championId") ?? 0;
         string puuid = state.Player.Value<string>("puuid") ?? "";
         var player = state.Info?.Player;
+        var displayInfo =
+            _filterCurrentChampion && state.Info != null ? state.Info.FilterByChampion(champion) : state.Info;
         string name = player?.GameName ?? (state.CanRetry ? "战绩读取失败" : "加载中…");
         card.SetPlayerInfo(
             name,
@@ -204,17 +241,17 @@ public sealed class PlayerCardUIManager
             player?.FlexRank ?? "",
             player?.Avatar!,
             player?.IsPublic ?? "",
-            state.Info?.MatchItems ?? new(),
+            displayInfo?.MatchItems ?? new(),
             player?.NameColor ?? Theme.Heading,
             sid,
             champion,
             puuid,
             player?.FullName
         );
-        if (state.Info != null)
+        if (displayInfo != null)
         {
-            card.SetRecentStatistics(state.Info);
-            card.ListViewControl.SmallImageList = state.Info.HeroIcons;
+            card.SetRecentStatistics(displayInfo, _filterCurrentChampion);
+            card.ListViewControl.SmallImageList = displayInfo.HeroIcons;
         }
         else
         {
@@ -222,12 +259,19 @@ public sealed class PlayerCardUIManager
             card.ListViewControl.SmallImageList = null;
         }
         string status = state.Status;
-        if (state.Info != null && state.Info.MatchItems.Count == 0 && status.Length == 0)
+        if (displayInfo != null && displayInfo.MatchItems.Count == 0 && status.Length == 0)
         {
-            status =
-                state.Player.Value<bool?>("__roomSelectionOnly") == true ? "客户端未提供玩家资料，战绩不可用"
-                : player?.GameName?.Contains("隐藏") == true ? "该玩家未公开战绩"
-                : "当前模式暂无战绩";
+            if (_filterCurrentChampion && state.Info!.MatchItems.Count > 0)
+            {
+                status = champion > 0 ? "近期战绩中未玩过当前英雄" : "尚未选择英雄，暂无法按当前英雄筛选";
+            }
+            else
+            {
+                status =
+                    state.Player.Value<bool?>("__roomSelectionOnly") == true ? "客户端未提供玩家资料，战绩不可用"
+                    : player?.GameName?.Contains("隐藏") == true ? "该玩家未公开战绩"
+                    : "当前模式暂无战绩";
+            }
         }
 
         card.SetHistoryLoadStatus(

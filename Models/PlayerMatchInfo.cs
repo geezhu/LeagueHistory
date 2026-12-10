@@ -60,10 +60,57 @@
         public bool IsRemake(int index) =>
             index < MatchItems.Count && MatchItems[index].ForeColor == MatchResult.RemakeColor
             || index < RecentMatches.Count && RecentMatches[index].GameEndedInEarlySurrender;
+
+        /// <summary>
+        /// Returns a view of this player's loaded history containing only games played on <paramref name="championId" />.
+        /// Shares <see cref="HeroIcons" /> and <see cref="Player" /> without mutating the source instance.
+        /// </summary>
+        public PlayerMatchInfo FilterByChampion(int championId)
+        {
+            var filtered = new PlayerMatchInfo
+            {
+                Player = Player,
+                HeroIcons = HeroIcons,
+                IsFromCache = IsFromCache,
+                PartyId = PartyId,
+                Behavior = Behavior,
+            };
+            if (championId <= 0)
+            {
+                return filtered;
+            }
+
+            for (int i = 0; i < RecentMatches.Count; i++)
+            {
+                if (RecentMatches[i].ChampionId != championId)
+                {
+                    continue;
+                }
+
+                filtered.RecentMatches.Add(RecentMatches[i]);
+                if (i < WinHistory.Count)
+                {
+                    filtered.WinHistory.Add(WinHistory[i]);
+                }
+
+                if (i < MatchItems.Count)
+                {
+                    filtered.MatchItems.Add(MatchItems[i]);
+                }
+
+                if (i < MatchKeys.Count)
+                {
+                    filtered.MatchKeys.Add(MatchKeys[i]);
+                }
+            }
+
+            return filtered;
+        }
     }
 
     public class MatchStat
     {
+        public int ChampionId { get; set; }
         public int Kills { get; set; }
         public int Deaths { get; set; }
         public int Assists { get; set; }
@@ -77,5 +124,8 @@
         public bool GameEndedInSurrender { get; set; }
         public bool GameEndedInEarlySurrender { get; set; }
         public int GameDurationMinutes { get; set; }
+
+        /// <summary>1-based rank of this player's champion damage within their team; null when unavailable.</summary>
+        public int? TeamDamageRank { get; set; }
     }
 }

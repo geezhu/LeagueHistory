@@ -44,6 +44,51 @@ internal static class PlayerTeamsLayout
         return label;
     }
 
+    /// <summary>
+    /// Puts a toggle button next to the game timer so every player card can switch between full and current-champion
+    /// statistics without refetching.
+    /// </summary>
+    public static CheckBox? AttachChampionFilter(TableLayoutPanel table, Action<bool> onChanged)
+    {
+        if (table.Parent is not Panel { Name: "PlayerTeamsSurface" } host)
+        {
+            return null;
+        }
+
+        var font = new Font("Microsoft YaHei UI", 9f);
+        var toggle = new CheckBox
+        {
+            Name = "RoomChampionFilterToggle",
+            Appearance = Appearance.Button,
+            Text = "仅看当前英雄",
+            TextAlign = ContentAlignment.MiddleCenter,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand,
+            Location = new Point(table.Left + 336, 11),
+            Size = new Size(124, 28),
+            Font = font,
+        };
+        toggle.Disposed += (_, _) => font.Dispose();
+        toggle.FlatAppearance.BorderSize = 1;
+
+        void ApplyStyle()
+        {
+            toggle.BackColor = toggle.Checked ? AccentColors.Fill : Color.White;
+            toggle.ForeColor = toggle.Checked ? Color.White : Theme.Ink;
+            toggle.FlatAppearance.BorderColor = toggle.Checked ? AccentColors.Fill : Color.FromArgb(203, 213, 225);
+        }
+
+        ApplyStyle();
+        toggle.CheckedChanged += (_, _) =>
+        {
+            ApplyStyle();
+            onChanged(toggle.Checked);
+        };
+        host.Controls.Add(toggle);
+        toggle.BringToFront();
+        return toggle;
+    }
+
     /// <summary>Puts the champion select portraits against the right edge of the same band as the timer.</summary>
     public static ChampSelectStrip? AttachChampSelect(
         TableLayoutPanel table,

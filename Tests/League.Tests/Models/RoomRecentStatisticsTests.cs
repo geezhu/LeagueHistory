@@ -12,12 +12,13 @@ namespace League.Tests.Models;
 /// </summary>
 public class RoomRecentStatisticsTests
 {
-    private static MatchStat Stat(int kills, int deaths, int assists) =>
+    private static MatchStat Stat(int kills, int deaths, int assists, int? teamDamageRank = null) =>
         new()
         {
             Kills = kills,
             Deaths = deaths,
             Assists = assists,
+            TeamDamageRank = teamDamageRank,
         };
 
     private static PlayerMatchInfo Info(MatchStat[] matches, bool[] wins) =>
@@ -209,5 +210,127 @@ public class RoomRecentStatisticsTests
 
         Assert.Equal(20, statistics.Games);
         Assert.Equal(50, statistics.WinRate.GetValueOrDefault(), 3);
+    }
+
+    // ---- the average team damage rank ----
+
+    [Fact]
+    public void From_TeamDamageRanks_AveragesNonNullRanks()
+    {
+        RoomRecentStatistics statistics = RoomRecentStatistics.From(
+            Info([Stat(1, 1, 1, 1), Stat(1, 1, 1, null), Stat(1, 1, 1, 4)], [])
+        );
+
+        Assert.Equal(2.5, statistics.AverageDamageRank.GetValueOrDefault(), 3);
+        Assert.Equal(2, statistics.DamageRankedGames);
+    }
+
+    [Fact]
+    public void From_ARemake_IsLeftOutOfTheAverageDamageRank()
+    {
+        var info = new PlayerMatchInfo
+        {
+            RecentMatches = [Stat(1, 1, 1, 2), Stat(0, 0, 0, 5)],
+            MatchItems = [Row(null), Row(null, remake: true)],
+        };
+
+        RoomRecentStatistics statistics = RoomRecentStatistics.From(info);
+
+        Assert.Equal(2, statistics.AverageDamageRank.GetValueOrDefault(), 3);
+        Assert.Equal(1, statistics.DamageRankedGames);
+    }
+
+    [Fact]
+    public void From_MoreThanTwentyGames_AveragesDamageRankOverTheFirstTwenty()
+    {
+        MatchStat[] matches = [.. Enumerable.Range(0, 20).Select(_ => Stat(1, 1, 1, 2)), Stat(1, 1, 1, 5)];
+
+        RoomRecentStatistics statistics = RoomRecentStatistics.From(Info(matches, []));
+
+        Assert.Equal(2, statistics.AverageDamageRank.GetValueOrDefault(), 3);
+        Assert.Equal(20, statistics.DamageRankedGames);
+    }
+
+    [Fact]
+    public void From_NoDamageRanks_ReportsNullAverageDamageRank()
+    {
+        RoomRecentStatistics statistics = RoomRecentStatistics.From(Info([Stat(1, 1, 1)], []));
+
+        Assert.Null(statistics.AverageDamageRank);
+        Assert.Equal(0, statistics.DamageRankedGames);
+    }
+
+    // ---- current champion filter ----
+
+    [Fact]
+    public void From_WithChampionFilter_ComputesStatsOnlyForMatchingChampion()
+    {
+        var ahri1 = Stat(8, 2, 4, 1);
+        ahri1.ChampionId = 103;
+        var lux = Stat(1, 9, 2, 5);
+        lux.ChampionId = 99;
+        var ahri2 = Stat(4, 2, 6, 3);
+        ahri2.ChampionId = 103;
+
+        var info = new PlayerMatchInfo
+        {
+            RecentMatches = [ahri1, lux, ahri2],
+            WinHistory = [true, false, false],
+            MatchItems = [Row(11), Row(3), Row(7)],
+            MatchKeys = ["1_100", "2_100", "3_100"],
+        };
+
+        RoomRecentStatistics statistics = RoomRecentStatistics.From(info, championId: 103);
+
+        Assert.Equal(2, statistics.Games);
+        Assert.Equal(50, statistics.WinRate.GetValueOrDefault(), 3);
+        Assert.Equal(9, statistics.AverageScore.GetValueOrDefault(), 3);
+        Assert.Equal(2, statistics.ScoredGames);
+        Assert.Equal(2, statistics.AverageDamageRank.GetValueOrDefault(), 3);
+        Assert.Equal(2, statistics.DamageRankedGames);
+        Assert.Equal(3, info.MatchItems.Count);
+    }
+
+    [Fact]
+    public void From_WithUnplayedChampion_ReportsEmptyStatistics()
+    {
+        var lux = Stat(5, 1, 5, 1);
+        lux.ChampionId = 99;
+        var info = new PlayerMatchInfo
+        {
+            RecentMatches = [lux],
+            WinHistory = [true],
+            MatchItems = [Row(10)],
+        };
+
+        RoomRecentStatistics statistics = RoomRecentStatistics.From(info, championId: 103);
+
+        Assert.Equal(0, statistics.Games);
+        Assert.Null(statistics.Kda);
+        Assert.Null(statistics.WinRate);
+        Assert.Null(statistics.AverageScore);
+        Assert.Null(statistics.AverageDamageRank);
+    }
+
+    [Fact]
+    public void FilterByChampion_WithZeroChampionId_ReturnsEmptyHistory()
+    {
+        var lux = Stat(5, 1, 5, 1);
+        lux.ChampionId = 99;
+        var info = new PlayerMatchInfo
+        {
+            RecentMatches = [lux],
+            WinHistory = [true],
+            MatchItems = [Row(10)],
+            MatchKeys = ["1_100"],
+        };
+
+        PlayerMatchInfo filtered = info.FilterByChampion(0);
+
+        Assert.Empty(filtered.RecentMatches);
+        Assert.Empty(filtered.WinHistory);
+        Assert.Empty(filtered.MatchItems);
+        Assert.Empty(filtered.MatchKeys);
+        Assert.Single(info.MatchItems);
     }
 }
