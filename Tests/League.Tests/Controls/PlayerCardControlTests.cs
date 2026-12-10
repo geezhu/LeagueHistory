@@ -19,7 +19,7 @@ public class PlayerCardControlTests
     private const int CardWidth = 360;
     private const int CardHeight = 480;
     private const int HostMargin = 20;
-    private const int HeaderHeight = 120;
+    private const int HeaderHeight = 140;
     private const int TwoLineRowHeight = 46;
     private const int SingleLineRowHeight = 30;
     private const int StatusStripHeight = 32;
@@ -639,6 +639,80 @@ public class PlayerCardControlTests
             Assert.Single(opened);
             Assert.Equal(99, opened[0].Id);
             Assert.Equal(450, opened[0].Tier.Queue);
+        });
+    }
+
+    [Theory]
+    [InlineData(1, 2, "友方伤排  1.5")]
+    [InlineData(4, 5, "友方伤排  4.5")]
+    [InlineData(2, 4, "友方伤排  3.0")]
+    public void SetRecentStatistics_TeamDamageRank_ShowsAverageRank(int firstRank, int secondRank, string expected)
+    {
+        UiHost.Run(host =>
+        {
+            var card = Card(host);
+            var info = new PlayerMatchInfo
+            {
+                RecentMatches =
+                [
+                    new()
+                    {
+                        Kills = 3,
+                        Deaths = 2,
+                        Assists = 4,
+                        TeamDamageRank = firstRank,
+                    },
+                    new()
+                    {
+                        Kills = 2,
+                        Deaths = 2,
+                        Assists = 3,
+                        TeamDamageRank = secondRank,
+                    },
+                ],
+                WinHistory = [true, false],
+            };
+
+            card.SetRecentStatistics(info);
+
+            var damageLine = Line(card, "友方伤排");
+            Assert.Equal(expected, damageLine.Text);
+            Assert.True(
+                damageLine.Top >= Line(card, "胜率").Bottom,
+                "Damage rank sits below the win rate without overlapping it."
+            );
+            Assert.True(
+                damageLine.Bottom <= card.SummaryPanel.Height - 42,
+                "Damage rank stays above the champion bar."
+            );
+        });
+    }
+
+    [Fact]
+    public void ClearRecentStatistics_ResetsTeamDamageRankToDash()
+    {
+        UiHost.Run(host =>
+        {
+            var card = Card(host);
+            card.SetRecentStatistics(
+                new PlayerMatchInfo
+                {
+                    RecentMatches =
+                    [
+                        new()
+                        {
+                            Kills = 3,
+                            Deaths = 1,
+                            Assists = 2,
+                            TeamDamageRank = 1,
+                        },
+                    ],
+                }
+            );
+
+            card.ClearRecentStatistics();
+
+            Assert.Equal("友方伤排  —", Line(card, "友方伤排").Text);
         });
     }
 

@@ -441,6 +441,74 @@ public class MatchDataParserTests
         Assert.Null(Assert.IsType<MatchMetadata>(history.MatchItems[0].Tag).Score);
     }
 
+    [Fact]
+    public async Task ParsePlayerMatchInfo_TeamDamageRank_RanksChampionDamageWithinOwnTeam()
+    {
+        var game = MatchWithTeamDamages(
+            20L,
+            selfDamage: 18000,
+            allyDamages: [25000, 12000, 8000],
+            enemyDamages: [50000]
+        );
+
+        PlayerMatchInfo history = await _parser.ParsePlayerMatchInfo(SelfPuuid, new JArray(game));
+
+        Assert.Equal(2, history.RecentMatches[0].TeamDamageRank);
+    }
+
+    [Fact]
+    public async Task ParsePlayerMatchInfo_TiedTeamDamage_SharesTheHigherRank()
+    {
+        var game = MatchWithTeamDamages(21L, selfDamage: 20000, allyDamages: [20000, 10000], enemyDamages: []);
+
+        PlayerMatchInfo history = await _parser.ParsePlayerMatchInfo(SelfPuuid, new JArray(game));
+
+        Assert.Equal(1, history.RecentMatches[0].TeamDamageRank);
+    }
+
+    [Fact]
+    public async Task ParsePlayerMatchInfo_SoloOrMissingDamage_LeavesTeamDamageRankNull()
+    {
+        var solo = MatchWithTeamDamages(22L, selfDamage: 15000, allyDamages: [], enemyDamages: [30000]);
+        var missing = Match(23L);
+
+        PlayerMatchInfo history = await _parser.ParsePlayerMatchInfo(SelfPuuid, new JArray(solo, missing));
+
+        Assert.Null(history.RecentMatches[0].TeamDamageRank);
+        Assert.Null(history.RecentMatches[1].TeamDamageRank);
+    }
+
+    private static JObject MatchWithTeamDamages(long gameId, int selfDamage, int[] allyDamages, int[] enemyDamages)
+    {
+        var game = Match(gameId);
+        var participants = (JArray)game["participants"]!;
+        participants[0]!["totalDamageDealtToChampions"] = selfDamage;
+        for (int i = 0; i < allyDamages.Length; i++)
+        {
+            participants.Add(
+                new JObject
+                {
+                    ["puuid"] = $"ally-{i}",
+                    ["teamId"] = 100,
+                    ["totalDamageDealtToChampions"] = allyDamages[i],
+                }
+            );
+        }
+        for (int i = 0; i < enemyDamages.Length; i++)
+        {
+            participants.Add(
+                new JObject
+                {
+                    ["puuid"] = $"enemy-{i}",
+                    ["teamId"] = 200,
+                    ["totalDamageDealtToChampions"] = enemyDamages[i],
+                }
+            );
+        }
+
+        return game;
+    }
+
     private static JArray History()
     {
         var remake = Match(2L, win: false);

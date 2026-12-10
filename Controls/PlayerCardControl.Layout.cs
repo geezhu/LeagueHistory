@@ -8,9 +8,9 @@ public partial class PlayerCardControl
     private Font _historyFigure = null!;
     private const int HistoryRowHeight = 34;
 
-    // Identity, score and win rate, then the champion bar; the ranks share the score and win rate lines, so every
-    // card keeps the same header whether its player is ranked or not.
-    private const int SummaryHeight = 120;
+    // Identity, score and win rate, team damage rank, then the champion bar; the ranks share the score and win rate
+    // lines, so every card keeps the same header whether its player is ranked or not.
+    private const int SummaryHeight = 140;
 
     private void ConfigureCardLayout()
     {
@@ -85,9 +85,11 @@ public partial class PlayerCardControl
         _statisticsTips = tips;
         _recentKda.SetBounds(72, 34, 150, 19);
         _recentWinRate.SetBounds(72, 54, 150, 19);
+        _recentDamageRank.SetBounds(10, 75, 180, 19);
         _recentKda.ForeColor = Theme.Ink;
         _recentWinRate.ForeColor = Theme.Ink;
-        SummaryPanel.Controls.AddRange(new Control[] { _recentKda, _recentWinRate });
+        _recentDamageRank.ForeColor = Theme.Ink;
+        SummaryPanel.Controls.AddRange(new Control[] { _recentKda, _recentWinRate, _recentDamageRank });
     }
 
     // The solo queue ends the score line and the flex queue the win rate line, so the line tells the queue apart and
@@ -109,6 +111,7 @@ public partial class PlayerCardControl
     private void ReflowSummaryPanel()
     {
         lblPlayerName.Width = lblPrivacyStatus.Width = Math.Max(20, SummaryPanel.Width - 82);
+        _recentDamageRank.Width = Math.Max(20, SummaryPanel.Width - 18);
         ReflowRanks();
     }
 
