@@ -416,6 +416,25 @@ public class RoomPlayerLoaderTests
     }
 
     [Fact]
+    public async Task ReloadAllAsync_LoadedPlayers_FetchesEveryPlayerAgain()
+    {
+        using var fixture = new LoaderFixture();
+        long generation = fixture.Reset();
+        await fixture.UpdateAsync(new[] { Player(1, 99), Player(2, 25) }, ally: true, generation);
+        await fixture.StartedAsync(1, 2);
+        fixture.Release(1);
+        fixture.Release(2);
+        await fixture.RenderedAsync(states => states.All(state => state.Info != null));
+
+        await fixture.ReloadAllAsync();
+        await fixture.RenderedAsync(states => states.All(state => state.Info != null));
+
+        Assert.Equal(new[] { 2, 2 }, new long[] { 1, 2 }.Select(fixture.Calls));
+        Assert.Same(fixture.Fetched(1), fixture.State(true, 1).Info);
+        Assert.Same(fixture.Fetched(2), fixture.State(true, 2).Info);
+    }
+
+    [Fact]
     public async Task UpdateTeamAsync_LeavingPlayer_CancelsItsRequest()
     {
         using var fixture = new LoaderFixture();
@@ -929,6 +948,8 @@ public class RoomPlayerLoaderTests
 
             return Bounded(completion.Task);
         }
+
+        public Task ReloadAllAsync() => _loader.ReloadAllAsync();
 
         public void Dispose() => _loader.Dispose();
 

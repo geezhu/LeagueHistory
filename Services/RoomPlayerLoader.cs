@@ -175,6 +175,58 @@ public sealed class RoomPlayerLoader : IDisposable
         return true;
     }
 
+    public async Task ReloadAllAsync()
+    {
+        long generation;
+        var replacements = new List<Entry>();
+        lock (_gate)
+        {
+            if (_disposed || _entries.Count == 0)
+            {
+                return;
+            }
+
+            generation = _generation;
+            foreach (var pair in _entries.ToArray())
+            {
+                Retire(pair.Value);
+                var replacement = new Entry
+                {
+                    State = pair.Value.State with
+                    {
+                        Info = null,
+                        Status = "正在刷新战绩…",
+                        CanRetry = false,
+                        Revision = ++_revision,
+                    },
+                };
+                _entries[pair.Key] = replacement;
+                replacements.Add(replacement);
+            }
+
+            _log.Report(generation, "reload-all", detail: $"players={replacements.Count}");
+        }
+
+        try
+        {
+            await RenderAsync(generation);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                foreach (var entry in replacements)
+                {
+                    if (IsCurrent(entry))
+                    {
+                        // Cancellation is owned by the entry and observed inside the worker, including cleanup.
+                        entry.Work = Task.Run(() => LoadAsync(entry), CancellationToken.None);
+                    }
+                }
+            }
+        }
+    }
+
     public async Task RetryAsync(string key, long generation)
     {
         Entry? replacement;

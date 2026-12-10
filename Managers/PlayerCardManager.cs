@@ -99,6 +99,23 @@ public sealed class PlayerCardManager : IDisposable
         return _loader.UpdateTeamAsync(snapshot, ally, generation);
     }
 
+    public async Task ReloadCurrentRoomAsync()
+    {
+        _matchQueryProcessor.ClearPlayerMatchCache();
+        try
+        {
+            await _loader.ReloadAllAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer room or a closed window cancelled the reload; its result is no longer wanted.
+        }
+        catch (Exception ex)
+        {
+            RoomLoadDiagnostics.Shared.Report(Generation, "reload-failed", detail: ex.GetType().Name);
+        }
+    }
+
     public Task ClearCardsAsync() => _uiManager.DispatchAsync(() => _uiManager.Render(Array.Empty<RoomPlayerState>()));
 
     public long BeginSession()

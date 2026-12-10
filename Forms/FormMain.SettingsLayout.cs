@@ -100,6 +100,10 @@ public partial class FormMain
             _appConfig.CardMatchHistoryCount = (int)historyCount.SelectedItem;
             _matchQueryProcessor?.SetMatchHistoryCount(_appConfig.CardMatchHistoryCount);
             SaveAppConfig();
+            if (_playerCardManager != null)
+            {
+                _ = _playerCardManager.ReloadCurrentRoomAsync();
+            }
         };
         // The designer's checkBoxFilterMode is an explanatory label, not a switch; its text becomes the note.
         checkBoxFilterMode.Dispose();

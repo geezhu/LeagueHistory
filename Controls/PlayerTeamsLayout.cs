@@ -89,6 +89,59 @@ internal static class PlayerTeamsLayout
         return toggle;
     }
 
+    /// <summary>
+    /// Puts a manual refresh button beside the champion filter so the user can force-reload all loaded room cards.
+    /// </summary>
+    public static Button? AttachRefreshButton(TableLayoutPanel table, Func<Task> onRefresh)
+    {
+        if (table.Parent is not Panel { Name: "PlayerTeamsSurface" } host)
+        {
+            return null;
+        }
+
+        var font = new Font("Microsoft YaHei UI", 9f);
+        var button = new Button
+        {
+            Name = "RoomRefreshButton",
+            Text = "刷新战绩",
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.White,
+            ForeColor = Theme.Ink,
+            Cursor = Cursors.Hand,
+            Location = new Point(table.Left + 468, 11),
+            Size = new Size(92, 28),
+            Font = font,
+        };
+        button.FlatAppearance.BorderSize = 1;
+        button.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+        button.Disposed += (_, _) => font.Dispose();
+        button.Click += async (_, _) =>
+        {
+            if (button.IsDisposed || !button.Enabled)
+            {
+                return;
+            }
+
+            button.Enabled = false;
+            button.Text = "刷新中…";
+            try
+            {
+                await onRefresh();
+            }
+            finally
+            {
+                if (!button.IsDisposed)
+                {
+                    button.Text = "刷新战绩";
+                    button.Enabled = true;
+                }
+            }
+        };
+        host.Controls.Add(button);
+        button.BringToFront();
+        return button;
+    }
+
     /// <summary>Puts the champion select portraits against the right edge of the same band as the timer.</summary>
     public static ChampSelectStrip? AttachChampSelect(
         TableLayoutPanel table,

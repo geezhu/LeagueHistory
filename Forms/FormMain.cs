@@ -134,6 +134,10 @@ namespace League
                 tableLayoutPanel1,
                 enabled => _playerCardManager._uiManager.SetFilterCurrentChampion(enabled)
             );
+            League.Controls.PlayerTeamsLayout.AttachRefreshButton(
+                tableLayoutPanel1,
+                () => _playerCardManager.ReloadCurrentRoomAsync()
+            );
             Disposed += (_, _) => _gameFlowWatcher?.GameTimer.Dispose();
             League.Controls.PlayerTeamsLayout.AttachChampSelect(
                 tableLayoutPanel1,
