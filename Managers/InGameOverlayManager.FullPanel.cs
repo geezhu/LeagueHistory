@@ -10,6 +10,7 @@ internal sealed partial class InGameOverlayManager
 {
     private InGameFullPanelForm? _fullPanel;
     private OverlayChampionDetailView? _detailView;
+    private OverlaySkillsStatsView? _skillsStatsView;
     private CancellationTokenSource? _detailCts;
     private int _selectedDetailSlot = -1;
     private LoadingPlayer? _selectedDetailPlayer;
@@ -50,6 +51,24 @@ internal sealed partial class InGameOverlayManager
         _detailView.RespawnMarkToggled += OnRespawnMarkToggled;
         _detailView.SendChampionRequested += OnSendSingleChampionRequested;
         _detailView.SearchFocusChanged += OnDetailSearchFocusChanged;
+        _skillsStatsView = new OverlaySkillsStatsView();
+        _skillsStatsView.AugmentUpserted += selection =>
+        {
+            _loadingOverlay?.UpsertAugmentSelection(selection);
+            PublishFullPanelState();
+        };
+        _skillsStatsView.AugmentRemoved += (playerKey, augment) =>
+        {
+            _loadingOverlay?.RemoveAugmentSelection(playerKey, augment);
+            PublishFullPanelState();
+        };
+        _skillsStatsView.UltimateHasteChanged += (playerKey, haste) =>
+        {
+            _loadingOverlay?.SetUltimateHaste(playerKey, haste);
+            PublishFullPanelState();
+        };
+        _detailView.SkillsHost.Controls.Clear();
+        _detailView.SkillsHost.Controls.Add(_skillsStatsView);
         _fullPanel.DetailHost.Controls.Add(_detailView);
 
         _fullPanel.CloseRequested += (_, _) =>
@@ -143,6 +162,7 @@ internal sealed partial class InGameOverlayManager
         _fullPanel.SetDetailTabVisible(true, ResolveSharedChampionName(player.ChampionId));
         _fullPanel.SelectTab(4);
         _detailView.ApplyContext(_sharedSnapshot, slot);
+        _skillsStatsView?.ApplyPlayer(_sharedSnapshot, player, EstimatedGameTime);
         _detailView.ApplyDetailPayload(null);
         _ = LoadDetailForPlayerAsync(player);
     }
@@ -256,6 +276,7 @@ internal sealed partial class InGameOverlayManager
         if (_detailView != null && _selectedDetailSlot >= 0)
         {
             _detailView.ApplyContext(_sharedSnapshot, _selectedDetailSlot);
+            _skillsStatsView?.ApplyPlayer(_sharedSnapshot, _selectedDetailPlayer, EstimatedGameTime);
         }
     }
 
