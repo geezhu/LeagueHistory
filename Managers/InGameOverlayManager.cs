@@ -913,7 +913,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _drawer.Dispose();
         _augmentOverlay.Dispose();
         _waveStrip.Dispose();
-        _fullPanel?.Dispose();
+        DisposeFullPanelResources();
     }
 
     [DllImport("user32.dll")]
