@@ -234,7 +234,22 @@ internal sealed partial class InGameOverlayManager
                 return (Array.Empty<InGameAugmentBadge>(), Size.Empty, "未看清海克斯卡片名称，请重试。");
             }
 
-            return (Array.Empty<InGameAugmentBadge>(), Size.Empty, "当前画面未检测到海克斯三选一卡片。");
+            // Fallback: read teammate / enemy augments shared in the bottom-left chat box.
+            var (allies, enemies) = BuildChatAugmentCandidates();
+            if (allies.Length > 0 || enemies.Length > 0)
+            {
+                var picks = await new AugmentChatReader(recognizer, matcher).ReadAsync(frame, allies, enemies, token);
+                if (picks.Count > 0)
+                {
+                    int added = _chatAugments.AddPicks(picks);
+                    string summary = added > 0
+                        ? $"已从聊天区识别 {picks.Count} 条海克斯（新增 {added} 条），可在浮窗点击发送。"
+                        : $"聊天区识别到 {picks.Count} 条海克斯（已在列表中）。";
+                    return (Array.Empty<InGameAugmentBadge>(), Size.Empty, summary);
+                }
+            }
+
+            return (Array.Empty<InGameAugmentBadge>(), Size.Empty, "未检测到海克斯三选一，聊天区也未识别到海克斯。");
         }
 
         _augmentLayout = read.Layout;
@@ -373,5 +388,32 @@ internal sealed partial class InGameOverlayManager
             bitmap.Dispose();
             return null;
         }
+    }
+
+    private (AugmentChatChampion[] Allies, AugmentChatChampion[] Enemies) BuildChatAugmentCandidates()
+    {
+        var roster = _sharedSnapshot.Roster;
+        if (roster == null)
+        {
+            return ([], []);
+        }
+
+        var slots = GameBarBridge.Slots(roster);
+        AugmentChatChampion[] SelectRange(int start) =>
+            slots
+                .Select((player, slot) => (player, slot))
+                .Skip(start)
+                .Take(5)
+                .Where(seat => seat.player?.ChampionId > 0)
+                .Select(seat => new AugmentChatChampion(
+                    seat.slot,
+                    seat.player!.ChampionId,
+                    _loadingOverlay?.ResolveChampionName(seat.player.ChampionId)
+                        ?? _resources.GetChampionById(seat.player.ChampionId)?.Name
+                        ?? $"英雄 {seat.player.ChampionId}"
+                ))
+                .ToArray();
+
+        return (SelectRange(0), SelectRange(5));
     }
 }

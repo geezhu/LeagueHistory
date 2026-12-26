@@ -104,4 +104,39 @@ public static class InGameOverlayLayout
         int top = Math.Clamp(mappedTop - badgeHeight - gap, 4, Math.Max(4, overlaySize.Height - badgeHeight - 4));
         return new Rectangle(left, top, badgeWidth, badgeHeight);
     }
+
+    public static Rectangle WaveStripPlacement(Rectangle gameBounds, Size stripSize, double relX, double relY)
+    {
+        if (gameBounds.Width <= 0 || gameBounds.Height <= 0 || stripSize.Width <= 0 || stripSize.Height <= 0)
+        {
+            return Rectangle.Empty;
+        }
+
+        int width = Math.Min(stripSize.Width, Math.Max(180, gameBounds.Width - Margin * 2));
+        int height = Math.Min(stripSize.Height, Math.Max(36, gameBounds.Height - Margin * 2));
+        int minLeft = gameBounds.Left + Margin;
+        int maxLeft = Math.Max(minLeft, gameBounds.Right - width - Margin);
+        int minTop = gameBounds.Top + Margin;
+        int maxTop = Math.Max(minTop, gameBounds.Bottom - height - Margin);
+
+        int centerX = gameBounds.Left + (int)Math.Round(gameBounds.Width * Math.Clamp(relX, 0, 1));
+        int topAnchor = gameBounds.Top + (int)Math.Round(gameBounds.Height * Math.Clamp(relY, 0, 1));
+        int left = Math.Clamp(centerX - width / 2, minLeft, maxLeft);
+        int top = Math.Clamp(topAnchor, minTop, maxTop);
+        return new Rectangle(left, top, width, height);
+    }
+
+    public static (double RelX, double RelY) RelativeStripPosition(Rectangle gameBounds, Rectangle stripBounds)
+    {
+        if (gameBounds.Width <= 0 || gameBounds.Height <= 0)
+        {
+            return (0.50, 0.02);
+        }
+
+        double centerX = stripBounds.Left + stripBounds.Width / 2.0;
+        return (
+            Math.Clamp((centerX - gameBounds.Left) / gameBounds.Width, 0.05, 0.95),
+            Math.Clamp((double)(stripBounds.Top - gameBounds.Top) / gameBounds.Height, 0.0, 0.95)
+        );
+    }
 }

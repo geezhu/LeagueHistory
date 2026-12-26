@@ -65,4 +65,18 @@ public sealed class InGameOverlayLayoutTests
             previous = badge;
         }
     }
+
+    [Fact]
+    public void WaveStripPlacement_TopCenterAnchor_ClampsInsideGameAndRoundTrips()
+    {
+        var game = new Rectangle(100, 40, 1920, 1080);
+        var stripSize = new Size(340, 110);
+
+        var placed = InGameOverlayLayout.WaveStripPlacement(game, stripSize, 0.50, 0.02);
+        var (relX, relY) = InGameOverlayLayout.RelativeStripPosition(game, placed);
+
+        Assert.True(game.Contains(placed));
+        Assert.InRange(relX, 0.48, 0.52);
+        Assert.InRange(relY, 0.01, 0.04);
+    }
 }

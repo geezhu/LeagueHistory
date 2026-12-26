@@ -27,6 +27,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
     private readonly InGameOverlayBallForm _ball = new();
     private readonly InGameOverlayDrawerForm _drawer = new();
     private readonly InGameAugmentOverlayForm _augmentOverlay = new();
+    private readonly InGameWaveStripForm _waveStrip = new();
     private readonly InGameAugmentWatcher _augmentWatcher = new();
     private readonly InGameSummonerTimers _summonerTimers = new();
     private readonly OverlayFullscreenGuard _fullscreenGuard = new();
@@ -86,6 +87,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _drawer.ClearTimersRequested += (_, _) => ClearSummonerTimers();
         _drawer.QuickChatRequested += (kind, scope) => _ = SendQuickChatAsync(kind, scope);
         _drawer.CloseRequested += (_, _) => CloseDrawer();
+        InitializeVoiceAndWaveStrip();
 
         _followTimer.Tick += (_, _) => SyncWindowVisibility();
         _liveTimer.Tick += (_, _) => _ = PollLiveAsync();
@@ -166,15 +168,20 @@ internal sealed partial class InGameOverlayManager : IDisposable
 
     private void RefreshCountdownView()
     {
-        if (_disposed || !_drawerOpen || _lastLiveSnapshot == null)
+        if (_disposed || _lastLiveSnapshot == null)
         {
             return;
         }
 
         double now = EstimatedGameTime;
-        if (_summonerTimers.HasActiveTimers(now))
+        if (_drawerOpen && _summonerTimers.HasActiveTimers(now))
         {
             RefreshEnemyRowsAndPublish(now);
+        }
+
+        if (WaveStripEnabled && _waveStrip.Visible)
+        {
+            PublishWaveStripState();
         }
     }
 
@@ -207,6 +214,13 @@ internal sealed partial class InGameOverlayManager : IDisposable
 
         bool hasTimers = _summonerTimers.HasActiveTimers(EstimatedGameTime);
         _drawer.ApplyState(_state, _augmentWatcher.HasActiveBadges, hasTimers);
+        _drawer.ApplyOverlayExtras(
+            WaveStripEnabled,
+            _voiceState,
+            _loadingOverlay?.CurrentSoundSettings ?? ControlSettings.Default,
+            _loadingOverlay?.RespawnSoundEnabled ?? true,
+            _chatAugments.Current
+        );
     }
 
     private async Task SendAugmentsToChatAsync()
@@ -402,6 +416,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
 
         SyncDrawerVisibility(gameBounds, _ball.IsDragging ? _ball.Bounds : ballRect);
         SyncAugmentOverlayVisibility(gameBounds);
+        SyncWaveStripVisibility(gameBounds);
     }
 
     private void SyncDrawerVisibility(Rectangle gameBounds, Rectangle ballRect)
@@ -469,7 +484,8 @@ internal sealed partial class InGameOverlayManager : IDisposable
         }
 
         return (_ball.IsHandleCreated && foreground == _ball.Handle)
-            || (_drawer.IsHandleCreated && foreground == _drawer.Handle);
+            || (_drawer.IsHandleCreated && foreground == _drawer.Handle)
+            || (_waveStrip.IsHandleCreated && foreground == _waveStrip.Handle);
     }
 
     private void HideAll()
@@ -487,6 +503,11 @@ internal sealed partial class InGameOverlayManager : IDisposable
         if (_augmentOverlay.Visible)
         {
             _augmentOverlay.Hide();
+        }
+
+        if (_waveStrip.Visible)
+        {
+            _waveStrip.Hide();
         }
     }
 
@@ -838,8 +859,11 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _drawerOpen = false;
         _augmentWatcher.Clear();
         _summonerTimers.Clear();
+        _chatAugments.Clear();
+        _voice.Cancel();
         _state = InGameOverlayDrawerState.Empty;
         PublishDrawerState();
+        PublishWaveStripState();
         HideAll();
     }
 
@@ -868,9 +892,11 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _life.Dispose();
         _live.Dispose();
         _aramMeta.Dispose();
+        _voice.Dispose();
         _ball.Dispose();
         _drawer.Dispose();
         _augmentOverlay.Dispose();
+        _waveStrip.Dispose();
     }
 
     [DllImport("user32.dll")]

@@ -1,4 +1,5 @@
 using League.Models;
+using League.Services;
 
 namespace League.Controls;
 
@@ -8,7 +9,7 @@ namespace League.Controls;
 public sealed class InGameOverlayDrawerForm : Form
 {
     public const int DrawerWidth = 314;
-    public const int DrawerHeight = 354;
+    public const int DrawerHeight = 396;
 
     private const int WsExToolWindow = 0x00000080;
     private const int WsExNoActivate = 0x08000000;
@@ -59,10 +60,44 @@ public sealed class InGameOverlayDrawerForm : Form
 
     // Tab 3: 发消息
     private readonly Button[] _scopeButtons = new Button[3];
+    private readonly Button _waveStripButton = CreateActionButton("兵线", HeaderSurface, MutedText, 44);
+    private readonly Button _fullPanelButton = CreateActionButton("面板", HeaderSurface, AccentText, 44);
+    private readonly Button _voiceButton = CreateActionButton("语音识别", CardSurface, PrimaryText, 74);
+    private readonly Button _voiceSendButton = CreateActionButton("发语音", AccentColors.Fill, Color.White, 56);
+    private readonly Label _voicePreview = new()
+    {
+        Dock = DockStyle.Fill,
+        TextAlign = ContentAlignment.MiddleLeft,
+        ForeColor = MutedText,
+        AutoEllipsis = true,
+        Padding = new Padding(4, 0, 4, 0),
+    };
+    private readonly Button _soundCannonButton = CreateActionButton("炮车音:关", CardSurface, MutedText, 68);
+    private readonly Button _soundEnemyButton = CreateActionButton("敌保命", CardSurface, AccentText, 52);
+    private readonly Button _soundAllyButton = CreateActionButton("我保命", CardSurface, MutedText, 52);
+    private readonly Button _soundSummonerButton = CreateActionButton("召音", CardSurface, AccentText, 44);
+    private readonly Button _soundRespawnButton = CreateActionButton("复音", CardSurface, AccentText, 44);
+    private readonly Panel _chatAugmentBar = new()
+    {
+        Dock = DockStyle.Bottom,
+        Height = 26,
+        BackColor = CardSurface,
+        Padding = new Padding(8, 2, 6, 2),
+        Visible = false,
+    };
+    private readonly Label _chatAugmentLabel = new()
+    {
+        Dock = DockStyle.Fill,
+        TextAlign = ContentAlignment.MiddleLeft,
+        ForeColor = GoldText,
+        AutoEllipsis = true,
+        Cursor = Cursors.Hand,
+    };
+    private readonly Button _chatAugmentSendButton = CreateActionButton("发聊天海克斯", AccentColors.Fill, Color.White, 86);
     private readonly Label _chatStatus = new()
     {
         Dock = DockStyle.Bottom,
-        Height = 34,
+        Height = 30,
         Padding = new Padding(10, 2, 10, 4),
         TextAlign = ContentAlignment.MiddleLeft,
         ForeColor = MutedText,
@@ -70,6 +105,8 @@ public sealed class InGameOverlayDrawerForm : Form
         AutoEllipsis = true,
     };
     private InGameQuickChatScope _chatScope = InGameQuickChatScope.Enemy;
+    private ControlSettings _soundSettings = ControlSettings.Default;
+    private bool _respawnSound = true;
 
     private readonly Font _uiFont;
     private string _renderedEnemyKey = string.Empty;
@@ -123,6 +160,20 @@ public sealed class InGameOverlayDrawerForm : Form
     public event EventHandler? ClearTimersRequested;
 
     public event Action<InGameQuickChatKind, InGameQuickChatScope>? QuickChatRequested;
+
+    public event EventHandler? ToggleWaveStripRequested;
+
+    public event EventHandler? ToggleFullPanelRequested;
+
+    public event EventHandler? VoiceToggleRequested;
+
+    public event EventHandler? VoiceSendRequested;
+
+    public event Action<ControlSettings, bool>? SoundSettingChanged;
+
+    public event EventHandler? ChatAugmentCycleRequested;
+
+    public event EventHandler? ChatAugmentSendRequested;
 
     public event EventHandler? CloseRequested;
 
@@ -201,6 +252,59 @@ public sealed class InGameOverlayDrawerForm : Form
         RenderEnemyTabs(state.Enemies);
     }
 
+    public void ApplyOverlayExtras(
+        bool waveStripVisible,
+        OverlayVoiceSnapshot voice,
+        ControlSettings soundSettings,
+        bool respawnSound,
+        ChatAugmentChampionEntry? chatAugment
+    )
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _soundSettings = soundSettings;
+        _respawnSound = respawnSound;
+
+        _waveStripButton.ForeColor = waveStripVisible ? GoldText : MutedText;
+        _voiceButton.Text = voice.Phase switch
+        {
+            OverlayVoicePhase.Preparing => "准备…",
+            OverlayVoicePhase.Listening => "停止录音",
+            OverlayVoicePhase.Recognizing => "识别中…",
+            OverlayVoicePhase.Ready => "重新录音",
+            _ => "语音识别",
+        };
+        _voiceButton.Enabled = voice.Phase != OverlayVoicePhase.Recognizing;
+        _voiceSendButton.Visible = voice.CanSend;
+        _voicePreview.ForeColor = voice.CanSend ? AccentText : MutedText;
+        _voicePreview.Text = !string.IsNullOrEmpty(voice.Text)
+            ? voice.Text
+            : (!string.IsNullOrEmpty(voice.Status) ? voice.Status : "离线中文语音，识别后点发语音");
+
+        _soundCannonButton.Text = soundSettings.CannonSound switch
+        {
+            CannonSoundModes.Next => "炮车:提前",
+            CannonSoundModes.Spawn => "炮车:出兵",
+            _ => "炮车:关",
+        };
+        _soundCannonButton.ForeColor = soundSettings.CannonSound == CannonSoundModes.Off ? MutedText : GoldText;
+        _soundEnemyButton.ForeColor = soundSettings.EnemySound ? AccentText : MutedText;
+        _soundAllyButton.ForeColor = soundSettings.AllySound ? AccentText : MutedText;
+        _soundSummonerButton.ForeColor = soundSettings.SummonerSound ? AccentText : MutedText;
+        _soundRespawnButton.ForeColor = respawnSound ? AccentText : MutedText;
+
+        _chatAugmentBar.Visible = chatAugment != null;
+        if (chatAugment != null)
+        {
+            string names = string.Join("、", chatAugment.Augments.Select(a => a.Name));
+            _chatAugmentLabel.Text = $"{chatAugment.DisplayPrefix}：{names}";
+            _chatAugmentSendButton.Text = chatAugment.HasUnsent ? "发聊天海克斯" : "重发海克斯";
+        }
+    }
+
     private Panel CreateHeader()
     {
         var header = new Panel
@@ -209,10 +313,20 @@ public sealed class InGameOverlayDrawerForm : Form
             Height = 30,
             BackColor = HeaderSurface,
         };
+        _waveStripButton.Dock = DockStyle.Right;
+        _waveStripButton.Height = 30;
+        _waveStripButton.FlatAppearance.BorderSize = 0;
+        _waveStripButton.Click += (_, _) => ToggleWaveStripRequested?.Invoke(this, EventArgs.Empty);
+
+        _fullPanelButton.Dock = DockStyle.Right;
+        _fullPanelButton.Height = 30;
+        _fullPanelButton.FlatAppearance.BorderSize = 0;
+        _fullPanelButton.Click += (_, _) => ToggleFullPanelRequested?.Invoke(this, EventArgs.Empty);
+
         var close = new Button
         {
             Dock = DockStyle.Right,
-            Width = 32,
+            Width = 30,
             Text = "×",
             FlatStyle = FlatStyle.Flat,
             ForeColor = MutedText,
@@ -222,6 +336,8 @@ public sealed class InGameOverlayDrawerForm : Form
         close.FlatAppearance.BorderSize = 0;
         close.Click += (_, _) => CloseRequested?.Invoke(this, EventArgs.Empty);
         header.Controls.Add(_title);
+        header.Controls.Add(_fullPanelButton);
+        header.Controls.Add(_waveStripButton);
         header.Controls.Add(close);
         return header;
     }
@@ -312,7 +428,15 @@ public sealed class InGameOverlayDrawerForm : Form
         statsContainer.Controls.Add(card);
 
         _scanStatus.Padding = new Padding(10, 2, 10, 0);
+        _chatAugmentLabel.Click += (_, _) => ChatAugmentCycleRequested?.Invoke(this, EventArgs.Empty);
+        _chatAugmentSendButton.Dock = DockStyle.Right;
+        _chatAugmentSendButton.Height = 22;
+        _chatAugmentSendButton.Click += (_, _) => ChatAugmentSendRequested?.Invoke(this, EventArgs.Empty);
+        _chatAugmentBar.Controls.Add(_chatAugmentLabel);
+        _chatAugmentBar.Controls.Add(_chatAugmentSendButton);
+
         page.Controls.Add(_augmentList);
+        page.Controls.Add(_chatAugmentBar);
         page.Controls.Add(_scanStatus);
         page.Controls.Add(statsContainer);
         page.Controls.Add(actions);
@@ -359,13 +483,82 @@ public sealed class InGameOverlayDrawerForm : Form
     private Panel CreateChatTab()
     {
         var page = new Panel { BackColor = Surface };
+        var voiceBar = CreateVoiceBar();
+        var soundBar = CreateSoundBar();
         var scopeBar = CreateChatScopeBar();
         var grid = CreateChatActionGrid();
         page.Controls.Add(grid);
         page.Controls.Add(scopeBar);
+        page.Controls.Add(voiceBar);
+        page.Controls.Add(soundBar);
         page.Controls.Add(_chatStatus);
         SelectChatScope(_chatScope);
         return page;
+    }
+
+    private Panel CreateVoiceBar()
+    {
+        var bar = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 30,
+            BackColor = HeaderSurface,
+            Padding = new Padding(8, 3, 8, 3),
+        };
+        _voiceButton.Dock = DockStyle.Left;
+        _voiceButton.Click += (_, _) => VoiceToggleRequested?.Invoke(this, EventArgs.Empty);
+        _voiceSendButton.Dock = DockStyle.Right;
+        _voiceSendButton.Visible = false;
+        _voiceSendButton.Click += (_, _) => VoiceSendRequested?.Invoke(this, EventArgs.Empty);
+        bar.Controls.Add(_voicePreview);
+        bar.Controls.Add(_voiceButton);
+        bar.Controls.Add(_voiceSendButton);
+        return bar;
+    }
+
+    private FlowLayoutPanel CreateSoundBar()
+    {
+        var bar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 30,
+            BackColor = Surface,
+            Padding = new Padding(8, 3, 8, 2),
+            WrapContents = false,
+        };
+        _soundCannonButton.Height = 23;
+        _soundEnemyButton.Height = 23;
+        _soundAllyButton.Height = 23;
+        _soundSummonerButton.Height = 23;
+        _soundRespawnButton.Height = 23;
+
+        _soundCannonButton.Click += (_, _) =>
+        {
+            string next = _soundSettings.CannonSound switch
+            {
+                CannonSoundModes.Off => CannonSoundModes.Next,
+                CannonSoundModes.Next => CannonSoundModes.Spawn,
+                _ => CannonSoundModes.Off,
+            };
+            SoundSettingChanged?.Invoke(_soundSettings with { CannonSound = next }, _respawnSound);
+        };
+        _soundEnemyButton.Click += (_, _) =>
+            SoundSettingChanged?.Invoke(_soundSettings with { EnemySound = !_soundSettings.EnemySound }, _respawnSound);
+        _soundAllyButton.Click += (_, _) =>
+            SoundSettingChanged?.Invoke(_soundSettings with { AllySound = !_soundSettings.AllySound }, _respawnSound);
+        _soundSummonerButton.Click += (_, _) =>
+            SoundSettingChanged?.Invoke(
+                _soundSettings with { SummonerSound = !_soundSettings.SummonerSound },
+                _respawnSound
+            );
+        _soundRespawnButton.Click += (_, _) => SoundSettingChanged?.Invoke(_soundSettings, !_respawnSound);
+
+        bar.Controls.Add(_soundCannonButton);
+        bar.Controls.Add(_soundEnemyButton);
+        bar.Controls.Add(_soundAllyButton);
+        bar.Controls.Add(_soundSummonerButton);
+        bar.Controls.Add(_soundRespawnButton);
+        return bar;
     }
 
     private FlowLayoutPanel CreateChatScopeBar()
