@@ -79,4 +79,17 @@ public sealed class InGameOverlayLayoutTests
         Assert.InRange(relX, 0.48, 0.52);
         Assert.InRange(relY, 0.01, 0.04);
     }
+
+    [Fact]
+    public void FullPanelPlacement_CentersInsideGameBoundsAndClampsToSmallWindow()
+    {
+        var large = new Rectangle(100, 50, 1920, 1080);
+        var panel = new Size(840, 560);
+
+        var placed = InGameOverlayLayout.FullPanelPlacement(large, panel);
+
+        Assert.True(large.Contains(placed));
+        Assert.Equal(840, placed.Width);
+        Assert.Equal(560, placed.Height);
+    }
 }

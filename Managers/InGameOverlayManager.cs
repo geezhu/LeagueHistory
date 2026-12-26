@@ -88,6 +88,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _drawer.QuickChatRequested += (kind, scope) => _ = SendQuickChatAsync(kind, scope);
         _drawer.CloseRequested += (_, _) => CloseDrawer();
         InitializeVoiceAndWaveStrip();
+        InitializeFullPanel();
 
         _followTimer.Tick += (_, _) => SyncWindowVisibility();
         _liveTimer.Tick += (_, _) => _ = PollLiveAsync();
@@ -182,6 +183,11 @@ internal sealed partial class InGameOverlayManager : IDisposable
         if (WaveStripEnabled && _waveStrip.Visible)
         {
             PublishWaveStripState();
+        }
+
+        if (_fullPanelOpen && _fullPanel is { Visible: true })
+        {
+            PublishFullPanelState();
         }
     }
 
@@ -417,6 +423,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
         SyncDrawerVisibility(gameBounds, _ball.IsDragging ? _ball.Bounds : ballRect);
         SyncAugmentOverlayVisibility(gameBounds);
         SyncWaveStripVisibility(gameBounds);
+        SyncFullPanelVisibility(gameBounds);
     }
 
     private void SyncDrawerVisibility(Rectangle gameBounds, Rectangle ballRect)
@@ -485,7 +492,8 @@ internal sealed partial class InGameOverlayManager : IDisposable
 
         return (_ball.IsHandleCreated && foreground == _ball.Handle)
             || (_drawer.IsHandleCreated && foreground == _drawer.Handle)
-            || (_waveStrip.IsHandleCreated && foreground == _waveStrip.Handle);
+            || (_waveStrip.IsHandleCreated && foreground == _waveStrip.Handle)
+            || (_fullPanel is { IsHandleCreated: true } && foreground == _fullPanel.Handle);
     }
 
     private void HideAll()
@@ -509,6 +517,11 @@ internal sealed partial class InGameOverlayManager : IDisposable
         {
             _waveStrip.Hide();
         }
+
+        if (_fullPanel is { Visible: true })
+        {
+            _fullPanel.Hide();
+        }
     }
 
     private void OnSharedSnapshotUpdated(OverlaySharedSnapshot snapshot)
@@ -528,6 +541,8 @@ internal sealed partial class InGameOverlayManager : IDisposable
         {
             ApplyLiveSnapshot(snapshot.LiveSnapshot);
         }
+
+        PublishFullPanelState();
     }
 
     private static string FormatControlSummary(ControlSkill[] skills) =>
@@ -857,6 +872,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _lastLiveSnapshot = null;
         _augmentLayout = null;
         _drawerOpen = false;
+        _fullPanelOpen = false;
         _augmentWatcher.Clear();
         _summonerTimers.Clear();
         _chatAugments.Clear();
@@ -897,6 +913,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _drawer.Dispose();
         _augmentOverlay.Dispose();
         _waveStrip.Dispose();
+        _fullPanel?.Dispose();
     }
 
     [DllImport("user32.dll")]

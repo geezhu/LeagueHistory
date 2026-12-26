@@ -139,4 +139,18 @@ public static class InGameOverlayLayout
             Math.Clamp((double)(stripBounds.Top - gameBounds.Top) / gameBounds.Height, 0.0, 0.95)
         );
     }
+
+    public static Rectangle FullPanelPlacement(Rectangle gameBounds, Size panelSize)
+    {
+        if (gameBounds.Width <= 0 || gameBounds.Height <= 0 || panelSize.Width <= 0 || panelSize.Height <= 0)
+        {
+            return Rectangle.Empty;
+        }
+
+        int width = Math.Min(panelSize.Width, Math.Max(480, gameBounds.Width - Margin * 4));
+        int height = Math.Min(panelSize.Height, Math.Max(360, gameBounds.Height - Margin * 4));
+        int left = gameBounds.Left + Math.Max(Margin, (gameBounds.Width - width) / 2);
+        int top = gameBounds.Top + Math.Max(Margin, (gameBounds.Height - height) / 2);
+        return new Rectangle(left, top, width, height);
+    }
 }
