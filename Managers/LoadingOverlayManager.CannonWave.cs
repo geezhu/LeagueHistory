@@ -12,7 +12,7 @@ internal sealed partial class LoadingOverlayManager
 
     private void AnnounceCannonWave(MinionWaveForecast? waves, double gameTime)
     {
-        string mode = UseGameBar ? _controlSettings.CannonSound : CannonSoundModes.Off;
+        string mode = OverlayDataEnabled ? _controlSettings.CannonSound : CannonSoundModes.Off;
         if (!_cannonAlerts.Update(waves?.Spawns, gameTime, mode))
         {
             return;

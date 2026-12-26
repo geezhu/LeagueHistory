@@ -133,6 +133,7 @@ internal sealed partial class LoadingOverlayManager
             if (timers != null && !_disposed && generation == _generation)
             {
                 _summonerTimers = timers;
+                _sharedOverrides.ReplaceAllySummonerTimers(timers);
             }
         }
         finally

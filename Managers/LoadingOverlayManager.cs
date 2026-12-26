@@ -93,6 +93,7 @@ internal sealed partial class LoadingOverlayManager : IDisposable
             PaintSnapshot();
         };
         _poll.Start();
+        LoadSoundSettingsFromConfig();
         ConfigureBackend();
     }
 
@@ -282,7 +283,7 @@ internal sealed partial class LoadingOverlayManager : IDisposable
 
     private async Task PollAsync()
     {
-        if (_busy || _disposed || !(_owner.GetAppConfig()?.EnableLoadingOverlay ?? true))
+        if (_busy || _disposed || !((_owner.GetAppConfig()?.EnableLoadingOverlay ?? true) || OverlayDataEnabled))
         {
             return;
         }
@@ -327,7 +328,7 @@ internal sealed partial class LoadingOverlayManager : IDisposable
             roster = source.Roster;
             liveSnapshot = source.Live;
             livePlayers = liveSnapshot?.Players.Length ?? 0;
-            if (_disposed || timeout.IsCancellationRequested || !(_owner.GetAppConfig()?.EnableLoadingOverlay ?? true))
+            if (_disposed || timeout.IsCancellationRequested || !((_owner.GetAppConfig()?.EnableLoadingOverlay ?? true) || OverlayDataEnabled))
             {
                 return;
             }
@@ -598,7 +599,7 @@ internal sealed partial class LoadingOverlayManager : IDisposable
 
     private void SchedulePaint()
     {
-        if (!_disposed && (_wanted || UseGameBar) && !_paint.Enabled)
+        if (!_disposed && (_wanted || UseGameBar || OverlayDataEnabled) && !_paint.Enabled)
         {
             _paint.Start();
         }
@@ -649,6 +650,11 @@ internal sealed partial class LoadingOverlayManager : IDisposable
         if (UseGameBar)
         {
             PublishGameBar();
+        }
+
+        if (OverlayDataEnabled)
+        {
+            PublishSharedSnapshot();
         }
 
         if (_window != null)

@@ -68,8 +68,17 @@ internal sealed partial class LoadingOverlayManager
             // A missing or half-written file keeps the last values; the widget rewrites it on every change.
             if (!_disposed && generation == _generation)
             {
-                _augmentSelections = selections ?? _augmentSelections;
-                _ultimateHaste = ultimateHaste ?? _ultimateHaste;
+                if (selections != null)
+                {
+                    _augmentSelections = selections;
+                    _sharedOverrides.ReplaceAugmentSelections(selections);
+                }
+
+                if (ultimateHaste != null)
+                {
+                    _ultimateHaste = ultimateHaste;
+                    _sharedOverrides.ReplaceUltimateHaste(ultimateHaste);
+                }
             }
         }
         finally

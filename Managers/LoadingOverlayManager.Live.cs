@@ -52,6 +52,8 @@ internal sealed partial class LoadingOverlayManager
         _survivalAlerts.Reset();
         _summonerAlerts.Reset();
         _summonerTimers = [];
+        _lastLiveSnapshot = null;
+        _sharedOverrides.Reset();
     }
 
     private int ItemValue(LiveMatchItem item) =>
@@ -64,6 +66,8 @@ internal sealed partial class LoadingOverlayManager
             // Keep the last scoreboard through a missed poll; a new match resets it in ApplyRoster.
             return;
         }
+
+        _lastLiveSnapshot = snapshot;
 
         // Hidden seats only have a live row of their own once the plugin has named them.
         var insight = LiveMatchInsight.Calculate(
@@ -95,7 +99,7 @@ internal sealed partial class LoadingOverlayManager
         _ = UpdateRespawnSoundsAsync(roster, snapshot, _generation);
         AnnounceCannonWave(waves, snapshot.Time);
         _ = ReadAugmentSelectionsAsync(_generation);
-        if (UseGameBar)
+        if (OverlayDataEnabled)
         {
             UpdateSurvivalSounds(roster, insight);
         }
@@ -121,10 +125,10 @@ internal sealed partial class LoadingOverlayManager
         _ = RefreshLivePanelAsync(roster, snapshot, insight, _generation);
     }
 
-    // Marks live in the Game Bar; the chimes play here because Windows mutes the widget's audio in the background.
+    // Marks live in Game Bar or the in-process floating overlay; chimes play here because Windows mutes UWP widgets in game.
     private async Task UpdateRespawnSoundsAsync(LoadingRoster roster, LiveMatchSnapshot snapshot, int generation)
     {
-        if (_readingMarks || _disposed || !UseGameBar)
+        if (_readingMarks || _disposed || !OverlayDataEnabled)
         {
             return;
         }
@@ -132,14 +136,31 @@ internal sealed partial class LoadingOverlayManager
         _readingMarks = true;
         try
         {
-            var marks = await _gameBar.ReadRespawnMarksAsync();
-            if (_disposed || generation != _generation)
+            int[] markedSlots;
+            bool soundEnabled;
+            long testCounter = -1;
+            if (UseGameBar)
             {
-                return;
+                var marks = await _gameBar.ReadRespawnMarksAsync();
+                if (_disposed || generation != _generation)
+                {
+                    return;
+                }
+
+                if (marks != null)
+                {
+                    _sharedOverrides.ReplaceRespawnMarks(marks.Slots);
+                    _respawnSoundEnabled = marks.Sound;
+                    testCounter = marks.Test;
+                }
             }
 
+            markedSlots = _sharedOverrides.RespawnMarkedSlots.ToArray();
+            soundEnabled = _respawnSoundEnabled;
+
             var slots = GameBarBridge.Slots(roster);
-            var states = (marks?.Slots ?? [])
+            var states = markedSlots
+                .Where(slot => slot is >= 0 and < 10)
                 .Select(slot => slots[slot])
                 .OfType<LoadingPlayer>()
                 .Select(player =>
@@ -149,7 +170,7 @@ internal sealed partial class LoadingOverlayManager
                 )
                 .OfType<RespawnMarkState>()
                 .ToArray();
-            _respawnSounds.Update(states, marks?.Sound ?? false, marks?.Test ?? -1);
+            _respawnSounds.Update(states, soundEnabled, testCounter);
         }
         finally
         {

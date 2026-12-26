@@ -29,6 +29,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
     private readonly InGameAugmentOverlayForm _augmentOverlay = new();
     private readonly InGameAugmentWatcher _augmentWatcher = new();
     private readonly InGameSummonerTimers _summonerTimers = new();
+    private readonly OverlayFullscreenGuard _fullscreenGuard = new();
     private readonly Dictionary<int, string> _controlSummaries = new();
     private readonly HashSet<int> _controlLoading = new();
     private readonly System.Windows.Forms.Timer _followTimer = new() { Interval = 300 };
@@ -37,6 +38,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
     private readonly System.Windows.Forms.Timer _timerTick = new() { Interval = 1000 };
     private readonly CancellationTokenSource _life = new();
 
+    private OverlaySharedSnapshot _sharedSnapshot = OverlaySharedSnapshot.Empty;
     private AugmentCardLayout? _augmentLayout;
     private ITextRecognizer? _recognizer;
     private bool _recognizerChecked;
@@ -93,6 +95,15 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _liveTimer.Start();
         _watchTimer.Start();
         _timerTick.Start();
+
+        if (_loadingOverlay != null)
+        {
+            _loadingOverlay.SharedSnapshotUpdated += OnSharedSnapshotUpdated;
+            if (_loadingOverlay.CurrentSharedSnapshot.Revision > 0)
+            {
+                OnSharedSnapshotUpdated(_loadingOverlay.CurrentSharedSnapshot);
+            }
+        }
     }
 
     private bool Enabled => _owner.GetAppConfig()?.EnableInGameOverlay ?? true;
@@ -360,6 +371,12 @@ internal sealed partial class InGameOverlayManager : IDisposable
             return;
         }
 
+        if (_fullscreenGuard.ShouldPause(Environment.TickCount64))
+        {
+            HideAll();
+            return;
+        }
+
         _lastGameBounds = gameBounds;
         var config = _owner.GetAppConfig();
         double relX = config?.InGameOverlayBallX ?? 0.96;
@@ -473,6 +490,30 @@ internal sealed partial class InGameOverlayManager : IDisposable
         }
     }
 
+    private void OnSharedSnapshotUpdated(OverlaySharedSnapshot snapshot)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _sharedSnapshot = snapshot;
+        foreach (var (championId, skills) in snapshot.Controls)
+        {
+            _controlSummaries[championId] = FormatControlSummary(skills);
+        }
+
+        if (snapshot.LiveSnapshot != null)
+        {
+            ApplyLiveSnapshot(snapshot.LiveSnapshot);
+        }
+    }
+
+    private static string FormatControlSummary(ControlSkill[] skills) =>
+        skills.Length == 0
+            ? string.Empty
+            : "控：" + string.Join(" / ", skills.Take(3).Select(s => $"{s.Key}{string.Join("·", s.Effects.Take(2))}"));
+
     private async Task PollLiveAsync()
     {
         if (_disposed || _pollingLive || !Enabled)
@@ -483,6 +524,13 @@ internal sealed partial class InGameOverlayManager : IDisposable
         if (GameWindowCapture.FindGameWindow() == IntPtr.Zero)
         {
             ResetMatchState();
+            return;
+        }
+
+        // Reuse LoadingOverlayManager's live snapshot when it is actively polling; only fall back to direct 2999
+        // polling when the shared snapshot has not delivered a live frame yet.
+        if (_loadingOverlay != null && _sharedSnapshot.LiveSnapshot != null)
+        {
             return;
         }
 
@@ -536,7 +584,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
             self.Kills is int k && self.Deaths is int d && self.Assists is int a ? $"{k}/{d}/{a}" : string.Empty;
         int gold = (int)Math.Round(snapshot.Active?.CurrentGold ?? 0);
 
-        var (cannonText, deathTimingText) = BuildTempoTexts(snapshot);
+        var (cannonText, deathTimingText) = BuildTempoTexts(snapshot, _sharedSnapshot.LiveState?.Waves);
         string nextItemText = BuildNextItemText(championId, self.Items);
         var enemies = BuildEnemyRows(snapshot, self.Team, snapshot.Time);
 
@@ -561,9 +609,12 @@ internal sealed partial class InGameOverlayManager : IDisposable
         PublishDrawerState();
     }
 
-    private static (string CannonText, string DeathTimingText) BuildTempoTexts(LiveMatchSnapshot snapshot)
+    private static (string CannonText, string DeathTimingText) BuildTempoTexts(
+        LiveMatchSnapshot snapshot,
+        MinionWaveForecast? sharedWaves = null
+    )
     {
-        var waves = MinionWaveForecaster.Calculate(snapshot, Environment.TickCount64);
+        var waves = sharedWaves ?? MinionWaveForecaster.Calculate(snapshot, Environment.TickCount64);
         if (waves == null)
         {
             return (string.Empty, string.Empty);
@@ -578,7 +629,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
         }
 
         string deathTimingText = string.Empty;
-        var timing = DeathTimingAdvisor.Evaluate(snapshot, waves, null);
+        var timing = waves.DeathAdvice ?? DeathTimingAdvisor.Evaluate(snapshot, waves, null);
         if (timing != null)
         {
             deathTimingText = timing.Verdict switch
@@ -800,6 +851,11 @@ internal sealed partial class InGameOverlayManager : IDisposable
         }
 
         _disposed = true;
+        if (_loadingOverlay != null)
+        {
+            _loadingOverlay.SharedSnapshotUpdated -= OnSharedSnapshotUpdated;
+        }
+
         _followTimer.Stop();
         _followTimer.Dispose();
         _liveTimer.Stop();

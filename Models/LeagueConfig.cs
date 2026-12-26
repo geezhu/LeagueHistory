@@ -9,6 +9,16 @@ namespace League.Models
         public bool EnableInGameOverlay { get; set; } = true;
         public double InGameOverlayBallX { get; set; } = 0.96;
         public double InGameOverlayBallY { get; set; } = 0.38;
+        public bool EnableInGameWaveStrip { get; set; } = false;
+        public double InGameWaveStripX { get; set; } = 0.50;
+        public double InGameWaveStripY { get; set; } = 0.02;
+        public bool InGameWaveStripCollapsed { get; set; } = false;
+        public int InGameWaveStripOpacity { get; set; } = 82;
+        public bool OverlayEnemySurvivalSound { get; set; } = true;
+        public bool OverlayAllySurvivalSound { get; set; } = false;
+        public bool OverlaySummonerSound { get; set; } = true;
+        public string OverlayCannonSound { get; set; } = "off";
+        public bool OverlayRespawnMarkSound { get; set; } = true;
         public bool EnableLoadingOverlay { get; set; } = true;
         public string LoadingOverlayBackend { get; set; } = "Desktop";
 
@@ -146,5 +156,10 @@ namespace League.Models
         /// 游戏开始时敌方出现这些英雄就发出提示音；为空即关闭。设置页整体替换列表而不原地修改，后台读取不会读到改了一半的列表。
         /// </summary>
         public List<int> AlertChampionIds { get; set; } = new();
+
+        /// <summary>
+        /// 自动更新源；为空表示不检查更新（默认）。支持预设仓库名（owner/repo）、GitHub 链接或 Releases API 地址。
+        /// </summary>
+        public string UpdateSource { get; set; } = string.Empty;
     }
 }
