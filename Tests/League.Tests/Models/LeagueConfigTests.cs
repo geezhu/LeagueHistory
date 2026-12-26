@@ -37,6 +37,12 @@ public class LeagueConfigTests
     }
 
     [Fact]
+    public void AFileWithoutUpdateSource_DisablesUpdatesByDefault()
+    {
+        Assert.Equal("", Read("{}").UpdateSource);
+    }
+
+    [Fact]
     public void AFileThatDoesNameThem_KeepsItsOwnValues()
     {
         LeagueConfig config = Read(

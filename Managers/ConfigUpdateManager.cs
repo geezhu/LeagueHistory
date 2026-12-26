@@ -19,6 +19,7 @@ namespace League.Managers
         private readonly FormMain _mainForm; // 新增：保存主窗体引用
         private readonly LcuSession _lcu;
         private readonly IGameResources _resources;
+        private readonly HttpClient _http;
 
         /// <summary>
         /// 增加超时时间（连接 + 整体）
@@ -39,11 +40,17 @@ namespace League.Managers
         private LeagueConfig? _config;
 
         // 修改构造函数（或加一个重载）
-        public ConfigUpdateManager(FormMain mainForm, LcuSession lcu, IGameResources resources)
+        public ConfigUpdateManager(
+            FormMain mainForm,
+            LcuSession lcu,
+            IGameResources resources,
+            HttpClient? httpClient = null
+        )
         {
             _mainForm = mainForm;
             _lcu = lcu;
             _resources = resources;
+            _http = httpClient ?? http;
         }
 
         static ConfigUpdateManager()
@@ -54,19 +61,33 @@ namespace League.Managers
 
         #region 版本更新管理
         /// <summary>
-        /// 程序启动时调用即可（你已经在 FormMain_Load 里调用了）
+        /// 按配置的更新源检查新版本；未配置更新源（默认）时不发起网络请求也不弹窗。
         /// </summary>
-        public async Task CheckForUpdates()
+        public Task CheckForUpdates() => CheckForUpdates(_config?.UpdateSource);
+
+        public async Task CheckForUpdates(string? updateSource)
         {
+            string? apiUrl = UpdateSources.ResolveLatestReleaseApiUrl(updateSource);
+            if (string.IsNullOrEmpty(apiUrl))
+            {
+                if (!string.IsNullOrWhiteSpace(updateSource))
+                {
+                    Services.AppLog.Shared.Warn(
+                        Services.LogCategory.Update,
+                        $"更新源格式无效，已跳过检查：{updateSource}"
+                    );
+                }
+
+                return;
+            }
+
             try
             {
                 string localVerStr = VersionInfo.GetLocalVersion();
                 var localVer = VersionInfo.Parse(localVerStr);
 
-                // 调用 GitHub API 获取 latest release
-                string json = await http.GetStringAsync(
-                    "https://api.github.com/repos/mizi6654/LeagueHistory/releases/latest"
-                );
+                // 调用更新源获取 latest release
+                string json = await _http.GetStringAsync(apiUrl);
 
                 var release = JObject.Parse(json);
 
@@ -78,7 +99,7 @@ namespace League.Managers
                 {
                     Services.AppLog.Shared.Info(
                         Services.LogCategory.Update,
-                        $"已是最新版本：本机 {localVerStr}，上游 {tag}"
+                        $"已是最新版本：本机 {localVerStr}，更新源 {tag}"
                     );
                     return;
                 }
@@ -90,7 +111,7 @@ namespace League.Managers
 
                 if (string.IsNullOrEmpty(zipUrl))
                 {
-                    Services.AppLog.Shared.Warn(Services.LogCategory.Update, $"上游 {tag} 没有 zip 发布包");
+                    Services.AppLog.Shared.Warn(Services.LogCategory.Update, $"更新源 {tag} 没有 zip 发布包");
                     MessageBox.Show(
                         "检测到新版本，但未找到 zip 下载地址，请手动更新。",
                         "更新提示",
@@ -112,7 +133,7 @@ namespace League.Managers
                     != DialogResult.Yes
                 )
                 {
-                    Services.AppLog.Shared.Info(Services.LogCategory.Update, $"发现上游 {tag}，用户选择不更新");
+                    Services.AppLog.Shared.Info(Services.LogCategory.Update, $"发现新版本 {tag}，用户选择不更新");
                     return;
                 }
 
@@ -267,7 +288,7 @@ namespace League.Managers
                 NoStore = true,
             };
 
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
             response.EnsureSuccessStatusCode();
 
             var totalBytes = response.Content.Headers.ContentLength.GetValueOrDefault(-1L);

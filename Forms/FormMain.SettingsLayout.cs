@@ -478,15 +478,147 @@ public partial class FormMain
 
     private void ConfigureAboutSettings(FlowLayoutPanel general)
     {
+        var (updatePresetRow, updateCustomRow) = CreateUpdateSourceRows();
         SettingsCard(
             general,
             "关于与交流",
             CreateVersionRow(),
+            updatePresetRow,
+            updateCustomRow,
             CreateDiagnosticsRow(),
             new SettingRow(label4.Text, null, lk_QQGroup),
             new SettingRow(label5.Text, null, lk_GitPro)
         );
         groupBox3.Dispose();
+    }
+
+    private (SettingRow PresetRow, SettingRow CustomRow) CreateUpdateSourceRows()
+    {
+        var preset = new ComboBox
+        {
+            Name = "UpdateSourcePreset",
+            AccessibleName = "更新源",
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Width = 220,
+        };
+        preset.Items.AddRange(
+            new object[]
+            {
+                "不更新（默认）",
+                $"本分支 ({Services.UpdateSources.ForkRepository})",
+                $"上游 ({Services.UpdateSources.UpstreamRepository})",
+                "自定义",
+            }
+        );
+
+        var custom = new TextBox
+        {
+            Name = "UpdateSourceCustom",
+            AccessibleName = "自定义更新源",
+            PlaceholderText = "owner/repo 或 GitHub 链接",
+            Width = 220,
+            BorderStyle = BorderStyle.FixedSingle,
+        };
+        var hint = new Label { Name = "UpdateSourceHint", Visible = false };
+
+        string currentSource = _appConfig?.UpdateSource ?? Services.UpdateSources.None;
+        var kind = Services.UpdateSources.Classify(currentSource);
+        preset.SelectedIndex = kind switch
+        {
+            Services.UpdateSourceKind.Fork => 1,
+            Services.UpdateSourceKind.Upstream => 2,
+            Services.UpdateSourceKind.Custom => 3,
+            _ => 0,
+        };
+        if (kind == Services.UpdateSourceKind.Custom)
+        {
+            custom.Text = currentSource;
+        }
+
+        var presetRow = new SettingRow("更新源", "默认不检查更新；设置后启动时按该源检查新版本并提示", preset);
+        var customRow = new SettingRow(
+            "自定义更新源",
+            "支持 owner/repo、GitHub 仓库链接或 https:// Releases API 地址",
+            custom
+        );
+        customRow.AddNote(hint);
+
+        void UpdateCustomHint(string text)
+        {
+            string trimmed = text.Trim();
+            bool invalid =
+                !string.IsNullOrEmpty(trimmed) && Services.UpdateSources.ResolveLatestReleaseApiUrl(trimmed) == null;
+            hint.Text = invalid ? "格式无效，请填写 owner/repo 或 https:// 链接（暂不生效）" : "";
+            hint.ForeColor = invalid ? Color.FromArgb(178, 92, 20) : Color.FromArgb(120, 136, 150);
+            hint.Visible = invalid;
+        }
+
+        void ApplyVisibility()
+        {
+            bool isCustom = preset.SelectedIndex == 3;
+            customRow.Visible = isCustom;
+            if (isCustom)
+            {
+                UpdateCustomHint(custom.Text);
+            }
+        }
+
+        void SaveSource(string value)
+        {
+            if (_appConfig == null)
+            {
+                return;
+            }
+
+            _appConfig.UpdateSource = value;
+            SaveAppConfig();
+        }
+
+        preset.SelectedIndexChanged += (_, _) =>
+        {
+            ApplyVisibility();
+            switch (preset.SelectedIndex)
+            {
+                case 0:
+                    SaveSource(Services.UpdateSources.None);
+                    break;
+                case 1:
+                    SaveSource(Services.UpdateSources.ForkRepository);
+                    break;
+                case 2:
+                    SaveSource(Services.UpdateSources.UpstreamRepository);
+                    break;
+                case 3:
+                    string trimmed = custom.Text.Trim();
+                    if (
+                        string.IsNullOrEmpty(trimmed)
+                        || Services.UpdateSources.ResolveLatestReleaseApiUrl(trimmed) != null
+                    )
+                    {
+                        SaveSource(trimmed);
+                    }
+
+                    break;
+            }
+        };
+
+        custom.TextChanged += (_, _) =>
+        {
+            if (preset.SelectedIndex != 3)
+            {
+                return;
+            }
+
+            UpdateCustomHint(custom.Text);
+            string trimmed = custom.Text.Trim();
+            if (string.IsNullOrEmpty(trimmed) || Services.UpdateSources.ResolveLatestReleaseApiUrl(trimmed) != null)
+            {
+                SaveSource(trimmed);
+            }
+        };
+
+        ApplyVisibility();
+        return (presetRow, customRow);
     }
 
     // 反馈问题时附上完整 commit，开发者可以对到确切的源码。

@@ -196,12 +196,6 @@ namespace League
         {
             try
             {
-                // 检查更新（不等待，避免阻塞UI）
-                if (_options.StartBackgroundServices)
-                {
-                    _ = _configUpdateManager.CheckForUpdates();
-                }
-
                 ConfigureRailIcons();
 
                 // 绑定事件
@@ -209,6 +203,12 @@ namespace League
 
                 // 读取配置
                 _appConfig = _configUpdateManager!.LoadConfig();
+
+                // 按配置的更新源检查更新（默认不更新；不等待，避免阻塞UI）
+                if (_options.StartBackgroundServices && !string.IsNullOrWhiteSpace(_appConfig.UpdateSource))
+                {
+                    _ = _configUpdateManager.CheckForUpdates(_appConfig.UpdateSource);
+                }
                 _hotkeyManager?.ApplyConfig(_appConfig);
                 ConfigureAramMetaSettings();
                 ConfigureSettingsLayout();

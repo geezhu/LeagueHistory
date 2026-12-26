@@ -351,6 +351,66 @@ public class FormMainSettingsTests : IDisposable
         });
     }
 
+    [Fact]
+    public void Load_UpdateSource_DefaultsToDisabledAndHidesCustomInput()
+    {
+        UiHost.Run(_ =>
+        {
+            using var main = Main();
+            Open(main, "功能辅助");
+
+            var preset = Find<ComboBox>(main, "UpdateSourcePreset");
+            var custom = Find<TextBox>(main, "UpdateSourceCustom");
+
+            Assert.Equal(0, preset.SelectedIndex);
+            Assert.Equal("", main.GetAppConfig().UpdateSource);
+            Assert.False(custom.Visible);
+        });
+    }
+
+    [Fact]
+    public void UpdateSource_PresetChanged_SavesForkUpstreamAndNone()
+    {
+        UiHost.Run(_ =>
+        {
+            using var main = Main();
+            var preset = Find<ComboBox>(main, "UpdateSourcePreset");
+
+            preset.SelectedIndex = 1;
+            Assert.Equal(UpdateSources.ForkRepository, main.GetAppConfig().UpdateSource);
+
+            preset.SelectedIndex = 2;
+            Assert.Equal(UpdateSources.UpstreamRepository, main.GetAppConfig().UpdateSource);
+
+            preset.SelectedIndex = 0;
+            Assert.Equal(UpdateSources.None, main.GetAppConfig().UpdateSource);
+        });
+    }
+
+    [Fact]
+    public void UpdateSource_CustomChosen_ShowsInputValidatesAndSaves()
+    {
+        UiHost.Run(_ =>
+        {
+            using var main = Main();
+            Open(main, "功能辅助");
+            var preset = Find<ComboBox>(main, "UpdateSourcePreset");
+            var custom = Find<TextBox>(main, "UpdateSourceCustom");
+            var hint = Find<Label>(main, "UpdateSourceHint");
+
+            preset.SelectedIndex = 3;
+            Assert.True(custom.Visible);
+
+            custom.Text = "not-a-valid-source";
+            Assert.True(hint.Visible);
+            Assert.Equal("", main.GetAppConfig().UpdateSource);
+
+            custom.Text = "someone/LeagueHistory";
+            Assert.False(hint.Visible);
+            Assert.Equal("someone/LeagueHistory", main.GetAppConfig().UpdateSource);
+        });
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
