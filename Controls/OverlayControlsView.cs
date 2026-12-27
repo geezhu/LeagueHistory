@@ -78,9 +78,6 @@ public sealed class OverlayControlsView : UserControl
         _toolbar.Controls.Add(sendEnemyControls);
         _toolbar.Controls.Add(sendEnemyHard);
         _toolbar.Controls.Add(sendAllyControls);
-        _toolbar.Controls.Add(_enemySoundBtn);
-        _toolbar.Controls.Add(_allySoundBtn);
-        _toolbar.Controls.Add(_summonerSoundBtn);
 
         Controls.Add(_list);
         Controls.Add(_toolbar);

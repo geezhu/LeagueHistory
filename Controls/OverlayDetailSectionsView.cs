@@ -190,7 +190,7 @@ public sealed class OverlayDetailSectionsView : UserControl
         {
             var grid = new FlowLayoutPanel
             {
-                Width = 776,
+                Width = 548,
                 AutoSize = true,
                 WrapContents = true,
                 BackColor = Surface,
@@ -282,7 +282,7 @@ public sealed class OverlayDetailSectionsView : UserControl
         int height = string.IsNullOrWhiteSpace(desc) ? 44 : 62;
         var card = new Panel
         {
-            Width = 776,
+            Width = 548,
             Height = height,
             BackColor = CardSurface,
             Margin = new Padding(0, 2, 0, 3),
@@ -406,7 +406,7 @@ public sealed class OverlayDetailSectionsView : UserControl
     private static Label CreateHeading(string text, Color color) =>
         new()
         {
-            Width = 776,
+            Width = 548,
             Height = 22,
             Text = text,
             ForeColor = color,
@@ -417,7 +417,7 @@ public sealed class OverlayDetailSectionsView : UserControl
     private static Label CreateSubNote(string text) =>
         new()
         {
-            Width = 776,
+            Width = 548,
             Height = 18,
             Text = text,
             ForeColor = MutedText,

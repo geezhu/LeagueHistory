@@ -1,18 +1,18 @@
-using System.Globalization;
 using League.Models;
 using League.Services;
 
 namespace League.Controls;
 
 /// <summary>
-/// 5v5 tactical roster view for the full in-game overlay panel, displaying team summaries,
-/// enemy respawn countdowns, player cards, party markers, mastery, death streaks, and ally summoner timers.
+/// Compact single-column 10-player roster list (我方 5 + 对方 5) for the left master pane
+/// of <see cref="InGameFullPanelForm"/>. Clicking any player immediately updates the right detail pane.
 /// </summary>
 public sealed class OverlayRosterView : UserControl
 {
     private static readonly Color Surface = Color.FromArgb(8, 29, 40);
     private static readonly Color CardSurface = Color.FromArgb(14, 42, 54);
-    private static readonly Color MarkedCardSurface = Color.FromArgb(46, 40, 20);
+    private static readonly Color SelectedSurface = Color.FromArgb(24, 68, 86);
+    private static readonly Color MarkedSurface = Color.FromArgb(46, 40, 20);
     private static readonly Color BorderColor = Color.FromArgb(52, 98, 114);
     private static readonly Color PrimaryText = Color.FromArgb(232, 240, 244);
     private static readonly Color MutedText = Color.FromArgb(156, 182, 192);
@@ -21,29 +21,31 @@ public sealed class OverlayRosterView : UserControl
     private static readonly Color EnemyAccent = Color.FromArgb(243, 179, 126);
     private static readonly Color DangerText = Color.FromArgb(255, 138, 122);
 
-    private readonly Label _allyHeader = CreateHeaderLabel("我方", AllyAccent);
-    private readonly Label _enemyHeader = CreateHeaderLabel("对方", EnemyAccent);
+    private readonly Label _allyHeader = CreateTeamHeader("我方", AllyAccent);
+    private readonly Label _enemyHeader = CreateTeamHeader("对方", EnemyAccent);
     private readonly Label _respawnBanner = new()
     {
         Dock = DockStyle.Top,
-        Height = 22,
+        Height = 20,
         ForeColor = DangerText,
         BackColor = Surface,
-        Padding = new Padding(8, 2, 8, 0),
+        Padding = new Padding(6, 2, 6, 0),
         AutoEllipsis = true,
         Visible = false,
     };
-    private readonly TableLayoutPanel _grid = new()
+    private readonly FlowLayoutPanel _list = new()
     {
         Dock = DockStyle.Fill,
-        ColumnCount = 2,
-        RowCount = 5,
+        FlowDirection = FlowDirection.TopDown,
+        WrapContents = false,
+        AutoScroll = true,
         BackColor = Surface,
-        Padding = new Padding(6, 2, 6, 4),
+        Padding = new Padding(4, 2, 4, 4),
     };
     private readonly CardSlot[] _slots = new CardSlot[10];
     private readonly ToolTip _tips = new() { ShowAlways = true };
     private readonly Func<int, string> _championName;
+    private int _selectedSlot = -1;
 
     public OverlayRosterView(Func<int, string> championName)
     {
@@ -53,37 +55,22 @@ public sealed class OverlayRosterView : UserControl
         ForeColor = PrimaryText;
         DoubleBuffered = true;
 
-        var header = new TableLayoutPanel
+        _list.Controls.Add(_allyHeader);
+        for (int i = 0; i < 5; i++)
         {
-            Dock = DockStyle.Top,
-            Height = 26,
-            ColumnCount = 2,
-            RowCount = 1,
-            BackColor = Surface,
-            Padding = new Padding(6, 2, 6, 0),
-        };
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-        header.Controls.Add(_allyHeader, 0, 0);
-        header.Controls.Add(_enemyHeader, 1, 0);
-
-        _grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-        _grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-        for (int r = 0; r < 5; r++)
-        {
-            _grid.RowStyles.Add(new RowStyle(SizeType.Percent, 20f));
+            _slots[i] = CreateCardSlot(i);
+            _list.Controls.Add(_slots[i].Root);
         }
 
-        for (int i = 0; i < 10; i++)
+        _list.Controls.Add(_enemyHeader);
+        for (int i = 5; i < 10; i++)
         {
-            var card = CreateCardSlot(i);
-            _slots[i] = card;
-            _grid.Controls.Add(card.Root, i / 5, i % 5);
+            _slots[i] = CreateCardSlot(i);
+            _list.Controls.Add(_slots[i].Root);
         }
 
-        Controls.Add(_grid);
+        Controls.Add(_list);
         Controls.Add(_respawnBanner);
-        Controls.Add(header);
     }
 
     public event Action<int, LoadingPlayer>? PlayerSelected;
@@ -92,19 +79,19 @@ public sealed class OverlayRosterView : UserControl
 
     public event Action<string, int>? AllySummonerRightClicked;
 
-    public void ApplySnapshot(OverlaySharedSnapshot snapshot, double gameTime)
+    public void ApplySnapshot(OverlaySharedSnapshot snapshot, double gameTime, int selectedSlot = -1)
     {
         if (IsDisposed)
         {
             return;
         }
 
-        var roster = snapshot.Roster;
-        var seats = GameBarBridge.Slots(roster);
+        _selectedSlot = selectedSlot;
+        var seats = GameBarBridge.Slots(snapshot.Roster);
         UpdateTeamHeaders(snapshot);
         UpdateRespawnBanner(snapshot, seats);
 
-        SuspendLayout();
+        _list.SuspendLayout();
         try
         {
             for (int i = 0; i < 10; i++)
@@ -114,7 +101,7 @@ public sealed class OverlayRosterView : UserControl
         }
         finally
         {
-            ResumeLayout();
+            _list.ResumeLayout();
         }
     }
 
@@ -129,9 +116,9 @@ public sealed class OverlayRosterView : UserControl
         }
 
         int diff = insight.GoldLead;
-        string lead = diff == 0 ? "经济持平" : (diff > 0 ? $"领先 +{diff:N0}" : $"落后 {diff:N0}");
-        _allyHeader.Text = $"我方  击杀 {insight.Own.Kills} · 装备 {insight.Own.ItemGold:N0} · {lead}";
-        _enemyHeader.Text = $"对方  击杀 {insight.Enemy.Kills} · 装备 {insight.Enemy.ItemGold:N0}";
+        string lead = diff == 0 ? "持平" : (diff > 0 ? $"+{diff:N0}" : $"{diff:N0}");
+        _allyHeader.Text = $"我方  {insight.Own.Kills}杀 · {insight.Own.ItemGold:N0}金 ({lead})";
+        _enemyHeader.Text = $"对方  {insight.Enemy.Kills}杀 · {insight.Enemy.ItemGold:N0}金";
     }
 
     private void UpdateRespawnBanner(OverlaySharedSnapshot snapshot, LoadingPlayer?[] seats)
@@ -156,7 +143,7 @@ public sealed class OverlayRosterView : UserControl
         _respawnBanner.Visible = deadEnemies.Count > 0;
         if (deadEnemies.Count > 0)
         {
-            _respawnBanner.Text = "敌方阵亡复活：" + string.Join(" · ", deadEnemies);
+            _respawnBanner.Text = "敌复活：" + string.Join(" · ", deadEnemies);
         }
     }
 
@@ -169,6 +156,8 @@ public sealed class OverlayRosterView : UserControl
     )
     {
         slot.Player = player;
+        bool selected = index == _selectedSlot;
+        bool marked = snapshot.RespawnMarkedSlots.Contains(index);
         if (player == null)
         {
             slot.Root.BackColor = CardSurface;
@@ -176,13 +165,14 @@ public sealed class OverlayRosterView : UserControl
             slot.Icon.Image = null;
             slot.Headline.Text = "空缺位置";
             slot.Subline.Text = string.Empty;
-            slot.Metrics.Text = string.Empty;
             SetSummonerButtons(slot, null, false, gameTime);
             return;
         }
 
-        bool marked = snapshot.RespawnMarkedSlots.Contains(index);
-        slot.Root.BackColor = marked ? MarkedCardSurface : CardSurface;
+        slot.Root.BackColor =
+            selected ? SelectedSurface
+            : marked ? MarkedSurface
+            : CardSurface;
         slot.Icon.Image = snapshot.Icons.GetValueOrDefault(player.ChampionId);
 
         var party = snapshot.Parties.GetValueOrDefault(player.Key);
@@ -190,44 +180,31 @@ public sealed class OverlayRosterView : UserControl
 
         var tier = snapshot.Ranks.GetValueOrDefault(player.Key);
         string champ = _championName(player.ChampionId);
-        string tierText = tier != null && !string.IsNullOrWhiteSpace(tier.Tier) ? $" [{tier.Tier}]" : string.Empty;
-        string markText = marked ? "★ " : string.Empty;
-        slot.Headline.Text = $"{markText}{champ}{tierText}";
+        string tierTag = tier != null && !string.IsNullOrWhiteSpace(tier.Tier) ? $" {tier.Tier}" : string.Empty;
+        string markTag = marked ? "★" : string.Empty;
+        string partyTag = party != null ? $"[{party.Size}排]" : string.Empty;
+        slot.Headline.Text = $"{markTag}{champ}{tierTag} {partyTag}".Trim();
         slot.Headline.ForeColor = player.Self ? GoldText : PrimaryText;
 
-        string partyBadge = party != null ? $"[{party.Size}排] " : string.Empty;
-        var mastery = snapshot.Masteries.GetValueOrDefault(player.Key);
-        string masteryText = mastery is { Level: > 0 } ? $" · 熟Lv{mastery.Level}" : string.Empty;
-        slot.Subline.Text = $"{partyBadge}{player.Name}{masteryText}";
+        slot.Subline.Text = BuildCompactSubline(player, snapshot);
         slot.Subline.ForeColor = party != null ? Color.FromArgb((int)(0xFF000000 | party.Color)) : MutedText;
 
-        slot.Metrics.Text = BuildMetricsLine(player, tier, snapshot);
         var summoners = snapshot.LiveState?.Summoners.GetValueOrDefault(player.Key);
         SetSummonerButtons(slot, summoners, index < 5, gameTime);
     }
 
-    private string BuildMetricsLine(LoadingPlayer player, PlayerChampionTier? tier, OverlaySharedSnapshot snapshot)
+    private static string BuildCompactSubline(LoadingPlayer player, OverlaySharedSnapshot snapshot)
     {
-        var parts = new List<string>(4);
-        if (tier != null && !string.IsNullOrWhiteSpace(tier.Rate))
-        {
-            parts.Add(tier.Rate);
-        }
-
+        var parts = new List<string>(3) { player.Name };
         if (snapshot.LiveState?.Insight.Players.TryGetValue(player.Key, out var live) == true)
         {
             if (live.Respawn > 0.5)
             {
-                parts.Add($"复活{Math.Ceiling(live.Respawn):0}s");
+                parts.Add($"复{Math.Ceiling(live.Respawn):0}s");
             }
-            else if (live.KillParticipation is double kp)
+            else if (live.ItemGold > 0)
             {
-                parts.Add($"参团{kp:P0}");
-            }
-
-            if (live.ItemGold > 0)
-            {
-                parts.Add($"{live.ItemGold:N0}金");
+                parts.Add($"{live.ItemGold / 1000.0:0.0}k");
             }
         }
 
@@ -236,7 +213,7 @@ public sealed class OverlayRosterView : UserControl
             parts.Add($"连死{streak.Current ?? 0}/{streak.Highest}");
         }
 
-        return parts.Count > 0 ? string.Join(" · ", parts) : "点击查看英雄详情与战绩";
+        return string.Join(" · ", parts);
     }
 
     private void SetSummonerButtons(CardSlot slot, PlayerSummoner[]? summoners, bool isAlly, double gameTime)
@@ -256,8 +233,7 @@ public sealed class OverlayRosterView : UserControl
             string shortName = ShortSpellName(spell.Spell.Name);
             if (isAlly && spell.ReadyAt is double readyAt && readyAt > gameTime + 0.5)
             {
-                int rem = (int)Math.Ceiling(readyAt - gameTime);
-                btn.Text = $"{shortName}\n{rem}s";
+                btn.Text = $"{Math.Ceiling(readyAt - gameTime):0}";
                 btn.BackColor = Color.FromArgb(148, 86, 16);
                 btn.ForeColor = Color.White;
             }
@@ -270,51 +246,48 @@ public sealed class OverlayRosterView : UserControl
 
             _tips.SetToolTip(
                 btn,
-                isAlly
-                    ? $"{spell.Spell.Name}（左键计时/取消，右键发送到聊天）"
-                    : $"{spell.Spell.Name}（敌方技能仅展示）"
+                isAlly ? $"{spell.Spell.Name}（左键计时，右键发聊天）" : $"{spell.Spell.Name}（仅展示）"
             );
         }
     }
 
     private static string ShortSpellName(string name) =>
-        string.IsNullOrWhiteSpace(name) ? "技能" : (name.Length > 2 ? name[..2] : name);
+        string.IsNullOrWhiteSpace(name) ? "技" : (name.Length > 1 ? name[..1] : name);
 
     private CardSlot CreateCardSlot(int index)
     {
         var root = new Panel
         {
-            Dock = DockStyle.Fill,
+            Width = 246,
+            Height = 38,
             BackColor = CardSurface,
-            Margin = new Padding(3),
-            Padding = new Padding(0, 3, 4, 3),
+            Margin = new Padding(0, 1, 0, 2),
+            Padding = new Padding(0, 2, 3, 2),
             Cursor = Cursors.Hand,
         };
         var stripe = new Panel
         {
             Dock = DockStyle.Left,
-            Width = 4,
+            Width = 3,
             BackColor = BorderColor,
         };
         var icon = new PictureBox
         {
             Dock = DockStyle.Left,
-            Width = 42,
+            Width = 32,
             SizeMode = PictureBoxSizeMode.Zoom,
-            Margin = new Padding(4),
+            Margin = new Padding(2),
             Cursor = Cursors.Hand,
         };
         var spellHost = CreateSpellHost(index, out var spells);
         var textPanel = new Panel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(6, 1, 2, 1),
+            Padding = new Padding(4, 0, 2, 0),
             Cursor = Cursors.Hand,
         };
-        var headline = CreateCardLabel(19, PrimaryText, DockStyle.Top);
-        var subline = CreateCardLabel(17, MutedText, DockStyle.Top);
-        var metrics = CreateCardLabel(0, Color.FromArgb(124, 178, 186), DockStyle.Fill);
-        textPanel.Controls.Add(metrics);
+        var headline = CreateCardLabel(18, PrimaryText, DockStyle.Top);
+        var subline = CreateCardLabel(16, MutedText, DockStyle.Fill);
         textPanel.Controls.Add(subline);
         textPanel.Controls.Add(headline);
 
@@ -336,8 +309,7 @@ public sealed class OverlayRosterView : UserControl
         textPanel.Click += Select;
         headline.Click += Select;
         subline.Click += Select;
-        metrics.Click += Select;
-        return new CardSlot(root, stripe, icon, headline, subline, metrics, spells);
+        return new CardSlot(root, stripe, icon, headline, subline, spells);
     }
 
     private FlowLayoutPanel CreateSpellHost(int index, out Button[] spells)
@@ -345,11 +317,11 @@ public sealed class OverlayRosterView : UserControl
         var spellHost = new FlowLayoutPanel
         {
             Dock = DockStyle.Right,
-            Width = 82,
+            Width = 52,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
             BackColor = Color.Transparent,
-            Padding = new Padding(2, 6, 0, 0),
+            Padding = new Padding(0, 4, 0, 0),
         };
         spells = new Button[2];
         for (int s = 0; s < 2; s++)
@@ -357,12 +329,12 @@ public sealed class OverlayRosterView : UserControl
             int spellSlot = s;
             var btn = new Button
             {
-                Width = 36,
-                Height = 36,
+                Width = 24,
+                Height = 24,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Microsoft YaHei UI", 7.5f),
+                Font = new Font("Microsoft YaHei UI", 7f),
                 Cursor = Cursors.Hand,
-                Margin = new Padding(2, 0, 2, 0),
+                Margin = new Padding(1, 0, 1, 0),
                 Visible = false,
                 TabStop = false,
             };
@@ -394,6 +366,18 @@ public sealed class OverlayRosterView : UserControl
         }
     }
 
+    private static Label CreateTeamHeader(string text, Color color) =>
+        new()
+        {
+            Width = 246,
+            Height = 20,
+            Text = text,
+            ForeColor = color,
+            TextAlign = ContentAlignment.MiddleLeft,
+            AutoEllipsis = true,
+            Margin = new Padding(2, 4, 0, 1),
+        };
+
     private static Label CreateCardLabel(int height, Color color, DockStyle dock) =>
         new()
         {
@@ -402,16 +386,6 @@ public sealed class OverlayRosterView : UserControl
             ForeColor = color,
             AutoEllipsis = true,
             Cursor = Cursors.Hand,
-        };
-
-    private static Label CreateHeaderLabel(string text, Color color) =>
-        new()
-        {
-            Dock = DockStyle.Fill,
-            Text = text,
-            ForeColor = color,
-            TextAlign = ContentAlignment.MiddleLeft,
-            AutoEllipsis = true,
         };
 
     protected override void Dispose(bool disposing)
@@ -430,7 +404,6 @@ public sealed class OverlayRosterView : UserControl
         PictureBox icon,
         Label headline,
         Label subline,
-        Label metrics,
         Button[] spells
     )
     {
@@ -443,8 +416,6 @@ public sealed class OverlayRosterView : UserControl
         public Label Headline { get; } = headline;
 
         public Label Subline { get; } = subline;
-
-        public Label Metrics { get; } = metrics;
 
         public Button[] Spells { get; } = spells;
 

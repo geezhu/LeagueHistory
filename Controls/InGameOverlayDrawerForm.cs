@@ -9,7 +9,7 @@ namespace League.Controls;
 public sealed class InGameOverlayDrawerForm : Form
 {
     public const int DrawerWidth = 314;
-    public const int DrawerHeight = 396;
+    public const int DrawerHeight = 366;
 
     private const int WsExToolWindow = 0x00000080;
     private const int WsExNoActivate = 0x08000000;
@@ -52,7 +52,12 @@ public sealed class InGameOverlayDrawerForm : Form
 
     // Tab 1: 闪现
     private readonly FlowLayoutPanel _summonerList = CreateListPanel();
-    private readonly Button _sendTimersButton = CreateActionButton("播报冷却到聊天", AccentColors.Fill, Color.White, 124);
+    private readonly Button _sendTimersButton = CreateActionButton(
+        "播报冷却到聊天",
+        AccentColors.Fill,
+        Color.White,
+        124
+    );
     private readonly Button _clearTimersButton = CreateActionButton("清空计时", CardSurface, PrimaryText, 78);
 
     // Tab 2: 敌方
@@ -60,8 +65,8 @@ public sealed class InGameOverlayDrawerForm : Form
 
     // Tab 3: 发消息
     private readonly Button[] _scopeButtons = new Button[3];
-    private readonly Button _waveStripButton = CreateActionButton("兵线", HeaderSurface, MutedText, 44);
-    private readonly Button _fullPanelButton = CreateActionButton("面板", HeaderSurface, AccentText, 44);
+    private readonly Button _waveStripButton = CreateActionButton("兵线", HeaderSurface, MutedText, 42);
+    private readonly Button _fullPanelButton = CreateActionButton("⤢ 展开", HeaderSurface, AccentText, 54);
     private readonly Button _voiceButton = CreateActionButton("语音识别", CardSurface, PrimaryText, 74);
     private readonly Button _voiceSendButton = CreateActionButton("发语音", AccentColors.Fill, Color.White, 56);
     private readonly Label _voicePreview = new()
@@ -93,7 +98,12 @@ public sealed class InGameOverlayDrawerForm : Form
         AutoEllipsis = true,
         Cursor = Cursors.Hand,
     };
-    private readonly Button _chatAugmentSendButton = CreateActionButton("发聊天海克斯", AccentColors.Fill, Color.White, 86);
+    private readonly Button _chatAugmentSendButton = CreateActionButton(
+        "发聊天海克斯",
+        AccentColors.Fill,
+        Color.White,
+        86
+    );
     private readonly Label _chatStatus = new()
     {
         Dock = DockStyle.Bottom,
@@ -484,13 +494,11 @@ public sealed class InGameOverlayDrawerForm : Form
     {
         var page = new Panel { BackColor = Surface };
         var voiceBar = CreateVoiceBar();
-        var soundBar = CreateSoundBar();
         var scopeBar = CreateChatScopeBar();
         var grid = CreateChatActionGrid();
         page.Controls.Add(grid);
         page.Controls.Add(scopeBar);
         page.Controls.Add(voiceBar);
-        page.Controls.Add(soundBar);
         page.Controls.Add(_chatStatus);
         SelectChatScope(_chatScope);
         return page;
@@ -548,7 +556,10 @@ public sealed class InGameOverlayDrawerForm : Form
             SoundSettingChanged?.Invoke(_soundSettings with { AllySound = !_soundSettings.AllySound }, _respawnSound);
         _soundSummonerButton.Click += (_, _) =>
             SoundSettingChanged?.Invoke(
-                _soundSettings with { SummonerSound = !_soundSettings.SummonerSound },
+                _soundSettings with
+                {
+                    SummonerSound = !_soundSettings.SummonerSound,
+                },
                 _respawnSound
             );
         _soundRespawnButton.Click += (_, _) => SoundSettingChanged?.Invoke(_soundSettings, !_respawnSound);

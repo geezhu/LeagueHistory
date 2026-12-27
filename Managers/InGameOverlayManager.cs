@@ -118,6 +118,19 @@ internal sealed partial class InGameOverlayManager : IDisposable
 
     private void ToggleDrawer()
     {
+        if (_fullPanelOpen)
+        {
+            _fullPanelOpen = false;
+            if (_fullPanel is { Visible: true })
+            {
+                _fullPanel.SetTemporaryActivation(false);
+                _fullPanel.Hide();
+            }
+
+            SyncWindowVisibility();
+            return;
+        }
+
         _drawerOpen = !_drawerOpen;
         SyncWindowVisibility();
     }
@@ -740,8 +753,11 @@ internal sealed partial class InGameOverlayManager : IDisposable
             }
 
             string[] survivalTags = SurvivalItems.Find(enemy.Items).Select(item => item.Effect).Distinct().ToArray();
-            string control = enemyChampId > 0 ? _controlSummaries.GetValueOrDefault(enemyChampId) ?? string.Empty : string.Empty;
-            string displayName = string.IsNullOrWhiteSpace(enemy.ChampionName) ? enemy.ChampionAlias : enemy.ChampionName;
+            string control =
+                enemyChampId > 0 ? _controlSummaries.GetValueOrDefault(enemyChampId) ?? string.Empty : string.Empty;
+            string displayName = string.IsNullOrWhiteSpace(enemy.ChampionName)
+                ? enemy.ChampionAlias
+                : enemy.ChampionName;
             rows.Add(new InGameEnemySpellRow(enemy.Key, displayName, enemy.Level, spells, survivalTags, control));
         }
 
@@ -775,7 +791,11 @@ internal sealed partial class InGameOverlayManager : IDisposable
             string summary =
                 skills.Length == 0
                     ? string.Empty
-                    : "控：" + string.Join(" / ", skills.Take(3).Select(s => $"{s.Key}{string.Join("·", s.Effects.Take(2))}"));
+                    : "控："
+                        + string.Join(
+                            " / ",
+                            skills.Take(3).Select(s => $"{s.Key}{string.Join("·", s.Effects.Take(2))}")
+                        );
             _controlSummaries[championId] = summary;
         }
         catch (OperationCanceledException)

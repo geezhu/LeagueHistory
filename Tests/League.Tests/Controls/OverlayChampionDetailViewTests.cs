@@ -56,10 +56,10 @@ public sealed class OverlayChampionDetailViewTests
 
             view.ApplyContext(OverlaySharedSnapshot.Empty, 0);
             view.ApplyDetailPayload(payload);
+            view.SelectSubTab(1);
             view.SelectSubTab(2);
-            view.SelectSubTab(3);
 
-            Assert.Equal(3, view.ActiveSubTab);
+            Assert.Equal(2, view.ActiveSubTab);
         });
     }
 }

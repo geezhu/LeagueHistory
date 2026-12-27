@@ -23,14 +23,62 @@ internal sealed partial class InGameOverlayManager
 
     private void ToggleFullPanel()
     {
-        _fullPanelOpen = !_fullPanelOpen;
-        if (!_fullPanelOpen && _fullPanel is { Visible: true })
+        if (_fullPanelOpen)
+        {
+            _fullPanelOpen = false;
+            if (_fullPanel is { Visible: true })
+            {
+                _fullPanel.SetTemporaryActivation(false);
+                _fullPanel.Hide();
+            }
+        }
+        else
+        {
+            _drawerOpen = false;
+            if (_drawer.Visible)
+            {
+                _drawer.Hide();
+            }
+
+            _fullPanelOpen = true;
+            EnsureDefaultPlayerSelected();
+        }
+
+        SyncWindowVisibility();
+    }
+
+    private void CollapseFullPanelToDrawer()
+    {
+        _fullPanelOpen = false;
+        if (_fullPanel is { Visible: true })
         {
             _fullPanel.SetTemporaryActivation(false);
             _fullPanel.Hide();
         }
 
+        _drawerOpen = true;
         SyncWindowVisibility();
+    }
+
+    private void EnsureDefaultPlayerSelected()
+    {
+        if (_selectedDetailSlot >= 0 && _selectedDetailPlayer != null)
+        {
+            return;
+        }
+
+        var seats = GameBarBridge.Slots(_sharedSnapshot.Roster);
+        int slot = Array.FindIndex(seats, p => p is { Self: true, ChampionId: > 0 });
+        if (slot < 0)
+        {
+            slot = Array.FindIndex(seats, p => p is { ChampionId: > 0 });
+        }
+
+        if (slot >= 0 && seats[slot] is { } player)
+        {
+            EnsureFullPanel();
+            OnFullPanelPlayerSelected(slot, player);
+        }
     }
 
     private InGameFullPanelForm EnsureFullPanel()
@@ -42,12 +90,6 @@ internal sealed partial class InGameOverlayManager
 
         _fullPanel = new InGameFullPanelForm(ResolveSharedChampionName);
         _detailView = new OverlayChampionDetailView(ResolveSharedChampionName);
-        _detailView.BackRequested += (_, _) =>
-        {
-            _fullPanel.SetTemporaryActivation(false);
-            _fullPanel.SelectTab(0);
-        };
-        _detailView.PlayerSwitched += OnFullPanelPlayerSelected;
         _detailView.RespawnMarkToggled += OnRespawnMarkToggled;
         _detailView.SendChampionRequested += OnSendSingleChampionRequested;
         _detailView.SearchFocusChanged += OnDetailSearchFocusChanged;
@@ -71,6 +113,7 @@ internal sealed partial class InGameOverlayManager
         _detailView.SkillsHost.Controls.Add(_skillsStatsView);
         _fullPanel.DetailHost.Controls.Add(_detailView);
 
+        _fullPanel.CollapseToDrawerRequested += (_, _) => CollapseFullPanelToDrawer();
         _fullPanel.CloseRequested += (_, _) =>
         {
             _fullPanelOpen = false;
@@ -159,18 +202,22 @@ internal sealed partial class InGameOverlayManager
 
         _selectedDetailSlot = slot;
         _selectedDetailPlayer = player;
-        _fullPanel.SetDetailTabVisible(true, ResolveSharedChampionName(player.ChampionId));
-        _fullPanel.SelectTab(4);
+        _fullPanel.SelectTab(0);
         _detailView.ApplyContext(_sharedSnapshot, slot);
         _skillsStatsView?.ApplyPlayer(_sharedSnapshot, player, EstimatedGameTime);
         _detailView.ApplyDetailPayload(null);
+        PublishFullPanelState();
         _ = LoadDetailForPlayerAsync(player);
     }
 
     private async Task LoadDetailForPlayerAsync(LoadingPlayer player)
     {
-        _detailCts?.Cancel();
-        _detailCts?.Dispose();
+        if (_detailCts != null)
+        {
+            await _detailCts.CancelAsync();
+            _detailCts.Dispose();
+            _detailCts = null;
+        }
         if (_loadingOverlay == null || _disposed)
         {
             return;
@@ -272,7 +319,14 @@ internal sealed partial class InGameOverlayManager
             return;
         }
 
-        _fullPanel.ApplySnapshot(_sharedSnapshot, EstimatedGameTime, _voiceState, _state.ChatStatus);
+        EnsureDefaultPlayerSelected();
+        _fullPanel.ApplySnapshot(
+            _sharedSnapshot,
+            EstimatedGameTime,
+            _voiceState,
+            _state.ChatStatus,
+            _selectedDetailSlot
+        );
         if (_detailView != null && _selectedDetailSlot >= 0)
         {
             _detailView.ApplyContext(_sharedSnapshot, _selectedDetailSlot);

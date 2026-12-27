@@ -67,7 +67,6 @@ public sealed class OverlayWavesView : UserControl
 
         _toolbar.Controls.Add(sendWaveBtn);
         _toolbar.Controls.Add(sendDeathBtn);
-        _toolbar.Controls.Add(_cannonSoundBtn);
 
         Controls.Add(_body);
         Controls.Add(_toolbar);

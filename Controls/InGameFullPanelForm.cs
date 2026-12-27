@@ -4,12 +4,12 @@ using League.Services;
 namespace League.Controls;
 
 /// <summary>
-/// Full-sized (~840x560) borderless tactical overlay panel opened on demand from the floating drawer.
-/// Hosts 5v5 Roster, Controls &amp; Survival, Waves, ARAM Composition, and Champion Detail views.
+/// Streamlined full-sized (~860x560) tactical overlay panel with master-detail Roster+Detail tab,
+/// unified sound settings menu, and one-click collapse back to the compact drawer.
 /// </summary>
 public sealed class InGameFullPanelForm : Form
 {
-    public const int PanelWidth = 840;
+    public const int PanelWidth = 860;
     public const int PanelHeight = 560;
 
     private const int WsExToolWindow = 0x00000080;
@@ -30,7 +30,7 @@ public sealed class InGameFullPanelForm : Form
     private readonly Panel _header = new()
     {
         Dock = DockStyle.Top,
-        Height = 34,
+        Height = 32,
         BackColor = HeaderSurface,
         Cursor = Cursors.SizeAll,
     };
@@ -44,13 +44,14 @@ public sealed class InGameFullPanelForm : Form
         AutoEllipsis = true,
         Cursor = Cursors.SizeAll,
     };
-    private readonly Button[] _navButtons = new Button[5];
-    private readonly Control[] _views = new Control[5];
+    private readonly Button[] _navButtons = new Button[4];
+    private readonly Control[] _views = new Control[4];
     private readonly OverlayRosterView _rosterView;
     private readonly OverlayControlsView _controlsView;
     private readonly OverlayWavesView _wavesView;
     private readonly OverlayCompositionView _compositionView;
     private readonly Panel _detailHost = new() { Dock = DockStyle.Fill, BackColor = Surface };
+    private readonly ContextMenuStrip _soundMenu = new();
     private readonly Button _voiceButton = CreateFooterButton("语音识别", 78, HeaderSurface, PrimaryText);
     private readonly Button _sendVoiceButton = CreateFooterButton("发语音", 64, AccentColors.Fill, Color.White);
     private readonly Label _footerStatus = new()
@@ -63,6 +64,8 @@ public sealed class InGameFullPanelForm : Form
     };
     private readonly Font _uiFont;
 
+    private ControlSettings _soundSettings = ControlSettings.Default;
+    private bool _respawnSound = true;
     private int _activeTab;
     private bool _allowActivation;
     private bool _dragging;
@@ -93,16 +96,13 @@ public sealed class InGameFullPanelForm : Form
         _rosterView.AllySummonerClicked += (key, spell) => AllySummonerClicked?.Invoke(key, spell);
         _rosterView.AllySummonerRightClicked += (key, spell) => AllySummonerRightClicked?.Invoke(key, spell);
         _controlsView.QuickChatRequested += (kind, scope) => QuickChatRequested?.Invoke(kind, scope);
-        _controlsView.SoundSettingChanged += (settings, respawn) => SoundSettingChanged?.Invoke(settings, respawn);
         _wavesView.QuickChatRequested += (kind, scope) => QuickChatRequested?.Invoke(kind, scope);
-        _wavesView.SoundSettingChanged += (settings, respawn) => SoundSettingChanged?.Invoke(settings, respawn);
         _compositionView.QuickChatRequested += (kind, scope) => QuickChatRequested?.Invoke(kind, scope);
 
-        _views[0] = _rosterView;
+        _views[0] = BuildMasterDetailPage();
         _views[1] = _controlsView;
         _views[2] = _wavesView;
         _views[3] = _compositionView;
-        _views[4] = _detailHost;
 
         var body = new Panel { Dock = DockStyle.Fill, BackColor = Surface };
         foreach (var view in _views)
@@ -136,6 +136,8 @@ public sealed class InGameFullPanelForm : Form
     public event EventHandler? VoiceToggleRequested;
 
     public event EventHandler? VoiceSendRequested;
+
+    public event EventHandler? CollapseToDrawerRequested;
 
     public event EventHandler? CloseRequested;
 
@@ -195,7 +197,8 @@ public sealed class InGameFullPanelForm : Form
         OverlaySharedSnapshot snapshot,
         double gameTime,
         OverlayVoiceSnapshot voice,
-        string status
+        string status,
+        int selectedSlot = -1
     )
     {
         if (IsDisposed)
@@ -203,6 +206,8 @@ public sealed class InGameFullPanelForm : Form
             return;
         }
 
+        _soundSettings = snapshot.SoundSettings;
+        _respawnSound = snapshot.RespawnSoundEnabled;
         _title.Text = $"对局战术面板 · {snapshot.Status}";
         _navButtons[3].Visible = snapshot.Composition != null;
         if (_activeTab == 3 && snapshot.Composition == null)
@@ -210,7 +215,7 @@ public sealed class InGameFullPanelForm : Form
             SelectTab(0);
         }
 
-        _rosterView.ApplySnapshot(snapshot, gameTime);
+        _rosterView.ApplySnapshot(snapshot, gameTime, selectedSlot);
         if (_activeTab == 1)
         {
             _controlsView.ApplySnapshot(snapshot);
@@ -225,6 +230,31 @@ public sealed class InGameFullPanelForm : Form
         }
 
         ApplyVoiceFooter(voice, status);
+    }
+
+    private Panel BuildMasterDetailPage()
+    {
+        var host = new Panel { Dock = DockStyle.Fill, BackColor = Surface };
+        var leftPane = new Panel
+        {
+            Dock = DockStyle.Left,
+            Width = 266,
+            BackColor = Surface,
+            Padding = new Padding(0, 0, 1, 0),
+        };
+        leftPane.Controls.Add(_rosterView);
+
+        var divider = new Panel
+        {
+            Dock = DockStyle.Left,
+            Width = 1,
+            BackColor = BorderColor,
+        };
+
+        host.Controls.Add(_detailHost);
+        host.Controls.Add(divider);
+        host.Controls.Add(leftPane);
+        return host;
     }
 
     private void ApplyVoiceFooter(OverlayVoiceSnapshot voice, string status)
@@ -242,29 +272,98 @@ public sealed class InGameFullPanelForm : Form
         _footerStatus.ForeColor = voice.CanSend ? AccentText : MutedText;
         _footerStatus.Text = !string.IsNullOrEmpty(voice.Text)
             ? voice.Text
-            : (!string.IsNullOrEmpty(status) ? status : "点击任意玩家卡片查看英雄详情与战绩");
+            : (!string.IsNullOrEmpty(status) ? status : "点击左侧任意玩家直接查看右侧详情");
     }
 
     private void BuildHeader()
     {
-        var close = new Button
-        {
-            Dock = DockStyle.Right,
-            Width = 34,
-            Text = "×",
-            FlatStyle = FlatStyle.Flat,
-            ForeColor = MutedText,
-            BackColor = HeaderSurface,
-            Cursor = Cursors.Hand,
-            TabStop = false,
-        };
-        close.FlatAppearance.BorderSize = 0;
-        close.Click += (_, _) => CloseRequested?.Invoke(this, EventArgs.Empty);
+        var soundBtn = CreateHeaderButton("🔔 提示音 ▾", 84, GoldText);
+        soundBtn.Click += (_, _) => ShowSoundMenu(soundBtn);
+
+        var collapseBtn = CreateHeaderButton("⤡ 收起", 62, AccentText);
+        collapseBtn.Click += (_, _) => CollapseToDrawerRequested?.Invoke(this, EventArgs.Empty);
+
+        var closeBtn = CreateHeaderButton("×", 32, MutedText);
+        closeBtn.Click += (_, _) => CloseRequested?.Invoke(this, EventArgs.Empty);
 
         WireDrag(_header);
         WireDrag(_title);
         _header.Controls.Add(_title);
-        _header.Controls.Add(close);
+        _header.Controls.Add(soundBtn);
+        _header.Controls.Add(collapseBtn);
+        _header.Controls.Add(closeBtn);
+    }
+
+    private void ShowSoundMenu(Control anchor)
+    {
+        _soundMenu.Items.Clear();
+        AddToggleItem(
+            "敌方保命装备提示音",
+            _soundSettings.EnemySound,
+            () =>
+                SoundSettingChanged?.Invoke(
+                    _soundSettings with
+                    {
+                        EnemySound = !_soundSettings.EnemySound,
+                    },
+                    _respawnSound
+                )
+        );
+        AddToggleItem(
+            "我方保命装备提示音",
+            _soundSettings.AllySound,
+            () =>
+                SoundSettingChanged?.Invoke(
+                    _soundSettings with
+                    {
+                        AllySound = !_soundSettings.AllySound,
+                    },
+                    _respawnSound
+                )
+        );
+        AddToggleItem(
+            "召唤师技能转好提示音",
+            _soundSettings.SummonerSound,
+            () =>
+                SoundSettingChanged?.Invoke(
+                    _soundSettings with
+                    {
+                        SummonerSound = !_soundSettings.SummonerSound,
+                    },
+                    _respawnSound
+                )
+        );
+        AddToggleItem(
+            "标记复活提示音",
+            _respawnSound,
+            () => SoundSettingChanged?.Invoke(_soundSettings, !_respawnSound)
+        );
+        _soundMenu.Items.Add(new ToolStripSeparator());
+        AddToggleItem(
+            "炮车提示音：关",
+            _soundSettings.CannonSound == CannonSoundModes.Off,
+            () => SoundSettingChanged?.Invoke(_soundSettings with { CannonSound = CannonSoundModes.Off }, _respawnSound)
+        );
+        AddToggleItem(
+            "炮车提示音：提前一波",
+            _soundSettings.CannonSound == CannonSoundModes.Next,
+            () =>
+                SoundSettingChanged?.Invoke(_soundSettings with { CannonSound = CannonSoundModes.Next }, _respawnSound)
+        );
+        AddToggleItem(
+            "炮车提示音：出兵时",
+            _soundSettings.CannonSound == CannonSoundModes.Spawn,
+            () =>
+                SoundSettingChanged?.Invoke(_soundSettings with { CannonSound = CannonSoundModes.Spawn }, _respawnSound)
+        );
+        _soundMenu.Show(anchor, new Point(0, anchor.Height));
+    }
+
+    private void AddToggleItem(string text, bool isChecked, Action onClick)
+    {
+        var item = new ToolStripMenuItem(text) { Checked = isChecked };
+        item.Click += (_, _) => onClick();
+        _soundMenu.Items.Add(item);
     }
 
     private FlowLayoutPanel BuildNavBar()
@@ -272,12 +371,12 @@ public sealed class InGameFullPanelForm : Form
         var bar = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 32,
+            Height = 30,
             BackColor = HeaderSurface,
-            Padding = new Padding(6, 3, 6, 3),
+            Padding = new Padding(6, 2, 6, 2),
             WrapContents = false,
         };
-        string[] labels = ["十人总览", "控制保命", "兵线详情", "阵容分析", "英雄详情"];
+        string[] labels = ["对局与详情", "控制保命", "兵线", "阵容"];
         for (int i = 0; i < labels.Length; i++)
         {
             int idx = i;
@@ -299,7 +398,6 @@ public sealed class InGameFullPanelForm : Form
             bar.Controls.Add(btn);
         }
 
-        _navButtons[4].Visible = false;
         return bar;
     }
 
@@ -352,12 +450,6 @@ public sealed class InGameFullPanelForm : Form
         return footer;
     }
 
-    public void SetDetailTabVisible(bool visible, string title = "英雄详情")
-    {
-        _navButtons[4].Visible = visible;
-        _navButtons[4].Text = title;
-    }
-
     private void WireDrag(Control control)
     {
         control.MouseDown += (_, e) =>
@@ -406,6 +498,23 @@ public sealed class InGameFullPanelForm : Form
         };
     }
 
+    private static Button CreateHeaderButton(string text, int width, Color fore)
+    {
+        var btn = new Button
+        {
+            Dock = DockStyle.Right,
+            Width = width,
+            Text = text,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = HeaderSurface,
+            ForeColor = fore,
+            Cursor = Cursors.Hand,
+            TabStop = false,
+        };
+        btn.FlatAppearance.BorderSize = 0;
+        return btn;
+    }
+
     private static Button CreateFooterButton(string text, int width, Color back, Color fore)
     {
         var btn = new Button
@@ -429,6 +538,7 @@ public sealed class InGameFullPanelForm : Form
     {
         if (disposing)
         {
+            _soundMenu.Dispose();
             _uiFont.Dispose();
         }
 

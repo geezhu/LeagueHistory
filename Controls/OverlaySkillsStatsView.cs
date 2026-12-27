@@ -150,7 +150,7 @@ public sealed class OverlaySkillsStatsView : UserControl
 
         var header = new FlowLayoutPanel
         {
-            Width = 776,
+            Width = 548,
             Height = 28,
             WrapContents = false,
             BackColor = CardSurface,
@@ -197,7 +197,7 @@ public sealed class OverlaySkillsStatsView : UserControl
     {
         var grid = new TableLayoutPanel
         {
-            Width = 776,
+            Width = 548,
             Height = 56,
             ColumnCount = 4,
             RowCount = 2,
@@ -237,7 +237,7 @@ public sealed class OverlaySkillsStatsView : UserControl
     {
         var panel = new FlowLayoutPanel
         {
-            Width = 776,
+            Width = 548,
             AutoSize = true,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
@@ -273,7 +273,7 @@ public sealed class OverlaySkillsStatsView : UserControl
     {
         var bar = new FlowLayoutPanel
         {
-            Width = 776,
+            Width = 548,
             AutoSize = true,
             WrapContents = true,
             BackColor = CardSurface,
@@ -356,7 +356,7 @@ public sealed class OverlaySkillsStatsView : UserControl
 
         var bar = new FlowLayoutPanel
         {
-            Width = 776,
+            Width = 548,
             Height = 30,
             WrapContents = false,
             BackColor = CardSurface,
@@ -438,9 +438,9 @@ public sealed class OverlaySkillsStatsView : UserControl
 
         var card = new Panel
         {
-            Width = 776,
+            Width = 548,
             AutoSize = true,
-            MinimumSize = new Size(776, 54),
+            MinimumSize = new Size(548, 54),
             BackColor = CardSurface,
             Padding = new Padding(8, 5, 8, 6),
             Margin = new Padding(0, 0, 0, 5),
@@ -485,7 +485,7 @@ public sealed class OverlaySkillsStatsView : UserControl
         var desc = new Label
         {
             Dock = DockStyle.Top,
-            MaximumSize = new Size(756, 0),
+            MaximumSize = new Size(530, 0),
             AutoSize = true,
             ForeColor = PrimaryText,
             Padding = new Padding(0, 3, 0, 0),
@@ -537,7 +537,7 @@ public sealed class OverlaySkillsStatsView : UserControl
     private static Label CreateHeading(string text, Color color) =>
         new()
         {
-            Width = 776,
+            Width = 548,
             Height = 22,
             Text = text,
             ForeColor = color,
@@ -547,7 +547,7 @@ public sealed class OverlaySkillsStatsView : UserControl
     private static Label CreateCompactLine(string text, Color color) =>
         new()
         {
-            Width = 756,
+            Width = 530,
             Height = 18,
             Text = text,
             ForeColor = color,
