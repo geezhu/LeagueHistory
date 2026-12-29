@@ -196,13 +196,13 @@ public sealed class ChatHistoryAiService
         string matchHint = matchContext?.FormatReplyHint() ?? string.Empty;
         bool useTools = enableTools && toolProvider != null;
         string toolHint = useTools
-            ? "如果需要了解当前战况、敌方闪现/复活冷却、近期信号或双方阵容，可先调用工具查询，再给出更贴合战局的回复。"
+            ? "如果需要了解当前战况、全场 10 人 KDA/出装、双方 Tier/熟练度/开黑情报、敌方闪现冷却或近期信号，可先调用工具查询，再给出更贴合战局的回复。"
             : string.Empty;
 
         string systemPrompt = $"""
             你是英雄联盟玩家聊天回复助手。{matchHint}
             {toolHint}
-            请给出 3 条简短、口语化、不超过 20 字的中文聊天选项供玩家点选发送，禁止套话、不含脏话。
+            请给出 3 条自然口语化的中文聊天选项供玩家点选发送（一般 10–35 字，若玩家有明确长度或风格要求则按要求）。
             最终只输出包含 3 个字符串的合法 JSON 数组（格式：["选项1","选项2","选项3"]），不要输出任何其他文字。
             """;
 
@@ -474,6 +474,14 @@ public sealed class ChatHistoryAiService
         new()
         {
             CreateToolDef("get_match_overview", "获取当前对局时间、我的英雄、KDA、经济、复活倒计时和兵线/出装概览。"),
+            CreateToolDef(
+                "get_scoreboard",
+                "获取全场 10 名英雄的实时 KDA、参团率、等级、存活/复活秒数、核心装备与双方总人头。"
+            ),
+            CreateToolDef(
+                "get_match_intel",
+                "获取双方 10 人的英雄 Tier 梯队、熟练度成就、开黑组队（几排）、连死赏金、敌方物法伤害占比与当前海克斯胜率。"
+            ),
             CreateToolDef(
                 "get_enemy_status",
                 "获取敌方 5 名英雄的等级、存活/复活倒计时及已记录的闪现/召唤师技能冷却剩余秒数。"

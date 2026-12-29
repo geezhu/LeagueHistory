@@ -685,7 +685,13 @@ internal sealed partial class InGameOverlayManager : IDisposable
             }
 
             ChatAiMatchContext? matchContext = BuildChatAiMatchContext();
-            var toolProvider = new LiveMatchReplyToolProvider(_state, matchContext, entries);
+            var toolProvider = new LiveMatchReplyToolProvider(
+                _state,
+                _lastLiveSnapshot ?? _sharedSnapshot.LiveSnapshot,
+                _sharedSnapshot,
+                matchContext,
+                entries
+            );
             bool enableTools = _owner.GetAppConfig()?.ChatReplyEnableTools ?? true;
             IReadOnlyList<string> replies = await _chatHistoryAi.SuggestRepliesAsync(
                 entries,
@@ -740,6 +746,8 @@ internal sealed partial class InGameOverlayManager : IDisposable
 
     private sealed class LiveMatchReplyToolProvider(
         InGameOverlayDrawerState state,
+        LiveMatchSnapshot? liveSnapshot,
+        OverlaySharedSnapshot sharedSnapshot,
         ChatAiMatchContext? matchContext,
         IReadOnlyList<ChatHistoryEntry> entries
     ) : IChatReplyToolProvider
@@ -760,6 +768,8 @@ internal sealed partial class InGameOverlayManager : IDisposable
                         nextItem = state.NextItemText,
                     }
                 ),
+                "get_scoreboard" => BuildScoreboardJson(),
+                "get_match_intel" => BuildMatchIntelJson(),
                 "get_enemy_status" => Newtonsoft.Json.JsonConvert.SerializeObject(
                     state.Enemies.Select(e => new
                     {
@@ -786,6 +796,87 @@ internal sealed partial class InGameOverlayManager : IDisposable
                 ),
                 _ => "{\"error\":\"unknown_tool\"}",
             };
+
+        private string BuildScoreboardJson()
+        {
+            LiveMatchPlayer[] players = liveSnapshot?.Players ?? [];
+            if (players.Length == 0)
+            {
+                return "{\"players\":[]}";
+            }
+
+            string selfTeam = players.FirstOrDefault(p => p.Self)?.Team ?? string.Empty;
+            int allyKills = players
+                .Where(p => string.Equals(p.Team, selfTeam, StringComparison.OrdinalIgnoreCase))
+                .Sum(p => p.Kills ?? 0);
+            int enemyKills = players
+                .Where(p => !string.Equals(p.Team, selfTeam, StringComparison.OrdinalIgnoreCase))
+                .Sum(p => p.Kills ?? 0);
+
+            return Newtonsoft.Json.JsonConvert.SerializeObject(
+                new
+                {
+                    allyTotalKills = allyKills,
+                    enemyTotalKills = enemyKills,
+                    players = players.Select(p =>
+                    {
+                        bool isAlly = string.Equals(p.Team, selfTeam, StringComparison.OrdinalIgnoreCase);
+                        int teamKills = isAlly ? allyKills : enemyKills;
+                        string kp =
+                            teamKills > 0 && p.Kills is int k && p.Assists is int a
+                                ? $"{(int)Math.Round(Math.Clamp((k + a) * 100.0 / teamKills, 0, 100))}%"
+                                : string.Empty;
+                        string kda =
+                            p.Kills is int kk && p.Deaths is int dd && p.Assists is int aa
+                                ? $"{kk}/{dd}/{aa}"
+                                : string.Empty;
+                        string[] items = (p.Items ?? [])
+                            .Where(i => !string.IsNullOrWhiteSpace(i.Name) && i.Price >= 400)
+                            .Select(i => i.Name)
+                            .Take(6)
+                            .ToArray();
+                        return new
+                        {
+                            side = isAlly ? "ally" : "enemy",
+                            self = p.Self,
+                            champion = string.IsNullOrWhiteSpace(p.ChampionName) ? p.ChampionAlias : p.ChampionName,
+                            level = p.Level,
+                            kda,
+                            kp,
+                            dead = p.IsDead,
+                            respawnSeconds = p.IsDead ? (int)Math.Ceiling(p.RespawnTimer) : 0,
+                            items,
+                        };
+                    }),
+                }
+            );
+        }
+
+        private string BuildMatchIntelJson() =>
+            Newtonsoft.Json.JsonConvert.SerializeObject(
+                new
+                {
+                    defenseSummary = state.DefenseSummary,
+                    players = state.Roster.Select(r =>
+                    {
+                        string deathStreak =
+                            sharedSnapshot.DeathStreaks.TryGetValue(r.PlayerKey, out var ds) && ds.Current is >= 2
+                                ? $"连死{ds.Current}次"
+                                : string.Empty;
+                        return new
+                        {
+                            side = r.IsAlly ? "ally" : "enemy",
+                            self = r.Self,
+                            champion = r.ChampionName,
+                            tier = r.TierText,
+                            mastery = r.MasteryText,
+                            party = r.PartySize >= 2 ? $"{r.PartySize}排" : string.Empty,
+                            deathStreak,
+                        };
+                    }),
+                    currentAugments = state.LastAugments.Select(a => $"{a.Name}({a.Headline})"),
+                }
+            );
     }
 
     private ChatAiMatchContext? BuildChatAiMatchContext()

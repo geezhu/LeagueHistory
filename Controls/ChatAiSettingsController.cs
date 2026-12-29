@@ -470,6 +470,10 @@ internal sealed class ChatAiSettingsController : IDisposable
             {
                 "get_enemy_status" =>
                     "[{\"champion\":\"探险家\",\"level\":9,\"isDead\":false,\"spells\":[{\"name\":\"闪现\",\"remainingSeconds\":115}]}]",
+                "get_scoreboard" =>
+                    "{\"allyTotalKills\":8,\"enemyTotalKills\":6,\"players\":[{\"side\":\"ally\",\"self\":true,\"champion\":\"暗夜猎手\",\"level\":9,\"kda\":\"2/1/3\",\"kp\":\"63%\"}]}",
+                "get_match_intel" =>
+                    "{\"defenseSummary\":\"物 60% / 法 40% · 建议优先护甲\",\"players\":[{\"side\":\"enemy\",\"champion\":\"探险家\",\"tier\":\"T1\",\"mastery\":\"7级·12.4万\",\"party\":\"2排\"}]}",
                 "get_match_overview" => "{\"gameTime\":\"12:30\",\"selfChampion\":\"暗夜猎手\",\"score\":\"2/1/3\"}",
                 _ => "{}",
             };
