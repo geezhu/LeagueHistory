@@ -197,7 +197,11 @@ internal sealed partial class InGameOverlayManager
             return;
         }
 
-        string outgoing = ChatTextDecomposer.Shared.Transform(text, ChatDecomposeMode);
+        string outgoing = ChatTextDecomposer.Shared.Transform(
+            text,
+            ChatDecomposeMode,
+            ChatDecomposePreferenceStore.Shared
+        );
         await SendChatLinesAsync([outgoing], "语音消息");
         _voice.ClearRecognizedText("语音消息已提交发送。");
     }

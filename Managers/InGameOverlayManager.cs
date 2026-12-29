@@ -87,6 +87,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _drawer.ClearTimersRequested += (_, _) => ClearSummonerTimers();
         _drawer.QuickChatRequested += (kind, scope) => _ = SendQuickChatAsync(kind, scope);
         _drawer.ChatDecomposeCycleRequested += (_, _) => CycleChatDecomposeMode();
+        _drawer.ChatDecomposeNoteChanged += UpdateChatStatus;
         _drawer.CustomInputFocusChanged += OnDrawerInputFocusChanged;
         _drawer.CustomInputSendRequested += text => _ = SendDrawerCustomInputAsync(text);
         _drawer.CloseRequested += (_, _) => CloseDrawer();
@@ -331,7 +332,11 @@ internal sealed partial class InGameOverlayManager : IDisposable
             return;
         }
 
-        IReadOnlyList<string> prepared = ChatTextDecomposer.Shared.TransformLines(lines, ChatDecomposeMode);
+        IReadOnlyList<string> prepared = ChatTextDecomposer.Shared.TransformLines(
+            lines,
+            ChatDecomposeMode,
+            ChatDecomposePreferenceStore.Shared
+        );
         if (await SendChatLinesAsync(prepared, "自定义消息"))
         {
             UpdateChatStatus("已发：" + string.Join(" / ", prepared));
@@ -350,8 +355,9 @@ internal sealed partial class InGameOverlayManager : IDisposable
 
         string note = next switch
         {
-            ChatDecomposeMode.Alternate => "拆字已切换：轻度隔字（发送自定义/语音消息时随机拆字）",
-            ChatDecomposeMode.All => "拆字已切换：全部可拆字（发送自定义/语音消息时随机拆字）",
+            ChatDecomposeMode.Remembered =>
+                $"拆字：记忆模式（已记 {ChatDecomposePreferenceStore.Shared.Count} 字；左键点字拆并记住，右键还原）",
+            ChatDecomposeMode.All => "拆字：全拆模式（所有可拆字自动拆，左键可换拆法、右键还原）",
             _ => "拆字已关闭（原样发送）",
         };
         UpdateChatStatus(note);

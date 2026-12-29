@@ -1,0 +1,10 @@
+pycorrector (same_stroke.txt)
+Source: https://github.com/shibing624/pycorrector
+
+Licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+
+Modifications:
+- Filtered pycorrector/data/same_stroke.txt to GB2312 Level-1 characters and
+  supplemented with shared-component groups from Assets/Chat/chaizi-safe.txt
+  into Assets/Chat/similar-safe.txt.

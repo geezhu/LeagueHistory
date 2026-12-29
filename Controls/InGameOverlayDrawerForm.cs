@@ -82,22 +82,17 @@ public sealed class InGameOverlayDrawerForm : Form
     private bool _allowActivation;
     private string _lastAppliedVoiceText = string.Empty;
     private ChatDecomposeMode _decomposeMode = ChatDecomposeMode.Off;
-    private string _preparedPreviewText = string.Empty;
-    private readonly Panel _decomposePreviewBar = new()
+    private List<ChatDecomposeToken> _previewTokens = [];
+    private readonly ChatDecomposePreviewStrip _decomposePreviewStrip = new()
     {
         Dock = DockStyle.Bottom,
-        Height = 22,
-        BackColor = CardSurface,
-        Padding = new Padding(8, 2, 8, 2),
         Visible = false,
     };
-    private readonly Label _decomposePreviewLabel = new()
+    private readonly ContextMenuStrip _tokenPickerMenu = new()
     {
-        Dock = DockStyle.Fill,
-        TextAlign = ContentAlignment.MiddleLeft,
-        ForeColor = GoldText,
-        AutoEllipsis = true,
-        Cursor = Cursors.Hand,
+        ShowImageMargin = false,
+        BackColor = Color.FromArgb(14, 39, 51),
+        ForeColor = Color.FromArgb(232, 240, 244),
     };
     private readonly Button _soundCannonButton = CreateActionButton("炮车音:关", CardSurface, MutedText, 68);
     private readonly Button _soundEnemyButton = CreateActionButton("敌保命", CardSurface, AccentText, 52);
@@ -200,6 +195,8 @@ public sealed class InGameOverlayDrawerForm : Form
     public event EventHandler? VoiceToggleRequested;
 
     public event EventHandler? ChatDecomposeCycleRequested;
+
+    public event Action<string>? ChatDecomposeNoteChanged;
 
     public event Action<bool>? CustomInputFocusChanged;
 
@@ -319,7 +316,7 @@ public sealed class InGameOverlayDrawerForm : Form
         _decomposeMode = decomposeMode;
         (_decomposeButton.Text, _decomposeButton.BackColor, _decomposeButton.ForeColor) = decomposeMode switch
         {
-            ChatDecomposeMode.Alternate => ("拆:轻", TabActiveSurface, AccentText),
+            ChatDecomposeMode.Remembered => ("拆:记", TabActiveSurface, AccentText),
             ChatDecomposeMode.All => ("拆:全", TabActiveSurface, GoldText),
             _ => ("拆:关", CardSurface, MutedText),
         };
@@ -558,11 +555,10 @@ public sealed class InGameOverlayDrawerForm : Form
         var scopeBar = CreateChatScopeBar();
         var groups = CreateChatActionGroups();
         var customInputBar = CreateCustomInputBar();
-        _decomposePreviewLabel.Click += (_, _) => RefreshDecomposePreview();
-        _decomposePreviewBar.Controls.Add(_decomposePreviewLabel);
+        _decomposePreviewStrip.TokenClicked += OnPreviewTokenClicked;
         page.Controls.Add(groups);
         page.Controls.Add(scopeBar);
-        page.Controls.Add(_decomposePreviewBar);
+        page.Controls.Add(_decomposePreviewStrip);
         page.Controls.Add(customInputBar);
         page.Controls.Add(_chatStatus);
         SelectChatScope(_chatScope);
@@ -643,23 +639,140 @@ public sealed class InGameOverlayDrawerForm : Form
         string raw = _customInputBox.Text.Trim();
         if (_decomposeMode == ChatDecomposeMode.Off || string.IsNullOrEmpty(raw))
         {
-            _preparedPreviewText = string.Empty;
-            _decomposePreviewLabel.Text = string.Empty;
-            _decomposePreviewBar.Visible = false;
+            _previewTokens = [];
+            _decomposePreviewStrip.SetTokens(_previewTokens);
+            _decomposePreviewStrip.Visible = false;
             return;
         }
 
-        _preparedPreviewText = ChatTextDecomposer.Shared.Transform(raw, _decomposeMode);
-        _decomposePreviewLabel.Text = "预览(点换): " + _preparedPreviewText;
-        _decomposePreviewBar.Visible = true;
+        _previewTokens = ChatTextDecomposer.Shared.BuildTokens(raw, _decomposeMode, ChatDecomposePreferenceStore.Shared);
+        _decomposePreviewStrip.SetTokens(_previewTokens);
+        _decomposePreviewStrip.Visible = true;
+    }
+
+    private void OnPreviewTokenClicked(int index, bool isRightClick, Point location)
+    {
+        if (index < 0 || index >= _previewTokens.Count)
+        {
+            return;
+        }
+
+        ChatDecomposeToken current = _previewTokens[index];
+        if (!current.HasAnyReplacement)
+        {
+            return;
+        }
+
+        if (isRightClick)
+        {
+            ShowTokenPickerMenu(index, current, location);
+            return;
+        }
+
+        ChatDecomposeToken updated = ChatTextDecomposer.CycleToken(current);
+        ApplyTokenChoice(updated);
+    }
+
+    private void ShowTokenPickerMenu(int index, ChatDecomposeToken token, Point location)
+    {
+        _tokenPickerMenu.Items.Clear();
+
+        var resetItem = new ToolStripMenuItem(
+            token.IsDecomposed ? $"还原「{token.Original}」（取消记住）" : $"✓ 原字「{token.Original}」"
+        )
+        {
+            ForeColor = PrimaryText,
+            BackColor = CardSurface,
+        };
+        resetItem.Click += (_, _) =>
+        {
+            if (index >= 0 && index < _previewTokens.Count)
+            {
+                ApplyTokenChoice(ChatTextDecomposer.ResetToken(_previewTokens[index]));
+            }
+        };
+        _tokenPickerMenu.Items.Add(resetItem);
+
+        if (token.Options.Count > 0)
+        {
+            _tokenPickerMenu.Items.Add(new ToolStripSeparator());
+            foreach (string option in token.Options)
+            {
+                string choice = option;
+                bool active = token.IsDecomposed && string.Equals(token.Display, choice, StringComparison.Ordinal);
+                var item = new ToolStripMenuItem((active ? "✓ " : "   ") + "拆：" + choice)
+                {
+                    ForeColor = active ? GoldText : PrimaryText,
+                    BackColor = CardSurface,
+                };
+                item.Click += (_, _) =>
+                {
+                    if (index >= 0 && index < _previewTokens.Count)
+                    {
+                        ApplyTokenChoice(ChatTextDecomposer.ApplyReplacement(_previewTokens[index], choice));
+                    }
+                };
+                _tokenPickerMenu.Items.Add(item);
+            }
+        }
+
+        if (token.SimilarOptions.Count > 0)
+        {
+            _tokenPickerMenu.Items.Add(new ToolStripSeparator());
+            foreach (string sim in token.SimilarOptions)
+            {
+                string choice = sim;
+                bool active = token.IsDecomposed && string.Equals(token.Display, choice, StringComparison.Ordinal);
+                var item = new ToolStripMenuItem((active ? "✓ " : "   ") + "形：" + choice)
+                {
+                    ForeColor = active ? GoldText : AccentText,
+                    BackColor = CardSurface,
+                };
+                item.Click += (_, _) =>
+                {
+                    if (index >= 0 && index < _previewTokens.Count)
+                    {
+                        ApplyTokenChoice(ChatTextDecomposer.Shared.ApplySimilar(_previewTokens[index], choice));
+                    }
+                };
+                _tokenPickerMenu.Items.Add(item);
+            }
+        }
+
+        _tokenPickerMenu.Show(_decomposePreviewStrip, location);
+    }
+
+    private void ApplyTokenChoice(ChatDecomposeToken updated)
+    {
+        // Apply the same choice to every occurrence of this character in the current sentence.
+        for (int i = 0; i < _previewTokens.Count; i++)
+        {
+            if (_previewTokens[i].Original == updated.Original)
+            {
+                _previewTokens[i] = updated;
+            }
+        }
+
+        if (updated.IsDecomposed)
+        {
+            ChatDecomposePreferenceStore.Shared.Remember(updated.Original, updated.Display);
+            ChatDecomposeNoteChanged?.Invoke($"已记住「{updated.Original}→{updated.Display}」，下次自动替换。");
+        }
+        else
+        {
+            ChatDecomposePreferenceStore.Shared.Forget(updated.Original);
+            ChatDecomposeNoteChanged?.Invoke($"已还原「{updated.Original}」并移出自动替换。");
+        }
+
+        _decomposePreviewStrip.SetTokens(_previewTokens);
     }
 
     private void SubmitCustomInput()
     {
         string raw = _customInputBox.Text.Trim();
         string outgoing =
-            _decomposeMode != ChatDecomposeMode.Off && !string.IsNullOrEmpty(_preparedPreviewText)
-                ? _preparedPreviewText
+            _decomposeMode != ChatDecomposeMode.Off && _previewTokens.Count > 0
+                ? ChatTextDecomposer.JoinTokens(_previewTokens)
                 : raw;
         SetTemporaryActivation(false);
         CustomInputFocusChanged?.Invoke(false);
@@ -668,8 +781,9 @@ public sealed class InGameOverlayDrawerForm : Form
             return;
         }
 
-        _preparedPreviewText = string.Empty;
-        _decomposePreviewBar.Visible = false;
+        _previewTokens = [];
+        _decomposePreviewStrip.SetTokens(_previewTokens);
+        _decomposePreviewStrip.Visible = false;
         _customInputBox.Clear();
         CustomInputSendRequested?.Invoke(outgoing);
     }
@@ -1166,6 +1280,7 @@ public sealed class InGameOverlayDrawerForm : Form
     {
         if (disposing)
         {
+            _tokenPickerMenu.Dispose();
             _uiFont.Dispose();
         }
 
