@@ -43,6 +43,89 @@ public class InGameChatHistoryScannerTests
         Assert.Equal(["第一行发言内容", "第二行发言内容"], merged);
     }
 
+    [Fact]
+    public void MergePages_SameSenderDifferentShortBodiesAndRepeatedLines_KeepsAllNewLines()
+    {
+        IReadOnlyList<IReadOnlyList<string>> pages =
+        [
+            [
+                "[队伍]混学家(暗夜猎手):德玛西亚",
+                "[队伍]混学家(暗夜猎手):1",
+                "[队伍]混学家(暗夜猎手):2",
+                "混学家(暗夜猎手):不灭狂雷-存活",
+                "混学家(暗夜猎手):不灭狂雷惩戒",
+            ],
+            [
+                "[队伍]混字家(暗夜猎手):德坞西业",
+                "[队伍]混学家(暗夜猎手):1",
+                "[队伍]混学家(暗夜猎手):2",
+                "混学家(暗夜猎手):不灭狂雷-存活",
+                "混学家(暗夜猎手):不灭狂雷惩戒",
+                "混学家(暗夜猎手):不灭狂雷闪现",
+                "混学家(暗夜猎手):不灭狂雷打野任务",
+                "混学家(暗夜猎手):不灭狂雷不灭之握",
+                "目前暂不可发送信号，请稍后再试。",
+                "目前暂不可发送信号，请稍后再试。",
+            ],
+        ];
+
+        IReadOnlyList<string> merged = InGameChatHistoryScanner.MergePages(pages);
+
+        Assert.Equal(
+            [
+                "[队伍]混学家(暗夜猎手):德玛西亚",
+                "[队伍]混学家(暗夜猎手):1",
+                "[队伍]混学家(暗夜猎手):2",
+                "混学家(暗夜猎手):不灭狂雷-存活",
+                "混学家(暗夜猎手):不灭狂雷惩戒",
+                "混学家(暗夜猎手):不灭狂雷闪现",
+                "混学家(暗夜猎手):不灭狂雷打野任务",
+                "混学家(暗夜猎手):不灭狂雷不灭之握",
+                "目前暂不可发送信号，请稍后再试。",
+                "目前暂不可发送信号，请稍后再试。",
+            ],
+            merged
+        );
+    }
+
+    [Fact]
+    public void MergePages_LongOverlapWithMultipleNoisyLines_AlignsWithoutDuplicatingPage()
+    {
+        IReadOnlyList<IReadOnlyList<string>> pages =
+        [
+            [
+                "[队伍]混学家(暗夜猎手):777",
+                "[队伍]混学家(暗夜猎手):888",
+                "[队伍]混学家(暗夜猎手):1",
+                "[队伍]混学家(暗夜猎手):2",
+                "[队伍]混学家(暗夜猎手):3",
+                "混学家(暗夜猎手):不灭狂雷惩戒",
+                "混学家(暗夜猎手):不灭狂雷闪现",
+                "目前暂不可发送信号，请稍后再试。",
+                "Q/note上没有可以写入的文本，",
+                "-写入MyNotes.txt的信息help",
+            ],
+            [
+                "人伍]混字家(暗夜猎手):771",
+                "(伍]混学家(暗夜猎手):888",
+                "人伍]混学家(暗夜猎手):1",
+                "(伍]混学家(暗夜猎手):2",
+                "(伍]混学家(暗夜猎手):3",
+                "学家(暗夜猎手):不灭狂雷惩戒",
+                "学家(暗夜猎手):不灭狂雷闪现",
+                "前暂不可发送信号，请稍后再试。",
+                "Iote上没有可以写入的文本。",
+                "i入MyNotes.txt的信息help",
+                "错误-好友列表里没有此用户",
+            ],
+        ];
+
+        IReadOnlyList<string> merged = InGameChatHistoryScanner.MergePages(pages);
+
+        Assert.Equal(11, merged.Count);
+        Assert.Equal("错误-好友列表里没有此用户", merged[^1]);
+    }
+
     [Theory]
     [InlineData("[队伍] 玩家：***别急", true)]
     [InlineData("正常发言只有单个*号", false)]
@@ -101,5 +184,22 @@ public class InGameChatHistoryScannerTests
 
         Assert.True(InGameChatHistoryScanner.AreBitmapsNearlyIdentical(first, second));
         Assert.False(InGameChatHistoryScanner.AreBitmapsNearlyIdentical(first, different));
+    }
+
+    [Fact]
+    public void PrepareColorForOcr_SmallBitmap_PreservesColorPixelsAndDimensions()
+    {
+        using var source = new Bitmap(80, 60);
+        Color sample = Color.FromArgb(255, 112, 198, 240);
+        using (Graphics g = Graphics.FromImage(source))
+        {
+            g.Clear(sample);
+        }
+
+        using Bitmap prepared = InGameChatHistoryScanner.PrepareColorForOcr(source);
+
+        Assert.Equal(80, prepared.Width);
+        Assert.Equal(60, prepared.Height);
+        Assert.Equal(sample, prepared.GetPixel(10, 10));
     }
 }

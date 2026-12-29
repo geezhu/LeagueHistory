@@ -681,6 +681,7 @@ public partial class FormMain
             new SettingRow("发送时使用英雄名称", "可避免玩家名称被屏蔽", chkUseChampionName)
         );
         ConfigureVoiceSettings(messages);
+        ConfigureChatAiSettings(messages);
         ConfigureMessageDiagnostics(messages);
     }
 

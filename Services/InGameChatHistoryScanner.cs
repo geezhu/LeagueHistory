@@ -102,21 +102,26 @@ public sealed class InGameChatHistoryScanner
     {
         string? debugDir = saveDebugCaptures ? CreateDebugSessionDirectory() : null;
         var debugLog = debugDir != null ? new System.Text.StringBuilder() : null;
+        bool useNativeColor = _recognizer is PaddleOcrTextRecognizer;
+        debugLog?.AppendLine($"Engine: {(useNativeColor ? "PP-OCRv5" : "WindowsOCR")}");
         debugLog?.AppendLine($"GameBounds: {gameBounds.Left},{gameBounds.Top},{gameBounds.Width}x{gameBounds.Height}");
         debugLog?.AppendLine($"CapturedPages: {crops.Count}");
 
         var pages = new List<IReadOnlyList<string>>(crops.Count);
+        Rectangle? sharedBox = crops.Count > 0 ? DetectChatBoxBounds(crops[0]) : null;
         for (int i = 0; i < crops.Count; i++)
         {
             token.ThrowIfCancellationRequested();
-            using Bitmap enhanced = PrepareForOcr(crops[i]);
+            using Bitmap prepared = useNativeColor
+                ? PrepareColorForOcr(crops[i], sharedBox)
+                : PrepareForOcr(crops[i]);
             if (debugDir != null)
             {
                 TrySaveBitmap(crops[i], Path.Combine(debugDir, $"page-{i + 1:D2}-raw.png"));
-                TrySaveBitmap(enhanced, Path.Combine(debugDir, $"page-{i + 1:D2}-ocr.png"));
+                TrySaveBitmap(prepared, Path.Combine(debugDir, $"page-{i + 1:D2}-ocr.png"));
             }
 
-            IReadOnlyList<RecognizedLine> recognized = await _recognizer.RecognizeAsync(enhanced, token);
+            IReadOnlyList<RecognizedLine> recognized = await _recognizer.RecognizeAsync(prepared, token);
             string[] pageLines = GroupRecognizedLines(recognized);
             pages.Add(pageLines);
 
@@ -254,12 +259,6 @@ public sealed class InGameChatHistoryScanner
             int overlap = FindOverlapLength(merged, cleaned);
             for (int i = overlap; i < cleaned.Count; i++)
             {
-                // Also guard against a single duplicate line at the seam.
-                if (merged.Count > 0 && LinesFuzzyEqual(merged[^1], cleaned[i]))
-                {
-                    continue;
-                }
-
                 merged.Add(cleaned[i]);
             }
         }
@@ -281,15 +280,69 @@ public sealed class InGameChatHistoryScanner
             return true;
         }
 
+        // When both lines are "sender: body", compare bodies separately so two different messages from the same
+        // player (e.g. "不灭狂雷惩戒" vs "不灭狂雷闪现", or "1" vs "2") are never merged by their shared sender prefix.
+        if (TrySplitSenderAndBody(normA, out string senderA, out string bodyA)
+            && TrySplitSenderAndBody(normB, out string senderB, out string bodyB))
+        {
+            if (!IsSimilar(senderA, senderB, 0.72))
+            {
+                return false;
+            }
+
+            if (string.Equals(bodyA, bodyB, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            int bodyMax = Math.Max(bodyA.Length, bodyB.Length);
+            if (bodyMax <= 4)
+            {
+                return false;
+            }
+
+            return IsSimilar(bodyA, bodyB, 0.85);
+        }
+
         int maxLen = Math.Max(normA.Length, normB.Length);
         if (maxLen <= 3)
         {
             return false;
         }
 
-        int distance = LevenshteinDistance(normA, normB);
-        double similarity = 1.0 - ((double)distance / maxLen);
-        return similarity >= 0.72;
+        return IsSimilar(normA, normB, 0.72);
+    }
+
+    private static bool TrySplitSenderAndBody(string normalized, out string sender, out string body)
+    {
+        int sep = normalized.LastIndexOfAny([':', '：']);
+        if (sep <= 0 || sep >= normalized.Length - 1)
+        {
+            sender = string.Empty;
+            body = string.Empty;
+            return false;
+        }
+
+        sender = normalized[..sep];
+        body = normalized[(sep + 1)..];
+        return true;
+    }
+
+    private static bool IsSimilar(string a, string b, double threshold)
+    {
+        if (string.Equals(a, b, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        int maxLen = Math.Max(a.Length, b.Length);
+        if (maxLen == 0)
+        {
+            return false;
+        }
+
+        int distance = LevenshteinDistance(a, b);
+        return (1.0 - ((double)distance / maxLen)) >= threshold;
     }
 
     private static int FindOverlapLength(IReadOnlyList<string> existing, IReadOnlyList<string> next)
@@ -297,17 +350,49 @@ public sealed class InGameChatHistoryScanner
         int maxPossible = Math.Min(existing.Count, next.Count);
         for (int len = maxPossible; len >= 1; len--)
         {
-            bool allMatch = true;
+            bool seamMatch = LinesFuzzyEqual(existing[^1], next[len - 1]);
+            if (len < 4)
+            {
+                if (!seamMatch)
+                {
+                    continue;
+                }
+
+                bool allMatch = true;
+                for (int i = 0; i < len - 1; i++)
+                {
+                    if (!LinesFuzzyEqual(existing[existing.Count - len + i], next[i]))
+                    {
+                        allMatch = false;
+                        break;
+                    }
+                }
+
+                if (allMatch)
+                {
+                    return len;
+                }
+
+                continue;
+            }
+
+            bool nearSeamMatch = seamMatch || LinesFuzzyEqual(existing[^2], next[len - 2]);
+            if (!nearSeamMatch)
+            {
+                continue;
+            }
+
+            int matched = 0;
             for (int i = 0; i < len; i++)
             {
-                if (!LinesFuzzyEqual(existing[existing.Count - len + i], next[i]))
+                if (LinesFuzzyEqual(existing[existing.Count - len + i], next[i]))
                 {
-                    allMatch = false;
-                    break;
+                    matched++;
                 }
             }
 
-            if (allMatch)
+            int required = (int)Math.Ceiling(len * 0.78);
+            if (matched >= required)
             {
                 return len;
             }
@@ -495,6 +580,172 @@ public sealed class InGameChatHistoryScanner
         int w = Math.Clamp((int)Math.Round(ReferenceExpandedChat.Width * scale), 1, frame.Width - x);
         int h = Math.Clamp((int)Math.Round(ReferenceExpandedChat.Height * scale), 1, frame.Height - y);
         return frame.Clone(new Rectangle(x, y, w, h), PixelFormat.Format32bppArgb);
+    }
+
+    public static Bitmap PrepareColorForOcr(Bitmap crop, Rectangle? fixedBox = null)
+    {
+        Rectangle box = fixedBox.HasValue
+            ? Rectangle.Intersect(fixedBox.Value, new Rectangle(0, 0, crop.Width, crop.Height))
+            : DetectChatBoxBounds(crop);
+        if (box.Width <= 0 || box.Height <= 0)
+        {
+            box = new Rectangle(0, 0, crop.Width, crop.Height);
+        }
+
+        Bitmap trimmed = crop.Clone(box, PixelFormat.Format32bppArgb);
+        if (trimmed.Height < 80 || trimmed.Width < 120)
+        {
+            return trimmed;
+        }
+
+        Bitmap? repacked = TryRepackRowsWithSpacing(trimmed);
+        if (repacked == null)
+        {
+            return trimmed;
+        }
+
+        trimmed.Dispose();
+        return repacked;
+    }
+
+    // LoL chat lines have ~0-2px vertical gap, causing PP-OCRv5's detector to merge vertically aligned prefixes
+    // (e.g. repeated "[队伍]" or digits) into vertical text boxes. Re-packing each detected row strip with dark
+    // vertical spacing prevents cross-row merging while keeping full native color.
+    private static Bitmap? TryRepackRowsWithSpacing(Bitmap trimmed)
+    {
+        double[] rowEnergy = ComputeRowEdgeEnergy(trimmed);
+        DetectRowPitchAndPhase(rowEnergy, out int pitch, out int phase);
+
+        var strips = new List<(int StartY, int EndY)>();
+        for (int y0 = phase; y0 + pitch <= trimmed.Height; y0 += pitch)
+        {
+            double bandSum = 0;
+            for (int y = y0; y < y0 + pitch; y++)
+            {
+                bandSum += rowEnergy[y];
+            }
+
+            if (bandSum / pitch >= 6.0)
+            {
+                strips.Add((Math.Max(0, y0 - 1), Math.Min(trimmed.Height, y0 + pitch + 1)));
+            }
+        }
+
+        if (strips.Count < 2)
+        {
+            return null;
+        }
+
+        const int rowGap = 20;
+        const int padX = 16;
+        int packedHeight = rowGap + strips.Sum(s => (s.EndY - s.StartY) + rowGap);
+        var packed = new Bitmap(trimmed.Width + padX * 2, packedHeight, PixelFormat.Format32bppArgb);
+        using Graphics g = Graphics.FromImage(packed);
+        g.Clear(Color.FromArgb(14, 18, 24));
+        int dstY = rowGap;
+        foreach ((int startY, int endY) in strips)
+        {
+            int stripHeight = endY - startY;
+            g.DrawImage(
+                trimmed,
+                new Rectangle(padX, dstY, trimmed.Width, stripHeight),
+                new Rectangle(0, startY, trimmed.Width, stripHeight),
+                GraphicsUnit.Pixel
+            );
+            dstY += stripHeight + rowGap;
+        }
+
+        return packed;
+    }
+
+    private static double[] ComputeRowEdgeEnergy(Bitmap bitmap)
+    {
+        int width = bitmap.Width;
+        int height = bitmap.Height;
+        int xEnd = Math.Min(width - 1, (width * 75) / 100);
+        double[] energy = new double[height];
+
+        BitmapData data = bitmap.LockBits(
+            new Rectangle(0, 0, width, height),
+            ImageLockMode.ReadOnly,
+            PixelFormat.Format32bppArgb
+        );
+        try
+        {
+            int stride = Math.Abs(data.Stride);
+            byte[] pixels = new byte[stride * height];
+            Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
+
+            for (int y = 0; y < height; y++)
+            {
+                int row = y * stride;
+                double sum = 0;
+                for (int x = 1; x < xEnd; x++)
+                {
+                    int cur = row + x * 4;
+                    int prev = cur - 4;
+                    int diff =
+                        Math.Abs(pixels[cur] - pixels[prev])
+                        + Math.Abs(pixels[cur + 1] - pixels[prev + 1])
+                        + Math.Abs(pixels[cur + 2] - pixels[prev + 2]);
+                    if (diff > 60)
+                    {
+                        sum += diff;
+                    }
+                }
+
+                energy[y] = xEnd > 1 ? sum / xEnd : 0;
+            }
+        }
+        finally
+        {
+            bitmap.UnlockBits(data);
+        }
+
+        return energy;
+    }
+
+    private static void DetectRowPitchAndPhase(double[] rowEnergy, out int bestPitch, out int bestPhase)
+    {
+        int height = rowEnergy.Length;
+        bestPitch = 20;
+        double bestCorr = -1;
+        int maxPitch = Math.Min(36, height / 3);
+        for (int p = 14; p <= maxPitch; p++)
+        {
+            double corr = 0;
+            for (int y = 0; y < height - p; y++)
+            {
+                corr += rowEnergy[y] * rowEnergy[y + p];
+            }
+
+            corr /= Math.Max(1, height - p);
+            if (corr > bestCorr)
+            {
+                bestCorr = corr;
+                bestPitch = p;
+            }
+        }
+
+        bestPhase = 0;
+        double bestCutEnergy = double.MaxValue;
+        for (int phase = 0; phase < bestPitch; phase++)
+        {
+            double cutSum = 0;
+            int cuts = 0;
+            for (int y = phase; y < height; y += bestPitch)
+            {
+                cutSum += rowEnergy[y];
+                cuts++;
+            }
+
+            double avgCut = cutSum / Math.Max(1, cuts);
+            if (avgCut < bestCutEnergy)
+            {
+                bestCutEnergy = avgCut;
+                bestPhase = phase;
+            }
+        }
     }
 
     public static Bitmap PrepareForOcr(Bitmap crop)

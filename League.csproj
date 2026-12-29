@@ -37,6 +37,7 @@
 		<PackageReference Include="System.IO.Hashing" Version="9.0.4" />
 		<PackageReference Include="System.Speech" Version="9.0.4" />
 		<PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+		<PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.29.0" />
 		<PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-x64" Version="1.13.8" />
 		<!-- Download only the managed binding; its meta-package otherwise restores every OS runtime. -->
 		<PackageDownload Include="org.k2fsa.sherpa.onnx" Version="[1.13.8]" />
@@ -49,6 +50,14 @@
 	<ItemGroup Condition="'$(BundleVoiceModel)' != 'false' And Exists('bin/VoiceModels/SenseVoice/model.int8.onnx')">
 		<Content Include="bin/VoiceModels/SenseVoice/model.int8.onnx;bin/VoiceModels/SenseVoice/tokens.txt;bin/VoiceModels/SenseVoice/LICENSE">
 			<Link>VoiceModels/SenseVoice/%(Filename)%(Extension)</Link>
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+	</ItemGroup>
+
+	<ItemGroup Condition="Exists('bin/OcrModels/PP-OCRv5/ch_PP-OCRv5_det_mobile.onnx') Or Exists('bin/OcrModels/PP-OCRv5/ch_PP-OCRv5_mobile_det.onnx')">
+		<Content Include="bin/OcrModels/PP-OCRv5/ch_PP-OCRv5_mobile_det.onnx;bin/OcrModels/PP-OCRv5/ch_PP-OCRv5_rec_mobile.onnx;bin/OcrModels/PP-OCRv5/ppocrv5_dict.txt">
+			<Link>OcrModels/PP-OCRv5/%(Filename)%(Extension)</Link>
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
 		</Content>

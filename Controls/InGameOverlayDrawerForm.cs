@@ -110,12 +110,24 @@ public sealed class InGameOverlayDrawerForm : Form
     };
 
     // Tab 4: 聊天
-    private readonly Button _scanChatHistoryButton = CreateActionButton("提取", AccentColors.Fill, Color.White, 48);
-    private readonly Button _copyChatHistoryButton = CreateActionButton("复制", CardSurface, AccentText, 46);
+    private readonly Button _scanChatHistoryButton = CreateActionButton("提取", AccentColors.Fill, Color.White, 46);
+    private readonly Button _aiCleanChatButton = CreateActionButton("AI清洗", CardSurface, AccentText, 54);
+    private readonly Button _aiReplyChatButton = CreateActionButton("回复", CardSurface, AccentText, 44);
+    private readonly Button _onlyPlayerChatButton = CreateActionButton("只看人话", CardSurface, MutedText, 62);
+    private readonly Button _copyChatHistoryButton = CreateActionButton("复制", CardSurface, AccentText, 44);
     private readonly Button _clearChatHistoryButton = CreateActionButton("清空", CardSurface, MutedText, 44);
     private readonly Button _debugCaptureButton = CreateActionButton("留图:关", CardSurface, MutedText, 58);
     private readonly Button _openDebugCaptureButton = CreateActionButton("截图", CardSurface, PrimaryText, 44);
     private readonly FlowLayoutPanel _chatHistoryList = CreateListPanel();
+    private readonly FlowLayoutPanel _replySuggestionsPanel = new()
+    {
+        Dock = DockStyle.Bottom,
+        AutoSize = true,
+        MaximumSize = new Size(DrawerWidth, 96),
+        Padding = new Padding(10, 4, 10, 4),
+        BackColor = HeaderSurface,
+        Visible = false,
+    };
     private readonly Label _chatHistoryStatus = new()
     {
         Dock = DockStyle.Bottom,
@@ -125,9 +137,12 @@ public sealed class InGameOverlayDrawerForm : Form
         ForeColor = MutedText,
         BackColor = HeaderSurface,
         AutoEllipsis = true,
-        Text = "点「提取聊天」按住 Z 自动翻页抓取左侧聊天",
+        Text = "点「提取」按住 Z 自动翻页抓取左侧聊天",
     };
     private IReadOnlyList<string> _chatHistoryLines = [];
+    private IReadOnlyList<ChatHistoryEntry> _chatHistoryEntries = [];
+    private bool _onlyPlayerChat;
+    private bool _chatAiBusy;
     private readonly Label _chatAugmentLabel = new()
     {
         Dock = DockStyle.Fill,
@@ -231,6 +246,10 @@ public sealed class InGameOverlayDrawerForm : Form
     public event EventHandler? ChatAugmentSendRequested;
 
     public event EventHandler? ScanChatHistoryRequested;
+
+    public event EventHandler<IReadOnlyList<string>>? AiCleanChatHistoryRequested;
+
+    public event EventHandler<IReadOnlyList<ChatHistoryEntry>>? AiSuggestRepliesRequested;
 
     public event EventHandler? ChatHistoryDebugCaptureToggleRequested;
 
@@ -428,11 +447,94 @@ public sealed class InGameOverlayDrawerForm : Form
         }
 
         _chatHistoryLines = lines ?? [];
+        _chatHistoryEntries = ChatHistoryEntry.ParseLines(_chatHistoryLines);
         _scanChatHistoryButton.Enabled = true;
         _scanChatHistoryButton.Text = "提取";
-        _copyChatHistoryButton.Enabled = _chatHistoryLines.Count > 0;
+        UpdateChatHistoryActionButtons();
         _chatHistoryStatus.Text = status;
         RenderChatHistoryList();
+    }
+
+    public void ApplyStructuredChatHistory(IReadOnlyList<ChatHistoryEntry> entries, string status)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _chatHistoryEntries = entries ?? [];
+        _chatAiBusy = false;
+        UpdateChatHistoryActionButtons();
+        _chatHistoryStatus.Text = status;
+        RenderChatHistoryList();
+    }
+
+    public void SetChatHistoryAiBusy(bool busy, string status)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _chatAiBusy = busy;
+        _aiCleanChatButton.Text = busy ? "清洗…" : "AI清洗";
+        UpdateChatHistoryActionButtons();
+        _chatHistoryStatus.Text = status;
+    }
+
+    public void ApplyChatReplySuggestions(IReadOnlyList<string> replies, string status)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _chatAiBusy = false;
+        UpdateChatHistoryActionButtons();
+        _chatHistoryStatus.Text = status;
+
+        ClearChildControls(_replySuggestionsPanel);
+        if (replies == null || replies.Count == 0)
+        {
+            _replySuggestionsPanel.Visible = false;
+            return;
+        }
+
+        foreach (string reply in replies)
+        {
+            string captured = reply;
+            var chip = new Button
+            {
+                AutoSize = true,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = TabActiveSurface,
+                ForeColor = AccentText,
+                Padding = new Padding(6, 2, 6, 2),
+                Margin = new Padding(0, 2, 6, 2),
+                Cursor = Cursors.Hand,
+                Text = captured,
+            };
+            chip.FlatAppearance.BorderColor = BorderColor;
+            chip.Click += (_, _) => FillSuggestedReplyIntoComposer(captured);
+            _replySuggestionsPanel.Controls.Add(chip);
+        }
+
+        _replySuggestionsPanel.Visible = true;
+    }
+
+    private void UpdateChatHistoryActionButtons()
+    {
+        bool hasLines = _chatHistoryLines.Count > 0 || _chatHistoryEntries.Count > 0;
+        _copyChatHistoryButton.Enabled = hasLines;
+        _aiCleanChatButton.Enabled = !_chatAiBusy && _chatHistoryLines.Count > 0;
+        _aiReplyChatButton.Enabled = !_chatAiBusy && _chatHistoryEntries.Count > 0;
+    }
+
+    private void FillSuggestedReplyIntoComposer(string reply)
+    {
+        _customInputBox.Text = reply;
+        SelectTab(3);
+        _chatStatus.Text = "已填入建议回复，可点击预览拆字后发送。";
     }
 
     private Panel CreateHeader()
@@ -635,50 +737,104 @@ public sealed class InGameOverlayDrawerForm : Form
     private Panel CreateChatHistoryTab()
     {
         var page = new Panel { BackColor = Surface };
-        var actions = new FlowLayoutPanel
+        var actionsRow1 = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 36,
-            Padding = new Padding(10, 6, 10, 2),
+            Height = 32,
+            Padding = new Padding(10, 4, 10, 0),
+            WrapContents = false,
+            BackColor = Surface,
+        };
+        var actionsRow2 = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 32,
+            Padding = new Padding(10, 2, 10, 2),
             WrapContents = false,
             BackColor = Surface,
         };
         _scanChatHistoryButton.Click += (_, _) => ScanChatHistoryRequested?.Invoke(this, EventArgs.Empty);
+        _aiCleanChatButton.Enabled = false;
+        _aiCleanChatButton.Click += (_, _) => AiCleanChatHistoryRequested?.Invoke(this, _chatHistoryLines);
+        _aiReplyChatButton.Enabled = false;
+        _aiReplyChatButton.Click += (_, _) => AiSuggestRepliesRequested?.Invoke(this, _chatHistoryEntries);
+        _onlyPlayerChatButton.Click += (_, _) => ToggleOnlyPlayerChat();
         _copyChatHistoryButton.Enabled = false;
         _copyChatHistoryButton.Click += (_, _) => CopyAllChatHistory();
-        _clearChatHistoryButton.Click += (_, _) => ApplyChatHistory([], "已清空，点「提取」重新抓取。");
+        _clearChatHistoryButton.Click += (_, _) =>
+        {
+            ClearChildControls(_replySuggestionsPanel);
+            _replySuggestionsPanel.Visible = false;
+            ApplyChatHistory([], "已清空，点「提取」重新抓取。");
+        };
         _debugCaptureButton.Click += (_, _) => ChatHistoryDebugCaptureToggleRequested?.Invoke(this, EventArgs.Empty);
         _openDebugCaptureButton.Click += (_, _) => OpenChatHistoryDebugFolderRequested?.Invoke(this, EventArgs.Empty);
-        actions.Controls.Add(_scanChatHistoryButton);
-        actions.Controls.Add(_copyChatHistoryButton);
-        actions.Controls.Add(_clearChatHistoryButton);
-        actions.Controls.Add(_debugCaptureButton);
-        actions.Controls.Add(_openDebugCaptureButton);
+
+        actionsRow1.Controls.Add(_scanChatHistoryButton);
+        actionsRow1.Controls.Add(_aiCleanChatButton);
+        actionsRow1.Controls.Add(_aiReplyChatButton);
+        actionsRow1.Controls.Add(_onlyPlayerChatButton);
+
+        actionsRow2.Controls.Add(_copyChatHistoryButton);
+        actionsRow2.Controls.Add(_clearChatHistoryButton);
+        actionsRow2.Controls.Add(_debugCaptureButton);
+        actionsRow2.Controls.Add(_openDebugCaptureButton);
+
+        _chatHistoryList.AutoScroll = true;
+        _chatHistoryList.HorizontalScroll.Enabled = false;
+        _chatHistoryList.HorizontalScroll.Visible = false;
+        _chatHistoryList.MouseWheel += OnChatHistoryMouseWheel;
 
         page.Controls.Add(_chatHistoryList);
+        page.Controls.Add(_replySuggestionsPanel);
         page.Controls.Add(_chatHistoryStatus);
-        page.Controls.Add(actions);
+        page.Controls.Add(actionsRow2);
+        page.Controls.Add(actionsRow1);
         return page;
+    }
+
+    private void ToggleOnlyPlayerChat()
+    {
+        _onlyPlayerChat = !_onlyPlayerChat;
+        _onlyPlayerChatButton.BackColor = _onlyPlayerChat ? TabActiveSurface : CardSurface;
+        _onlyPlayerChatButton.ForeColor = _onlyPlayerChat ? AccentText : MutedText;
+        RenderChatHistoryList();
+    }
+
+    private void OnChatHistoryMouseWheel(object? sender, MouseEventArgs e)
+    {
+        if (e is HandledMouseEventArgs handled)
+        {
+            handled.Handled = true;
+        }
+
+        int currentY = -_chatHistoryList.AutoScrollPosition.Y;
+        int step = e.Delta > 0 ? -48 : 48;
+        int nextY = Math.Max(0, currentY + step);
+        _chatHistoryList.AutoScrollPosition = new Point(0, nextY);
     }
 
     private void RenderChatHistoryList()
     {
         using var redraw = new RedrawSuspension(_chatHistoryList);
-        foreach (Control existing in _chatHistoryList.Controls)
-        {
-            existing.Dispose();
-        }
+        ClearChildControls(_chatHistoryList);
 
-        _chatHistoryList.Controls.Clear();
+        List<ChatHistoryEntry> visible = _onlyPlayerChat
+            ? _chatHistoryEntries.Where(e => e.Kind is ChatMessageKind.Team or ChatMessageKind.All).ToList()
+            : _chatHistoryEntries.ToList();
 
-        if (_chatHistoryLines.Count == 0)
+        if (visible.Count == 0)
         {
+            string emptyText =
+                _chatHistoryEntries.Count == 0
+                    ? "暂无提取记录。安全时点「提取」自动按住 Z 翻页提取。"
+                    : "当前筛选下没有玩家发言，再点一次「只看人话」可恢复全部。";
             _chatHistoryList.Controls.Add(
                 new Label
                 {
-                    Width = DrawerWidth - 36,
+                    Width = DrawerWidth - 52,
                     Height = 36,
-                    Text = "暂无提取记录。安全时点「提取聊天」自动按住 Z 翻页提取。",
+                    Text = emptyText,
                     ForeColor = MutedText,
                     TextAlign = ContentAlignment.MiddleLeft,
                 }
@@ -686,38 +842,104 @@ public sealed class InGameOverlayDrawerForm : Form
             return;
         }
 
-        int cardWidth = DrawerWidth - 38;
-        foreach (string line in _chatHistoryLines)
+        int cardWidth = DrawerWidth - 52;
+        foreach (ChatHistoryEntry entry in visible)
         {
-            string captured = line;
-            bool masked = InGameChatHistoryScanner.IsMaskedLine(captured);
-            var label = new Label
+            Control row = CreateChatEntryControl(entry, cardWidth);
+            _chatHistoryList.Controls.Add(row);
+        }
+    }
+
+    private Control CreateChatEntryControl(ChatHistoryEntry entry, int cardWidth)
+    {
+        string plain = entry.FormatPlainText();
+        Color cardBack = entry.Masked ? Color.FromArgb(48, 36, 16) : CardSurface;
+
+        if (entry.Kind is ChatMessageKind.Team or ChatMessageKind.All && !string.IsNullOrWhiteSpace(entry.Sender))
+        {
+            Color senderColor =
+                entry.Kind == ChatMessageKind.All ? Color.FromArgb(255, 138, 122) : Color.FromArgb(124, 203, 255);
+            string tag = entry.Kind == ChatMessageKind.All ? "[所有人]" : "[队伍]";
+            string champ = string.IsNullOrWhiteSpace(entry.Champion) ? string.Empty : $" ({entry.Champion})";
+
+            var card = new FlowLayoutPanel
             {
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
                 AutoSize = true,
                 MaximumSize = new Size(cardWidth, 0),
-                MinimumSize = new Size(cardWidth, 20),
-                BackColor = masked ? Color.FromArgb(46, 36, 18) : CardSurface,
-                ForeColor = masked ? GoldText : PrimaryText,
+                MinimumSize = new Size(cardWidth, 24),
+                BackColor = cardBack,
                 Padding = new Padding(6, 4, 6, 4),
                 Margin = new Padding(0, 0, 0, 4),
                 Cursor = Cursors.Hand,
-                Text = captured,
             };
-            label.Click += (_, _) => TryCopyTextToClipboard(captured, "已复制该行到剪贴板。");
-            _chatHistoryList.Controls.Add(label);
+            var headerLabel = new Label
+            {
+                AutoSize = true,
+                MaximumSize = new Size(cardWidth - 12, 0),
+                ForeColor = senderColor,
+                BackColor = cardBack,
+                Margin = Padding.Empty,
+                Cursor = Cursors.Hand,
+                Text = $"{tag} {entry.Sender}{champ}",
+            };
+            var bodyLabel = new Label
+            {
+                AutoSize = true,
+                MaximumSize = new Size(cardWidth - 12, 0),
+                ForeColor = entry.Masked ? GoldText : PrimaryText,
+                BackColor = cardBack,
+                Margin = new Padding(0, 2, 0, 0),
+                Cursor = Cursors.Hand,
+                Text = entry.Text,
+            };
+
+            EventHandler copy = (_, _) => TryCopyTextToClipboard(plain, "已复制该行到剪贴板。");
+            card.Click += copy;
+            headerLabel.Click += copy;
+            bodyLabel.Click += copy;
+            card.MouseWheel += OnChatHistoryMouseWheel;
+            headerLabel.MouseWheel += OnChatHistoryMouseWheel;
+            bodyLabel.MouseWheel += OnChatHistoryMouseWheel;
+            card.Controls.Add(headerLabel);
+            card.Controls.Add(bodyLabel);
+            return card;
         }
+
+        Color singleColor = entry.Kind switch
+        {
+            ChatMessageKind.Ping => Color.FromArgb(130, 224, 170),
+            ChatMessageKind.System => Color.FromArgb(232, 193, 106),
+            _ => entry.Masked ? GoldText : PrimaryText,
+        };
+        var label = new Label
+        {
+            AutoSize = true,
+            MaximumSize = new Size(cardWidth, 0),
+            MinimumSize = new Size(cardWidth, 20),
+            BackColor = cardBack,
+            ForeColor = entry.Masked ? GoldText : singleColor,
+            Padding = new Padding(6, 4, 6, 4),
+            Margin = new Padding(0, 0, 0, 4),
+            Cursor = Cursors.Hand,
+            Text = plain,
+        };
+        label.Click += (_, _) => TryCopyTextToClipboard(plain, "已复制该行到剪贴板。");
+        label.MouseWheel += OnChatHistoryMouseWheel;
+        return label;
     }
 
     private void CopyAllChatHistory()
     {
-        if (_chatHistoryLines.Count == 0)
+        if (_chatHistoryEntries.Count == 0)
         {
             return;
         }
 
         TryCopyTextToClipboard(
-            string.Join(Environment.NewLine, _chatHistoryLines),
-            $"已复制全部 {_chatHistoryLines.Count} 行到剪贴板。"
+            string.Join(Environment.NewLine, _chatHistoryEntries.Select(e => e.FormatPlainText())),
+            $"已复制全部 {_chatHistoryEntries.Count} 行到剪贴板。"
         );
     }
 

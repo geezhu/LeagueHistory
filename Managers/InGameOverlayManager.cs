@@ -43,6 +43,8 @@ internal sealed partial class InGameOverlayManager : IDisposable
     private AugmentCardLayout? _augmentLayout;
     private ITextRecognizer? _recognizer;
     private bool _recognizerChecked;
+    private PaddleOcrTextRecognizer? _paddleOcr;
+    private bool _paddleOcrChecked;
     private AugmentNameMatcher? _matcher;
     private int _matcherCount;
     private AramMetaPage? _cachedMetaPage;
@@ -55,7 +57,9 @@ internal sealed partial class InGameOverlayManager : IDisposable
     private bool _drawerOpen;
     private bool _pollingLive;
     private bool _scanning;
+    private readonly ChatHistoryAiService _chatHistoryAi = new();
     private bool _scanningChatHistory;
+    private bool _runningChatAi;
     private bool _watching;
     private bool _sendingChat;
     private bool _disposed;
@@ -90,6 +94,8 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _drawer.ChatDecomposeCycleRequested += (_, _) => CycleChatDecomposeMode();
         _drawer.ChatDecomposeNoteChanged += UpdateChatStatus;
         _drawer.ScanChatHistoryRequested += (_, _) => _ = ScanChatHistoryAsync();
+        _drawer.AiCleanChatHistoryRequested += (_, lines) => _ = RunAiCleanChatHistoryAsync(lines);
+        _drawer.AiSuggestRepliesRequested += (_, entries) => _ = RunAiSuggestRepliesAsync(entries);
         _drawer.ChatHistoryDebugCaptureToggleRequested += (_, _) => ToggleChatHistoryDebugCapture();
         _drawer.OpenChatHistoryDebugFolderRequested += (_, _) => OpenChatHistoryDebugFolder();
         _drawer.CustomInputFocusChanged += OnDrawerInputFocusChanged;
@@ -420,10 +426,10 @@ internal sealed partial class InGameOverlayManager : IDisposable
             return;
         }
 
-        ITextRecognizer? recognizer = GetOrCreateRecognizer();
+        ITextRecognizer? recognizer = GetOrCreateChatRecognizer();
         if (recognizer == null)
         {
-            _drawer.ApplyChatHistory([], "系统离线中文 OCR 未就绪，无法提取聊天。");
+            _drawer.ApplyChatHistory([], "离线中文 OCR 未就绪，无法提取聊天。");
             return;
         }
 
@@ -473,6 +479,10 @@ internal sealed partial class InGameOverlayManager : IDisposable
                             : $"共提取 {lines.Count} 行，点任意行可复制。"
                     );
             _drawer.ApplyChatHistory(lines, summary);
+            if (lines.Count > 0 && (_owner.GetAppConfig()?.ChatAiAutoClean ?? false))
+            {
+                _ = RunAiCleanChatHistoryAsync(lines);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -490,6 +500,144 @@ internal sealed partial class InGameOverlayManager : IDisposable
         {
             _scanningChatHistory = false;
         }
+    }
+
+    private async Task RunAiCleanChatHistoryAsync(IReadOnlyList<string> rawLines)
+    {
+        if (_disposed || _runningChatAi || rawLines.Count == 0)
+        {
+            return;
+        }
+
+        _runningChatAi = true;
+        _drawer.SetChatHistoryAiBusy(true, "正在调用本地小模型清洗 JSON…");
+        try
+        {
+            ChatAiRequestOptions? options = await ResolveChatAiOptionsAsync(_life.Token);
+            if (options == null)
+            {
+                _drawer.SetChatHistoryAiBusy(false, "AI 清洗未开启，请在「消息发送」中配置。");
+                return;
+            }
+
+            IReadOnlyList<ChatHistoryEntry>? cleaned = await _chatHistoryAi.CleanChatLinesAsync(
+                rawLines,
+                options,
+                _life.Token
+            );
+            if (_disposed || _drawer.IsDisposed)
+            {
+                return;
+            }
+
+            if (cleaned == null || cleaned.Count == 0)
+            {
+                _drawer.SetChatHistoryAiBusy(false, "AI 未返回有效 JSON，保留规则解析结果。");
+                return;
+            }
+
+            _drawer.ApplyStructuredChatHistory(cleaned, $"AI 已清洗并结构化 {cleaned.Count} 条消息。");
+        }
+        catch (OperationCanceledException)
+        {
+            // Disposing or cancelled.
+        }
+        catch (Exception ex)
+        {
+            AppLog.Shared.Warn(LogCategory.Ui, "局内聊天 AI 清洗失败", ex);
+            if (!_disposed && !_drawer.IsDisposed)
+            {
+                _drawer.SetChatHistoryAiBusy(false, $"AI 清洗失败：{ex.Message}");
+            }
+        }
+        finally
+        {
+            _runningChatAi = false;
+        }
+    }
+
+    private async Task RunAiSuggestRepliesAsync(IReadOnlyList<ChatHistoryEntry> entries)
+    {
+        if (_disposed || _runningChatAi || entries.Count == 0)
+        {
+            return;
+        }
+
+        _runningChatAi = true;
+        _drawer.SetChatHistoryAiBusy(true, "正在生成快捷回复建议…");
+        try
+        {
+            ChatAiRequestOptions? options = await ResolveChatAiOptionsAsync(_life.Token);
+            if (options == null)
+            {
+                _drawer.SetChatHistoryAiBusy(false, "AI 未开启，请在「消息发送」中配置。");
+                return;
+            }
+
+            IReadOnlyList<string> replies = await _chatHistoryAi.SuggestRepliesAsync(entries, options, _life.Token);
+            if (_disposed || _drawer.IsDisposed)
+            {
+                return;
+            }
+
+            _drawer.ApplyChatReplySuggestions(
+                replies,
+                replies.Count > 0 ? "点下方建议回复直接填入「发消息」框。" : "未生成有效回复建议。"
+            );
+        }
+        catch (OperationCanceledException)
+        {
+            // Disposing or cancelled.
+        }
+        catch (Exception ex)
+        {
+            AppLog.Shared.Warn(LogCategory.Ui, "局内聊天回复建议生成失败", ex);
+            if (!_disposed && !_drawer.IsDisposed)
+            {
+                _drawer.SetChatHistoryAiBusy(false, $"生成回复失败：{ex.Message}");
+            }
+        }
+        finally
+        {
+            _runningChatAi = false;
+        }
+    }
+
+    private async Task<ChatAiRequestOptions?> ResolveChatAiOptionsAsync(CancellationToken token)
+    {
+        Models.LeagueConfig? config = _owner.GetAppConfig();
+        string backend = config?.ChatAiBackend ?? "llama-server";
+        if (string.Equals(backend, "off", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        string device = string.IsNullOrWhiteSpace(config?.ChatAiDevice) ? "gpu" : config.ChatAiDevice.Trim();
+        bool useGpu = !string.Equals(device, "cpu", StringComparison.OrdinalIgnoreCase);
+        string model = string.IsNullOrWhiteSpace(config?.ChatAiModel)
+            ? LocalLlmManager.ModelPresets[0].FileName
+            : config.ChatAiModel.Trim();
+
+        if (string.Equals(backend, "llama-server", StringComparison.OrdinalIgnoreCase))
+        {
+            string endpoint = await LocalLlmManager.Shared.EnsureServerRunningAsync(model, device, token);
+            return new ChatAiRequestOptions(endpoint, model, string.Empty, useGpu);
+        }
+
+        string remoteEndpoint = config?.ChatAiEndpoint?.Trim() ?? string.Empty;
+        string apiKey = config?.ChatAiApiKey?.Trim() ?? string.Empty;
+        return new ChatAiRequestOptions(remoteEndpoint, model, apiKey, useGpu);
+    }
+
+    private ITextRecognizer? GetOrCreateChatRecognizer()
+    {
+        if (!_paddleOcrChecked)
+        {
+            _paddleOcr = PaddleOcrTextRecognizer.TryCreate();
+            _paddleOcrChecked = true;
+        }
+
+        return (ITextRecognizer?)_paddleOcr ?? GetOrCreateRecognizer();
     }
 
     private void ToggleChatHistoryDebugCapture()
@@ -1189,6 +1337,8 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _live.Dispose();
         _aramMeta.Dispose();
         _voice.Dispose();
+        _paddleOcr?.Dispose();
+        LocalLlmManager.Shared.StopServer();
         _ball.Dispose();
         _drawer.Dispose();
         _augmentOverlay.Dispose();

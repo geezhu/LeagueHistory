@@ -21,6 +21,12 @@ namespace League.Models
         public bool OverlayRespawnMarkSound { get; set; } = true;
         public string OverlayChatDecomposeMode { get; set; } = "off";
         public bool SaveChatHistoryDebugCaptures { get; set; } = false;
+        public string ChatAiBackend { get; set; } = "llama-server";
+        public string ChatAiDevice { get; set; } = "gpu";
+        public string ChatAiModel { get; set; } = "Qwen3.5-0.8B-Q4_K_M.gguf";
+        public string ChatAiEndpoint { get; set; } = "http://127.0.0.1:11435/v1";
+        public string ChatAiApiKey { get; set; } = string.Empty;
+        public bool ChatAiAutoClean { get; set; } = false;
         public bool EnableLoadingOverlay { get; set; } = true;
         public string LoadingOverlayBackend { get; set; } = "Desktop";
 
