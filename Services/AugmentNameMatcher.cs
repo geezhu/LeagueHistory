@@ -46,6 +46,11 @@ public sealed class AugmentNameMatcher
             .ToArray();
         var best = ranked[0];
         double margin = best.Score - (ranked.Length > 1 ? ranked[1].Score : 0);
+        if (string.Equals(best.Key, key, StringComparison.Ordinal))
+        {
+            return new(best.Id, best.Name, best.Score, margin);
+        }
+
         double required = best.Key.Length >= LongName ? LongNameScore : MinimumScore;
         return best.Score >= required && margin >= MinimumMargin ? new(best.Id, best.Name, best.Score, margin) : null;
     }

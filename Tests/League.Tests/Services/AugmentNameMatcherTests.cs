@@ -82,6 +82,18 @@ public class AugmentNameMatcherTests
     }
 
     [Fact]
+    public void Match_ExactLongNameWithOneCharSibling_ReturnsExactMatch()
+    {
+        // "更万用的瞄准镜" vs "最万用的瞄准镜" differs by 1 of 7 chars (margin 0.14 < 0.20),
+        // but an exact character-for-character read has no ambiguity.
+        var matcher = new AugmentNameMatcher([(1, "万用瞄准镜"), (2, "更万用的瞄准镜"), (3, "最万用的瞄准镜")]);
+
+        var match = matcher.Match("更万用的瞄准镜");
+
+        Assert.Equal(2, match?.Id);
+    }
+
+    [Fact]
     public void Constructor_TwoIdsShareAName_KeepsTheFirst()
     {
         var matcher = new AugmentNameMatcher([(7, "王冠之重"), (8, "王冠之重")]);

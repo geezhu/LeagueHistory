@@ -56,6 +56,19 @@ public sealed record InGameEnemySpellRow(
     string ControlSummary
 );
 
+public sealed record InGameRosterCompactRow(
+    string PlayerKey,
+    string ChampionName,
+    bool IsAlly,
+    bool Self,
+    string TierText,
+    string MasteryText,
+    int PartySize,
+    int PartyColorIndex,
+    string KillParticipationText,
+    string KdaText
+);
+
 public sealed record InGameOverlayDrawerState(
     string ChampionName,
     int ChampionId,
@@ -81,6 +94,8 @@ public sealed record InGameOverlayDrawerState(
     public string NextItemText { get; init; } = string.Empty;
 
     public IReadOnlyList<InGameEnemySpellRow> Enemies { get; init; } = Array.Empty<InGameEnemySpellRow>();
+
+    public IReadOnlyList<InGameRosterCompactRow> Roster { get; init; } = Array.Empty<InGameRosterCompactRow>();
 
     public string ChatStatus { get; init; } = "点击下方按钮直接发送到局内聊天";
 
@@ -139,8 +154,7 @@ public sealed record InGameOverlayDrawerState(
         return $"【海克斯】{hero}：{string.Join(" / ", items)}";
     }
 
-    public static string FormatGold(int gold) =>
-        Math.Max(0, gold).ToString("N0", CultureInfo.InvariantCulture) + " 金";
+    public static string FormatGold(int gold) => Math.Max(0, gold).ToString("N0", CultureInfo.InvariantCulture) + " 金";
 
     public static string FormatClock(double seconds)
     {

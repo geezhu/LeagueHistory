@@ -49,6 +49,8 @@ public sealed class DarkScrollContainer : Panel
 
     public void ResetScroll() => ScrollTo(0);
 
+    public void ScrollToBottom() => ScrollTo(MaxScroll);
+
     public void ScrollBy(int deltaPixels) => ScrollTo(_offset + deltaPixels);
 
     public void ScrollTo(int value)

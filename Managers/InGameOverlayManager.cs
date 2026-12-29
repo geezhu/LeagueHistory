@@ -93,7 +93,6 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _drawer.ChatDecomposeNoteChanged += UpdateChatStatus;
         _drawer.ScanChatHistoryRequested += (_, _) => _ = ScanChatHistoryAsync(incremental: false);
         _drawer.IncrementalScanChatHistoryRequested += (_, _) => _ = ScanChatHistoryAsync(incremental: true);
-        _drawer.AiCleanChatHistoryRequested += (_, lines) => _ = RunAiCleanChatHistoryAsync(lines);
         _drawer.AiSuggestRepliesRequested += (_, req) => _ = RunAiSuggestRepliesAsync(req.Entries, req.Instruction);
         _drawer.ChatHistoryDebugCaptureToggleRequested += (_, _) => ToggleChatHistoryDebugCapture();
         _drawer.OpenChatHistoryDebugFolderRequested += (_, _) => OpenChatHistoryDebugFolder();
@@ -704,7 +703,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
 
             _drawer.ApplyChatReplySuggestions(
                 replies,
-                replies.Count > 0 ? "点下方建议回复直接填入「发消息」框。" : "未生成有效回复建议。"
+                replies.Count > 0 ? "点下方建议回复直接填入发送框。" : "未生成有效回复建议。"
             );
         }
         catch (OperationCanceledException)
@@ -1220,6 +1219,15 @@ internal sealed partial class InGameOverlayManager : IDisposable
         {
             ApplyLiveSnapshot(snapshot.LiveSnapshot);
         }
+        else if (_lastLiveSnapshot != null)
+        {
+            ApplyLiveSnapshot(_lastLiveSnapshot);
+        }
+        else if (snapshot.Roster != null)
+        {
+            _state = _state with { Roster = BuildCompactRosterRows(null, string.Empty) };
+            PublishDrawerState();
+        }
 
         PublishFullPanelState();
     }
@@ -1302,6 +1310,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
         var (cannonText, deathTimingText) = BuildTempoTexts(snapshot, _sharedSnapshot.LiveState?.Waves);
         string nextItemText = BuildNextItemText(championId, self.Items);
         var enemies = BuildEnemyRows(snapshot, self.Team, snapshot.Time);
+        var roster = BuildCompactRosterRows(snapshot, self.Team);
 
         _state = _state with
         {
@@ -1320,8 +1329,178 @@ internal sealed partial class InGameOverlayManager : IDisposable
             DeathTimingText = deathTimingText,
             NextItemText = nextItemText,
             Enemies = enemies,
+            Roster = roster,
         };
         PublishDrawerState();
+    }
+
+    private IReadOnlyList<InGameRosterCompactRow> BuildCompactRosterRows(
+        LiveMatchSnapshot? liveSnapshot,
+        string selfLiveTeam
+    )
+    {
+        var livePlayers = liveSnapshot?.Players ?? [];
+        int allyKills = livePlayers
+            .Where(p => string.Equals(p.Team, selfLiveTeam, StringComparison.OrdinalIgnoreCase))
+            .Sum(p => p.Kills ?? 0);
+        int enemyKills = livePlayers
+            .Where(p => !string.Equals(p.Team, selfLiveTeam, StringComparison.OrdinalIgnoreCase))
+            .Sum(p => p.Kills ?? 0);
+
+        if (_sharedSnapshot.Roster is { Players.Length: > 0 } sharedRoster)
+        {
+            int selfTeam = sharedRoster.Players.FirstOrDefault(p => p.Self)?.Team ?? 100;
+            var rows = new List<InGameRosterCompactRow>(sharedRoster.Players.Length);
+            foreach (LoadingPlayer player in sharedRoster.Players)
+            {
+                bool isAlly = player.Team == selfTeam;
+                string champName = ResolveSharedChampionName(player.ChampionId);
+                LiveMatchPlayer? live = FindMatchingLivePlayer(livePlayers, selfLiveTeam, isAlly, player, champName);
+                string tierText = _sharedSnapshot.Ranks.TryGetValue(player.Key, out var tier)
+                    ? tier.Tier
+                    : string.Empty;
+                string masteryText = _sharedSnapshot.Masteries.TryGetValue(player.Key, out var mastery)
+                    ? FormatCompactMastery(mastery)
+                    : string.Empty;
+                int partySize = 0;
+                int partyColor = 0;
+                if (_sharedSnapshot.Parties.TryGetValue(player.Key, out var party) && party.Size >= 2)
+                {
+                    partySize = party.Size;
+                    partyColor = party.Color;
+                }
+
+                int teamKills = isAlly ? allyKills : enemyKills;
+                (string kpText, string kdaText) = FormatLiveParticipationAndKda(live, teamKills);
+                rows.Add(
+                    new InGameRosterCompactRow(
+                        player.Key,
+                        champName,
+                        isAlly,
+                        player.Self,
+                        tierText,
+                        masteryText,
+                        partySize,
+                        partyColor,
+                        kpText,
+                        kdaText
+                    )
+                );
+            }
+
+            return rows;
+        }
+
+        if (livePlayers.Length == 0)
+        {
+            return [];
+        }
+
+        var fallback = new List<InGameRosterCompactRow>(livePlayers.Length);
+        foreach (LiveMatchPlayer p in livePlayers)
+        {
+            bool isAlly = string.Equals(p.Team, selfLiveTeam, StringComparison.OrdinalIgnoreCase);
+            string champName = string.IsNullOrWhiteSpace(p.ChampionName) ? p.ChampionAlias : p.ChampionName;
+            int teamKills = isAlly ? allyKills : enemyKills;
+            (string kpText, string kdaText) = FormatLiveParticipationAndKda(p, teamKills);
+            fallback.Add(
+                new InGameRosterCompactRow(
+                    $"{p.Team}:{champName}",
+                    champName,
+                    isAlly,
+                    p.Self,
+                    string.Empty,
+                    string.Empty,
+                    0,
+                    0,
+                    kpText,
+                    kdaText
+                )
+            );
+        }
+
+        return fallback;
+    }
+
+    private LiveMatchPlayer? FindMatchingLivePlayer(
+        LiveMatchPlayer[] livePlayers,
+        string selfLiveTeam,
+        bool isAlly,
+        LoadingPlayer player,
+        string champName
+    )
+    {
+        if (livePlayers.Length == 0)
+        {
+            return null;
+        }
+
+        if (player.Self)
+        {
+            LiveMatchPlayer? self = livePlayers.FirstOrDefault(p => p.Self);
+            if (self != null)
+            {
+                return self;
+            }
+        }
+
+        foreach (LiveMatchPlayer candidate in livePlayers)
+        {
+            bool candidateAlly =
+                string.IsNullOrEmpty(selfLiveTeam)
+                || string.Equals(candidate.Team, selfLiveTeam, StringComparison.OrdinalIgnoreCase);
+            if (candidateAlly != isAlly)
+            {
+                continue;
+            }
+
+            if (player.ChampionId > 0 && ResolveChampionId(candidate) == player.ChampionId)
+            {
+                return candidate;
+            }
+
+            if (
+                !string.IsNullOrWhiteSpace(champName)
+                && string.Equals(candidate.ChampionName, champName, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private static string FormatCompactMastery(PlayerChampionMastery mastery)
+    {
+        if (!mastery.Available || !mastery.Points.HasValue)
+        {
+            return string.Empty;
+        }
+
+        long points = mastery.Points.Value;
+        string pts =
+            points >= 100_000 ? $"{points / 10_000.0:0.0}万"
+            : points >= 10_000 ? $"{points / 10_000.0:0.0}万"
+            : points.ToString(CultureInfo.InvariantCulture);
+        return mastery.Level.HasValue ? $"{mastery.Level.Value}级·{pts}" : pts;
+    }
+
+    private static (string KpText, string KdaText) FormatLiveParticipationAndKda(LiveMatchPlayer? live, int teamKills)
+    {
+        if (live is not { Kills: int k, Deaths: int d, Assists: int a })
+        {
+            return (string.Empty, string.Empty);
+        }
+
+        string kda = $"{k}/{d}/{a}";
+        if (teamKills <= 0)
+        {
+            return (string.Empty, kda);
+        }
+
+        int pct = (int)Math.Round(Math.Clamp((k + a) * 100.0 / teamKills, 0, 100));
+        return ($"参团{pct}%", kda);
     }
 
     private static (string CannonText, string DeathTimingText) BuildTempoTexts(

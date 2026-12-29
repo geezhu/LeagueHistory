@@ -5,7 +5,7 @@ using League.UIHelpers;
 namespace League.Controls;
 
 /// <summary>
-/// Compact non-activating 4-tab tactical drawer (本局 / 闪现 / 敌方 / 发消息) opened from the in-game floating ball.
+/// Compact non-activating 4-tab tactical drawer (本局 / 闪现 / 敌方 / 聊天) opened from the in-game floating ball.
 /// </summary>
 public sealed class InGameOverlayDrawerForm : Form
 {
@@ -37,14 +37,70 @@ public sealed class InGameOverlayDrawerForm : Form
         Padding = new Padding(10, 0, 0, 0),
         AutoEllipsis = true,
     };
-    private readonly Button[] _tabButtons = new Button[5];
-    private readonly Panel[] _tabPages = new Panel[5];
+    private readonly Button[] _tabButtons = new Button[4];
+    private readonly Panel[] _tabPages = new Panel[4];
     private int _activeTab;
 
     // Tab 0: 本局
-    private readonly Button _scanButton = CreateActionButton("识别海克斯", AccentColors.Fill, Color.White, 92);
-    private readonly Button _sendAugmentsButton = CreateActionButton("发胜率", CardSurface, AccentText, 64);
-    private readonly Button _clearButton = CreateActionButton("清除贴片", CardSurface, PrimaryText, 74);
+    private readonly Button _scanButton = CreateActionButton("识别海克斯", AccentColors.Fill, Color.White, 84);
+    private readonly Button _sendAugmentsButton = CreateActionButton("发胜率", CardSurface, AccentText, 56);
+    private readonly Button _clearButton = CreateActionButton("清除贴片", CardSurface, PrimaryText, 66);
+    private readonly Panel _rosterBoard = new()
+    {
+        AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        BackColor = Surface,
+        Padding = Padding.Empty,
+        Margin = new Padding(0, 0, 0, 4),
+    };
+    private readonly Button _statsSectionToggle = new()
+    {
+        Height = 24,
+        FlatStyle = FlatStyle.Flat,
+        BackColor = HeaderSurface,
+        ForeColor = MutedText,
+        TextAlign = ContentAlignment.MiddleLeft,
+        Padding = new Padding(6, 0, 6, 0),
+        Cursor = Cursors.Hand,
+        Margin = new Padding(0, 2, 0, 2),
+        Text = "▸ 战况与海克斯",
+    };
+    private readonly FlowLayoutPanel _statsSectionPanel = new()
+    {
+        FlowDirection = FlowDirection.TopDown,
+        WrapContents = false,
+        AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        BackColor = Surface,
+        Padding = Padding.Empty,
+        Margin = Padding.Empty,
+        Visible = false,
+    };
+    private readonly Button _quickChatSectionToggle = new()
+    {
+        Height = 24,
+        FlatStyle = FlatStyle.Flat,
+        BackColor = HeaderSurface,
+        ForeColor = MutedText,
+        TextAlign = ContentAlignment.MiddleLeft,
+        Padding = new Padding(6, 0, 6, 0),
+        Cursor = Cursors.Hand,
+        Margin = new Padding(0, 2, 0, 2),
+        Text = "▸ 快捷播报",
+    };
+    private readonly FlowLayoutPanel _quickChatSectionPanel = new()
+    {
+        FlowDirection = FlowDirection.TopDown,
+        WrapContents = false,
+        AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        BackColor = Surface,
+        Padding = Padding.Empty,
+        Margin = Padding.Empty,
+        Visible = false,
+    };
+    private IReadOnlyList<InGameRosterCompactRow> _latestRoster = [];
+    private string _renderedRosterKey = string.Empty;
     private readonly Label _liveSummary = CreateInfoLabel(GoldText, 22);
     private readonly Label _defenseLabel = CreateInfoLabel(PrimaryText, 20);
     private readonly Label _buildLabel = CreateInfoLabel(AccentText, 20);
@@ -69,17 +125,17 @@ public sealed class InGameOverlayDrawerForm : Form
     private readonly Button[] _scopeButtons = new Button[3];
     private readonly Button _waveStripButton = CreateActionButton("兵线", HeaderSurface, MutedText, 42);
     private readonly Button _fullPanelButton = CreateActionButton("⤢ 展开", HeaderSurface, AccentText, 54);
-    private readonly Button _voiceButton = CreateActionButton("语音", CardSurface, PrimaryText, 46);
-    private readonly Button _decomposeButton = CreateActionButton("拆:关", CardSurface, MutedText, 48);
+    private readonly Button _voiceButton = CreateActionButton("语音", CardSurface, PrimaryText, 40);
+    private readonly Button _decomposeButton = CreateActionButton("拆:关", CardSurface, MutedText, 46);
     private readonly TextBox _customInputBox = new()
     {
         Dock = DockStyle.Fill,
         BackColor = Color.FromArgb(16, 46, 60),
         ForeColor = PrimaryText,
         BorderStyle = BorderStyle.FixedSingle,
-        PlaceholderText = "输入或语音，回车发送…",
+        PlaceholderText = "输入发送，或写要求点AI…",
     };
-    private readonly Button _customInputSendButton = CreateActionButton("发送", AccentColors.Fill, Color.White, 44);
+    private readonly Button _customInputSendButton = CreateActionButton("发", AccentColors.Fill, Color.White, 32);
     private bool _allowActivation;
     private string _lastAppliedVoiceText = string.Empty;
     private ChatDecomposeMode _decomposeMode = ChatDecomposeMode.Off;
@@ -112,22 +168,19 @@ public sealed class InGameOverlayDrawerForm : Form
     // Tab 4: 聊天
     private readonly Button _scanChatHistoryButton = CreateActionButton("提取", AccentColors.Fill, Color.White, 44);
     private readonly Button _incrementalScanButton = CreateActionButton("增量", CardSurface, AccentText, 44);
-    private readonly Button _aiCleanChatButton = CreateActionButton("AI清洗", CardSurface, AccentText, 52);
-    private readonly Button _aiReplyChatButton = CreateActionButton("回复", CardSurface, AccentText, 42);
+    private readonly Button _aiReplyChatButton = CreateActionButton("AI", TabActiveSurface, AccentText, 32);
     private readonly Button _onlyPlayerChatButton = CreateActionButton("只看人话", CardSurface, MutedText, 68);
-    private readonly Button _copyChatHistoryButton = CreateActionButton("复制", CardSurface, AccentText, 44);
     private readonly Button _clearChatHistoryButton = CreateActionButton("清空", CardSurface, MutedText, 44);
-    private readonly Button _debugCaptureButton = CreateActionButton("留图:关", CardSurface, MutedText, 58);
-    private readonly Button _openDebugCaptureButton = CreateActionButton("截图", CardSurface, PrimaryText, 44);
-    private readonly FlowLayoutPanel _chatHistoryList = CreateListPanel();
-    private readonly TextBox _replyPromptBox = new()
+    private readonly Button _chatMoreButton = CreateActionButton("⋯", CardSurface, MutedText, 30);
+    private readonly ContextMenuStrip _chatMoreMenu = new()
     {
-        Dock = DockStyle.Fill,
-        BackColor = CardSurface,
-        ForeColor = PrimaryText,
-        BorderStyle = BorderStyle.FixedSingle,
-        PlaceholderText = "告诉 AI 怎么回（留空自动），回车出选项…",
+        ShowImageMargin = false,
+        BackColor = Color.FromArgb(14, 39, 51),
+        ForeColor = Color.FromArgb(232, 240, 244),
     };
+    private readonly ToolStripMenuItem _copyAllMenuItem = new("复制全部");
+    private readonly ToolStripMenuItem _debugCaptureMenuItem = new("留图调试：关");
+    private readonly DarkScrollContainer _chatHistoryScroll = new() { Dock = DockStyle.Fill, BackColor = Surface };
     private readonly FlowLayoutPanel _replySuggestionsPanel = new()
     {
         Dock = DockStyle.Bottom,
@@ -142,14 +195,15 @@ public sealed class InGameOverlayDrawerForm : Form
     private readonly Label _chatHistoryStatus = new()
     {
         Dock = DockStyle.Bottom,
-        Height = 28,
-        Padding = new Padding(10, 2, 10, 4),
+        Height = 22,
+        Padding = new Padding(10, 1, 10, 2),
         TextAlign = ContentAlignment.MiddleLeft,
         ForeColor = MutedText,
         BackColor = HeaderSurface,
         AutoEllipsis = true,
-        Text = "点「提取」按住 Z 自动翻页抓取左侧聊天",
+        Text = "点「提取」全量抓取，或点「增量」追最新一页",
     };
+    private string _lastAppliedChatStatus = string.Empty;
     private IReadOnlyList<string> _chatHistoryLines = [];
     private IReadOnlyList<ChatHistoryEntry> _chatHistoryEntries = [];
     private string _selfChampionName = string.Empty;
@@ -185,6 +239,7 @@ public sealed class InGameOverlayDrawerForm : Form
     private bool _respawnSound = true;
 
     private readonly Font _uiFont;
+    private readonly Font _compactFont;
     private string _renderedEnemyKey = string.Empty;
     private string _renderedAugmentKey = string.Empty;
 
@@ -199,6 +254,7 @@ public sealed class InGameOverlayDrawerForm : Form
         BackColor = Surface;
         ForeColor = PrimaryText;
         Font = _uiFont = new Font("Microsoft YaHei UI", 9f);
+        _compactFont = new Font("Microsoft YaHei UI", 8f);
         ClientSize = new Size(DrawerWidth, DrawerHeight);
         Padding = new Padding(1);
 
@@ -208,8 +264,7 @@ public sealed class InGameOverlayDrawerForm : Form
         _tabPages[0] = CreateLiveTab();
         _tabPages[1] = CreateSummonerTab();
         _tabPages[2] = CreateEnemyTab();
-        _tabPages[3] = CreateChatTab();
-        _tabPages[4] = CreateChatHistoryTab();
+        _tabPages[3] = CreateChatHistoryTab();
         foreach (var page in _tabPages)
         {
             page.Dock = DockStyle.Fill;
@@ -262,8 +317,6 @@ public sealed class InGameOverlayDrawerForm : Form
 
     public event EventHandler? IncrementalScanChatHistoryRequested;
 
-    public event EventHandler<IReadOnlyList<string>>? AiCleanChatHistoryRequested;
-
     public event EventHandler<(IReadOnlyList<ChatHistoryEntry> Entries, string Instruction)>? AiSuggestRepliesRequested;
 
     public event EventHandler? ChatHistoryDebugCaptureToggleRequested;
@@ -298,7 +351,7 @@ public sealed class InGameOverlayDrawerForm : Form
     public void SetTemporaryActivation(bool allow)
     {
         _allowActivation = allow;
-        if (!allow && (_customInputBox.Focused || _replyPromptBox.Focused))
+        if (!allow && _customInputBox.Focused)
         {
             ActiveControl = null;
         }
@@ -348,15 +401,31 @@ public sealed class InGameOverlayDrawerForm : Form
         _tempoLabel.Visible = tempoParts.Count > 0;
 
         _scanButton.Enabled = !state.Scanning;
-        _scanButton.Text = state.Scanning ? "识别中…" : "识别海克斯";
+        _scanButton.Text = state.Scanning ? "识别…" : "识别海克斯";
         _sendAugmentsButton.Visible = state.LastAugments.Count > 0;
         _clearButton.Visible = hasActiveBadges;
         _scanStatus.Text = state.ScanStatus;
         _chatStatus.Text = state.ChatStatus;
+        if (!string.Equals(_lastAppliedChatStatus, state.ChatStatus, StringComparison.Ordinal))
+        {
+            _lastAppliedChatStatus = state.ChatStatus;
+            if (_activeTab == 3 && !string.IsNullOrWhiteSpace(state.ChatStatus))
+            {
+                _chatHistoryStatus.Text = state.ChatStatus;
+            }
+        }
 
         _sendTimersButton.Enabled = hasActiveTimers;
         _clearTimersButton.Enabled = hasActiveTimers;
 
+        if (state.LastAugments.Count > 0 && !_statsSectionPanel.Visible)
+        {
+            _statsSectionPanel.Visible = true;
+        }
+
+        UpdateStatsSectionToggleText(state);
+        _latestRoster = state.Roster;
+        RenderRosterList();
         RenderAugmentList(state.LastAugments);
         RenderEnemyTabs(state.Enemies);
     }
@@ -459,9 +528,8 @@ public sealed class InGameOverlayDrawerForm : Form
             return;
         }
 
-        _debugCaptureButton.Text = enabled ? "留图:开" : "留图:关";
-        _debugCaptureButton.BackColor = enabled ? TabActiveSurface : CardSurface;
-        _debugCaptureButton.ForeColor = enabled ? GoldText : MutedText;
+        _debugCaptureMenuItem.Text = enabled ? "留图调试：开" : "留图调试：关";
+        _debugCaptureMenuItem.ForeColor = enabled ? GoldText : PrimaryText;
     }
 
     public void ApplyChatHistory(IReadOnlyList<string> lines, string status)
@@ -499,7 +567,7 @@ public sealed class InGameOverlayDrawerForm : Form
         _incrementalScanButton.Enabled = true;
         _scanChatHistoryButton.Text = "提取";
         _chatAiBusy = false;
-        _aiCleanChatButton.Text = "AI清洗";
+        _aiReplyChatButton.Text = "AI";
         UpdateChatHistoryActionButtons();
         _chatHistoryStatus.Text = status;
         RenderChatHistoryList(scrollToBottom);
@@ -514,7 +582,7 @@ public sealed class InGameOverlayDrawerForm : Form
 
         _chatHistoryEntries = entries ?? [];
         _chatAiBusy = false;
-        _aiCleanChatButton.Text = "AI清洗";
+        _aiReplyChatButton.Text = "AI";
         UpdateChatHistoryActionButtons();
         _chatHistoryStatus.Text = status;
         RenderChatHistoryList();
@@ -528,7 +596,7 @@ public sealed class InGameOverlayDrawerForm : Form
         }
 
         _chatAiBusy = busy;
-        _aiCleanChatButton.Text = busy ? "清洗…" : "AI清洗";
+        _aiReplyChatButton.Text = busy ? "…" : "AI";
         UpdateChatHistoryActionButtons();
         _chatHistoryStatus.Text = status;
     }
@@ -541,7 +609,7 @@ public sealed class InGameOverlayDrawerForm : Form
         }
 
         _chatAiBusy = false;
-        _aiCleanChatButton.Text = "AI清洗";
+        _aiReplyChatButton.Text = "AI";
         UpdateChatHistoryActionButtons();
         _chatHistoryStatus.Text = status;
 
@@ -582,9 +650,8 @@ public sealed class InGameOverlayDrawerForm : Form
     private void UpdateChatHistoryActionButtons()
     {
         bool hasLines = _chatHistoryLines.Count > 0 || _chatHistoryEntries.Count > 0;
-        bool hasPrompt = !string.IsNullOrWhiteSpace(_replyPromptBox.Text);
-        _copyChatHistoryButton.Enabled = hasLines;
-        _aiCleanChatButton.Enabled = !_chatAiBusy && _chatHistoryLines.Count > 0;
+        bool hasPrompt = !string.IsNullOrWhiteSpace(_customInputBox.Text);
+        _copyAllMenuItem.Enabled = hasLines;
         _aiReplyChatButton.Enabled = !_chatAiBusy && (_chatHistoryEntries.Count > 0 || hasPrompt);
     }
 
@@ -592,8 +659,8 @@ public sealed class InGameOverlayDrawerForm : Form
     {
         _replySuggestionsPanel.Visible = false;
         _customInputBox.Text = reply;
-        SelectTab(3);
-        _chatStatus.Text = "已填入建议回复，可点击预览拆字后发送。";
+        _customInputBox.SelectionStart = _customInputBox.Text.Length;
+        _chatHistoryStatus.Text = "已填入下方发送框，可点「发送」或回车发出。";
     }
 
     private Panel CreateHeader()
@@ -639,13 +706,13 @@ public sealed class InGameOverlayDrawerForm : Form
         {
             Dock = DockStyle.Top,
             Height = 28,
-            ColumnCount = 5,
+            ColumnCount = 4,
             RowCount = 1,
             BackColor = HeaderSurface,
             Margin = Padding.Empty,
             Padding = new Padding(4, 2, 4, 2),
         };
-        string[] labels = ["本局", "闪现", "敌方", "发消息", "聊天"];
+        string[] labels = ["本局", "闪现", "敌方", "聊天"];
         for (int i = 0; i < labels.Length; i++)
         {
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / labels.Length));
@@ -691,11 +758,14 @@ public sealed class InGameOverlayDrawerForm : Form
         var actions = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 36,
-            Padding = new Padding(10, 6, 10, 2),
+            Height = 30,
+            Padding = new Padding(8, 3, 8, 2),
             WrapContents = false,
             BackColor = Surface,
         };
+        _scanButton.Height = 24;
+        _sendAugmentsButton.Height = 24;
+        _clearButton.Height = 24;
         _scanButton.Click += (_, _) => ScanAugmentsRequested?.Invoke(this, EventArgs.Empty);
         _sendAugmentsButton.Click += (_, _) => SendAugmentsRequested?.Invoke(this, EventArgs.Empty);
         _clearButton.Click += (_, _) => ClearBadgesRequested?.Invoke(this, EventArgs.Empty);
@@ -705,39 +775,317 @@ public sealed class InGameOverlayDrawerForm : Form
         actions.Controls.Add(_sendAugmentsButton);
         actions.Controls.Add(_clearButton);
 
-        var statsContainer = new Panel
+        int contentWidth = DrawerWidth - 28;
+        var scroll = new DarkScrollContainer { Dock = DockStyle.Fill, BackColor = Surface };
+        scroll.Content.Padding = new Padding(8, 2, 4, 6);
+
+        _rosterBoard.Width = contentWidth;
+
+        _statsSectionToggle.Width = contentWidth;
+        _statsSectionToggle.FlatAppearance.BorderSize = 0;
+        _statsSectionToggle.Click += (_, _) =>
         {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            Padding = new Padding(10, 4, 10, 4),
+            _statsSectionPanel.Visible = !_statsSectionPanel.Visible;
+            UpdateStatsSectionToggleText(null);
         };
+
         var card = new Panel
         {
-            Dock = DockStyle.Top,
+            Width = contentWidth,
             AutoSize = true,
             BackColor = CardSurface,
             Padding = new Padding(6, 5, 6, 5),
+            Margin = new Padding(0, 0, 0, 4),
         };
         card.Controls.Add(_tempoLabel);
         card.Controls.Add(_buildLabel);
         card.Controls.Add(_defenseLabel);
         card.Controls.Add(_liveSummary);
-        statsContainer.Controls.Add(card);
 
-        _scanStatus.Padding = new Padding(10, 2, 10, 0);
+        _scanStatus.Dock = DockStyle.None;
+        _scanStatus.Width = contentWidth;
+        _scanStatus.Padding = Padding.Empty;
+        _scanStatus.Margin = new Padding(0, 0, 0, 2);
+
         _chatAugmentLabel.Click += (_, _) => ChatAugmentCycleRequested?.Invoke(this, EventArgs.Empty);
         _chatAugmentSendButton.Dock = DockStyle.Right;
         _chatAugmentSendButton.Height = 22;
         _chatAugmentSendButton.Click += (_, _) => ChatAugmentSendRequested?.Invoke(this, EventArgs.Empty);
+        _chatAugmentBar.Dock = DockStyle.None;
+        _chatAugmentBar.Width = contentWidth;
+        _chatAugmentBar.Margin = new Padding(0, 0, 0, 4);
         _chatAugmentBar.Controls.Add(_chatAugmentLabel);
         _chatAugmentBar.Controls.Add(_chatAugmentSendButton);
 
-        page.Controls.Add(_augmentList);
-        page.Controls.Add(_chatAugmentBar);
-        page.Controls.Add(_scanStatus);
-        page.Controls.Add(statsContainer);
+        _augmentList.Dock = DockStyle.None;
+        _augmentList.AutoSize = true;
+        _augmentList.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _augmentList.Width = contentWidth;
+        _augmentList.Padding = Padding.Empty;
+        _augmentList.Margin = new Padding(0, 0, 0, 4);
+        _augmentList.Visible = false;
+
+        _statsSectionPanel.Width = contentWidth;
+        _statsSectionPanel.Controls.Add(card);
+        _statsSectionPanel.Controls.Add(_scanStatus);
+        _statsSectionPanel.Controls.Add(_chatAugmentBar);
+        _statsSectionPanel.Controls.Add(_augmentList);
+
+        _quickChatSectionToggle.Width = contentWidth;
+        _quickChatSectionToggle.FlatAppearance.BorderSize = 0;
+        _quickChatSectionToggle.Click += (_, _) =>
+        {
+            _quickChatSectionPanel.Visible = !_quickChatSectionPanel.Visible;
+            _quickChatSectionToggle.Text = _quickChatSectionPanel.Visible ? "▾ 快捷播报" : "▸ 快捷播报";
+        };
+
+        FlowLayoutPanel scopeBar = CreateChatScopeBar();
+        scopeBar.Dock = DockStyle.None;
+        scopeBar.Width = contentWidth;
+        scopeBar.Padding = new Padding(0, 4, 0, 2);
+        scopeBar.Margin = new Padding(0, 2, 0, 0);
+
+        FlowLayoutPanel groups = CreateChatActionGroups(contentWidth);
+        groups.Dock = DockStyle.None;
+        groups.AutoSize = true;
+        groups.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        groups.Width = contentWidth;
+        groups.Padding = Padding.Empty;
+        groups.Margin = Padding.Empty;
+
+        _quickChatSectionPanel.Width = contentWidth;
+        _quickChatSectionPanel.Controls.Add(scopeBar);
+        _quickChatSectionPanel.Controls.Add(groups);
+
+        scroll.Content.Controls.Add(_rosterBoard);
+        scroll.Content.Controls.Add(_statsSectionToggle);
+        scroll.Content.Controls.Add(_statsSectionPanel);
+        scroll.Content.Controls.Add(_quickChatSectionToggle);
+        scroll.Content.Controls.Add(_quickChatSectionPanel);
+
+        SelectChatScope(_chatScope);
+
+        _chatStatus.Height = 22;
+        page.Controls.Add(scroll);
+        page.Controls.Add(_chatStatus);
         page.Controls.Add(actions);
         return page;
+    }
+
+    private void UpdateStatsSectionToggleText(InGameOverlayDrawerState? state)
+    {
+        string arrow = _statsSectionPanel.Visible ? "▾" : "▸";
+        string brief = string.Empty;
+        if (state != null && state.CurrentGold > 0)
+        {
+            brief = $" · {state.GoldText}";
+        }
+        else if (!string.IsNullOrWhiteSpace(_liveSummary.Text))
+        {
+            int dot = _liveSummary.Text.IndexOf(" · ", StringComparison.Ordinal);
+            string first = dot > 0 ? _liveSummary.Text[..dot] : _liveSummary.Text;
+            if (!string.IsNullOrWhiteSpace(first) && first != "0 金")
+            {
+                brief = $" · {first}";
+            }
+        }
+
+        _statsSectionToggle.Text = $"{arrow} 战况与海克斯{brief}";
+    }
+
+    private static readonly Color[] PartyBadgeColors =
+    [
+        Color.FromArgb(42, 102, 138),
+        Color.FromArgb(136, 96, 30),
+        Color.FromArgb(104, 68, 138),
+        Color.FromArgb(46, 118, 76),
+    ];
+
+    private void RenderRosterList()
+    {
+        string key = string.Join(
+            "|",
+            _latestRoster.Select(r =>
+                $"{r.PlayerKey}:{r.IsAlly}:{r.ChampionName}:{r.TierText}:{r.MasteryText}:{r.PartySize}:{r.PartyColorIndex}:{r.KillParticipationText}:{r.KdaText}"
+            )
+        );
+        if (string.Equals(key, _renderedRosterKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _renderedRosterKey = key;
+        int boardWidth = DrawerWidth - 28;
+        using var redraw = new RedrawSuspension(_rosterBoard);
+        ClearChildControls(_rosterBoard);
+
+        if (_latestRoster.Count == 0)
+        {
+            _rosterBoard.Controls.Add(
+                new Label
+                {
+                    Width = boardWidth,
+                    Height = 28,
+                    ForeColor = MutedText,
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    Text = "等待双方阵容、Tier 与熟练度数据…",
+                }
+            );
+            return;
+        }
+
+        List<InGameRosterCompactRow> allies = _latestRoster.Where(r => r.IsAlly).ToList();
+        List<InGameRosterCompactRow> enemies = _latestRoster.Where(r => !r.IsAlly).ToList();
+        int rows = Math.Max(1, Math.Max(allies.Count, enemies.Count));
+
+        var grid = new TableLayoutPanel
+        {
+            Width = boardWidth,
+            Height = 17 + rows * 37,
+            ColumnCount = 2,
+            RowCount = rows + 1,
+            BackColor = Surface,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+        };
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 17f));
+        for (int r = 0; r < rows; r++)
+        {
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 37f));
+        }
+
+        grid.Controls.Add(CreateTeamColumnHeader("我方", LolChatCyan), 0, 0);
+        grid.Controls.Add(CreateTeamColumnHeader("敌方", LolChatRed), 1, 0);
+
+        for (int r = 0; r < rows; r++)
+        {
+            if (r < allies.Count)
+            {
+                grid.Controls.Add(CreateCompactRosterCell(allies[r], isRightCol: false), 0, r + 1);
+            }
+
+            if (r < enemies.Count)
+            {
+                grid.Controls.Add(CreateCompactRosterCell(enemies[r], isRightCol: true), 1, r + 1);
+            }
+        }
+
+        _rosterBoard.Controls.Add(grid);
+    }
+
+    private Label CreateTeamColumnHeader(string text, Color color) =>
+        new()
+        {
+            Dock = DockStyle.Fill,
+            Font = _compactFont,
+            ForeColor = color,
+            Text = text,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(4, 0, 0, 0),
+            Margin = Padding.Empty,
+        };
+
+    private Control CreateCompactRosterCell(InGameRosterCompactRow row, bool isRightCol)
+    {
+        var cell = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = row.Self ? Color.FromArgb(20, 52, 66) : CardSurface,
+            Padding = new Padding(4, 2, 4, 2),
+            Margin = new Padding(isRightCol ? 2 : 0, 1, isRightCol ? 0 : 2, 2),
+        };
+
+        var topLine = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 16,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            BackColor = Color.Transparent,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+        };
+        topLine.Controls.Add(
+            new Label
+            {
+                AutoSize = true,
+                MaximumSize = new Size(76, 16),
+                AutoEllipsis = true,
+                Font = _compactFont,
+                ForeColor = row.Self ? GoldText : (row.IsAlly ? LolChatCyan : PrimaryText),
+                Text = row.ChampionName,
+                Margin = new Padding(0, 0, 3, 0),
+            }
+        );
+
+        if (!string.IsNullOrEmpty(row.TierText))
+        {
+            Color tierColor =
+                row.TierText.StartsWith("OP", StringComparison.OrdinalIgnoreCase)
+                || row.TierText.StartsWith("T1", StringComparison.OrdinalIgnoreCase)
+                    ? GoldText
+                    : AccentText;
+            topLine.Controls.Add(
+                new Label
+                {
+                    AutoSize = true,
+                    Font = _compactFont,
+                    BackColor = TabActiveSurface,
+                    ForeColor = tierColor,
+                    Text = row.TierText,
+                    Padding = new Padding(2, 0, 2, 0),
+                    Margin = new Padding(0, 0, 2, 0),
+                }
+            );
+        }
+
+        if (row.PartySize >= 2)
+        {
+            Color partyBg = PartyBadgeColors[Math.Abs(row.PartyColorIndex) % PartyBadgeColors.Length];
+            topLine.Controls.Add(
+                new Label
+                {
+                    AutoSize = true,
+                    Font = _compactFont,
+                    BackColor = partyBg,
+                    ForeColor = Color.White,
+                    Text = $"{row.PartySize}排",
+                    Padding = new Padding(2, 0, 2, 0),
+                    Margin = Padding.Empty,
+                }
+            );
+        }
+
+        var bottomParts = new List<string>(2);
+        if (!string.IsNullOrEmpty(row.MasteryText))
+        {
+            bottomParts.Add(row.MasteryText);
+        }
+
+        if (!string.IsNullOrEmpty(row.KillParticipationText))
+        {
+            bottomParts.Add(row.KillParticipationText.Replace("参团", "参", StringComparison.Ordinal));
+        }
+        else if (!string.IsNullOrEmpty(row.KdaText))
+        {
+            bottomParts.Add(row.KdaText);
+        }
+
+        var bottomLine = new Label
+        {
+            Dock = DockStyle.Bottom,
+            Height = 14,
+            Font = _compactFont,
+            ForeColor = MutedText,
+            AutoEllipsis = true,
+            Text = bottomParts.Count > 0 ? string.Join(" · ", bottomParts) : "—",
+        };
+
+        cell.Controls.Add(bottomLine);
+        cell.Controls.Add(topLine);
+        return cell;
     }
 
     private Panel CreateSummonerTab()
@@ -777,127 +1125,63 @@ public sealed class InGameOverlayDrawerForm : Form
         return page;
     }
 
-    private Panel CreateChatTab()
-    {
-        var page = new Panel { BackColor = Surface };
-        var scopeBar = CreateChatScopeBar();
-        var groups = CreateChatActionGroups();
-        var customInputBar = CreateCustomInputBar();
-        _decomposePreviewStrip.TokenClicked += OnPreviewTokenClicked;
-        page.Controls.Add(groups);
-        page.Controls.Add(scopeBar);
-        page.Controls.Add(_decomposePreviewStrip);
-        page.Controls.Add(customInputBar);
-        page.Controls.Add(_chatStatus);
-        SelectChatScope(_chatScope);
-        return page;
-    }
-
     private Panel CreateChatHistoryTab()
     {
         var page = new Panel { BackColor = Surface };
-        var actionsRow1 = new FlowLayoutPanel
+        var actionsRow = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 32,
-            Padding = new Padding(10, 4, 10, 0),
-            WrapContents = false,
-            BackColor = Surface,
-        };
-        var actionsRow2 = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Top,
-            Height = 32,
-            Padding = new Padding(10, 2, 10, 2),
+            Height = 30,
+            Padding = new Padding(10, 3, 10, 2),
             WrapContents = false,
             BackColor = Surface,
         };
         _scanChatHistoryButton.Click += (_, _) => ScanChatHistoryRequested?.Invoke(this, EventArgs.Empty);
         _incrementalScanButton.Click += (_, _) => IncrementalScanChatHistoryRequested?.Invoke(this, EventArgs.Empty);
-        _aiCleanChatButton.Enabled = false;
-        _aiCleanChatButton.Click += (_, _) => AiCleanChatHistoryRequested?.Invoke(this, _chatHistoryLines);
         _aiReplyChatButton.Enabled = false;
         _aiReplyChatButton.Click += (_, _) => TriggerReplySuggestion();
         _onlyPlayerChatButton.Click += (_, _) => ToggleOnlyPlayerChat();
-        _copyChatHistoryButton.Enabled = false;
-        _copyChatHistoryButton.Click += (_, _) => CopyAllChatHistory();
         _clearChatHistoryButton.Click += (_, _) =>
         {
             ClearChildControls(_replySuggestionsPanel);
             _replySuggestionsPanel.Visible = false;
             ApplyChatHistory([], "已清空，点「提取」重新抓取。");
         };
-        _debugCaptureButton.Click += (_, _) => ChatHistoryDebugCaptureToggleRequested?.Invoke(this, EventArgs.Empty);
-        _openDebugCaptureButton.Click += (_, _) => OpenChatHistoryDebugFolderRequested?.Invoke(this, EventArgs.Empty);
 
-        actionsRow1.Controls.Add(_scanChatHistoryButton);
-        actionsRow1.Controls.Add(_incrementalScanButton);
-        actionsRow1.Controls.Add(_aiCleanChatButton);
-        actionsRow1.Controls.Add(_aiReplyChatButton);
-        actionsRow1.Controls.Add(_onlyPlayerChatButton);
+        _copyAllMenuItem.Enabled = false;
+        _copyAllMenuItem.Click += (_, _) => CopyAllChatHistory();
+        _debugCaptureMenuItem.Click += (_, _) => ChatHistoryDebugCaptureToggleRequested?.Invoke(this, EventArgs.Empty);
+        var openDebugItem = new ToolStripMenuItem("打开截图目录");
+        openDebugItem.Click += (_, _) => OpenChatHistoryDebugFolderRequested?.Invoke(this, EventArgs.Empty);
+        _chatMoreMenu.Items.Add(_copyAllMenuItem);
+        _chatMoreMenu.Items.Add(new ToolStripSeparator());
+        _chatMoreMenu.Items.Add(_debugCaptureMenuItem);
+        _chatMoreMenu.Items.Add(openDebugItem);
+        _chatMoreButton.Click += (_, _) => _chatMoreMenu.Show(_chatMoreButton, new Point(0, _chatMoreButton.Height));
 
-        actionsRow2.Controls.Add(_copyChatHistoryButton);
-        actionsRow2.Controls.Add(_clearChatHistoryButton);
-        actionsRow2.Controls.Add(_debugCaptureButton);
-        actionsRow2.Controls.Add(_openDebugCaptureButton);
+        actionsRow.Controls.Add(_scanChatHistoryButton);
+        actionsRow.Controls.Add(_incrementalScanButton);
+        actionsRow.Controls.Add(_onlyPlayerChatButton);
+        actionsRow.Controls.Add(_clearChatHistoryButton);
+        actionsRow.Controls.Add(_chatMoreButton);
 
-        _chatHistoryList.AutoScroll = true;
-        _chatHistoryList.HorizontalScroll.Enabled = false;
-        _chatHistoryList.HorizontalScroll.Visible = false;
-        _chatHistoryList.MouseWheel += OnChatHistoryMouseWheel;
+        _chatHistoryScroll.Content.Padding = new Padding(8, 4, 4, 6);
 
-        Panel replyPromptBar = CreateReplyPromptBar();
+        Panel customInputBar = CreateCustomInputBar();
+        _decomposePreviewStrip.TokenClicked += OnPreviewTokenClicked;
 
-        page.Controls.Add(_chatHistoryList);
-        page.Controls.Add(replyPromptBar);
+        page.Controls.Add(_chatHistoryScroll);
         page.Controls.Add(_replySuggestionsPanel);
+        page.Controls.Add(_decomposePreviewStrip);
+        page.Controls.Add(customInputBar);
         page.Controls.Add(_chatHistoryStatus);
-        page.Controls.Add(actionsRow2);
-        page.Controls.Add(actionsRow1);
+        page.Controls.Add(actionsRow);
         return page;
-    }
-
-    private Panel CreateReplyPromptBar()
-    {
-        var bar = new Panel
-        {
-            Dock = DockStyle.Bottom,
-            Height = 30,
-            Padding = new Padding(10, 3, 10, 3),
-            BackColor = HeaderSurface,
-        };
-        _replyPromptBox.MouseDown += (_, _) => ActivateReplyPromptInput();
-        _replyPromptBox.Enter += (_, _) => CustomInputFocusChanged?.Invoke(true);
-        _replyPromptBox.Leave += (_, _) => CustomInputFocusChanged?.Invoke(false);
-        _replyPromptBox.TextChanged += (_, _) => UpdateChatHistoryActionButtons();
-        _replyPromptBox.KeyDown += (_, e) =>
-        {
-            if (e.KeyCode == Keys.Enter)
-            {
-                e.SuppressKeyPress = true;
-                TriggerReplySuggestion();
-            }
-            else if (e.KeyCode == Keys.Escape)
-            {
-                e.SuppressKeyPress = true;
-                CancelCustomInput();
-            }
-        };
-        bar.Controls.Add(_replyPromptBox);
-        return bar;
-    }
-
-    private void ActivateReplyPromptInput()
-    {
-        _allowActivation = true;
-        CustomInputFocusChanged?.Invoke(true);
-        Activate();
-        _replyPromptBox.Focus();
     }
 
     private void TriggerReplySuggestion()
     {
-        string instruction = _replyPromptBox.Text.Trim();
+        string instruction = _customInputBox.Text.Trim();
         SetTemporaryActivation(false);
         CustomInputFocusChanged?.Invoke(false);
         if (_chatAiBusy || (_chatHistoryEntries.Count == 0 && string.IsNullOrEmpty(instruction)))
@@ -916,57 +1200,47 @@ public sealed class InGameOverlayDrawerForm : Form
         RenderChatHistoryList();
     }
 
-    private void OnChatHistoryMouseWheel(object? sender, MouseEventArgs e)
-    {
-        if (e is HandledMouseEventArgs handled)
-        {
-            handled.Handled = true;
-        }
-
-        int currentY = -_chatHistoryList.AutoScrollPosition.Y;
-        int step = e.Delta > 0 ? -48 : 48;
-        int nextY = Math.Max(0, currentY + step);
-        _chatHistoryList.AutoScrollPosition = new Point(0, nextY);
-    }
-
     private void RenderChatHistoryList(bool scrollToBottom = false)
     {
-        using var redraw = new RedrawSuspension(_chatHistoryList);
-        ClearChildControls(_chatHistoryList);
+        FlowLayoutPanel list = _chatHistoryScroll.Content;
+        using var redraw = new RedrawSuspension(list);
+        ClearChildControls(list);
 
         List<ChatHistoryEntry> visible = _onlyPlayerChat
             ? _chatHistoryEntries.Where(e => e.Kind is ChatMessageKind.Team or ChatMessageKind.All).ToList()
             : _chatHistoryEntries.ToList();
 
+        int cardWidth = DrawerWidth - 28;
         if (visible.Count == 0)
         {
             string emptyText =
                 _chatHistoryEntries.Count == 0
                     ? "暂无提取记录。安全时点「提取」全量抓取，或点「增量」只追最新一页。"
                     : "当前筛选下没有玩家发言，再点一次「只看人话」可恢复全部。";
-            _chatHistoryList.Controls.Add(
+            list.Controls.Add(
                 new Label
                 {
-                    Width = DrawerWidth - 52,
+                    Width = cardWidth,
                     Height = 36,
                     Text = emptyText,
                     ForeColor = MutedText,
                     TextAlign = ContentAlignment.MiddleLeft,
                 }
             );
+            _chatHistoryScroll.ResetScroll();
             return;
         }
 
-        int cardWidth = DrawerWidth - 52;
         foreach (ChatHistoryEntry entry in visible)
         {
             Control row = CreateChatEntryControl(entry, cardWidth);
-            _chatHistoryList.Controls.Add(row);
+            list.Controls.Add(row);
         }
 
-        if (scrollToBottom && _chatHistoryList.Controls.Count > 0)
+        if (scrollToBottom)
         {
-            _chatHistoryList.ScrollControlIntoView(_chatHistoryList.Controls[^1]);
+            list.PerformLayout();
+            _chatHistoryScroll.ScrollToBottom();
         }
     }
 
@@ -985,7 +1259,6 @@ public sealed class InGameOverlayDrawerForm : Form
 
         var row = new InlineChatLineRow(spans, normalBack, hoverBack, _uiFont, cardWidth);
         row.Click += (_, _) => TryCopyTextToClipboard(plain, "已复制该行到剪贴板。");
-        row.MouseWheel += OnChatHistoryMouseWheel;
         return row;
     }
 
@@ -1360,10 +1633,19 @@ public sealed class InGameOverlayDrawerForm : Form
         _customInputBox.MouseDown += (_, _) => ActivateCustomInput();
         _customInputBox.Enter += (_, _) => CustomInputFocusChanged?.Invoke(true);
         _customInputBox.Leave += (_, _) => CustomInputFocusChanged?.Invoke(false);
-        _customInputBox.TextChanged += (_, _) => RefreshDecomposePreview();
+        _customInputBox.TextChanged += (_, _) =>
+        {
+            RefreshDecomposePreview();
+            UpdateChatHistoryActionButtons();
+        };
         _customInputBox.KeyDown += (_, e) =>
         {
-            if (e.KeyCode == Keys.Enter)
+            if (e.KeyCode == Keys.Enter && e.Control)
+            {
+                e.SuppressKeyPress = true;
+                TriggerReplySuggestion();
+            }
+            else if (e.KeyCode == Keys.Enter)
             {
                 e.SuppressKeyPress = true;
                 SubmitCustomInput();
@@ -1374,15 +1656,26 @@ public sealed class InGameOverlayDrawerForm : Form
                 CancelCustomInput();
             }
         };
+        _aiReplyChatButton.Dock = DockStyle.Left;
+        _aiReplyChatButton.Height = 23;
         _customInputSendButton.Dock = DockStyle.Right;
         _customInputSendButton.Height = 23;
         _customInputSendButton.Click += (_, _) => SubmitCustomInput();
+
+        var rightButtons = new Panel
+        {
+            Dock = DockStyle.Right,
+            Width = _aiReplyChatButton.Width + _customInputSendButton.Width + 4,
+            BackColor = HeaderSurface,
+        };
+        rightButtons.Controls.Add(_aiReplyChatButton);
+        rightButtons.Controls.Add(_customInputSendButton);
 
         var inputWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4, 0, 4, 0) };
         inputWrap.Controls.Add(_customInputBox);
         bar.Controls.Add(inputWrap);
         bar.Controls.Add(leftButtons);
-        bar.Controls.Add(_customInputSendButton);
+        bar.Controls.Add(rightButtons);
         return bar;
     }
 
@@ -1560,18 +1853,18 @@ public sealed class InGameOverlayDrawerForm : Form
         CustomInputFocusChanged?.Invoke(false);
     }
 
-    private FlowLayoutPanel CreateChatActionGroups()
+    private FlowLayoutPanel CreateChatActionGroups(int width)
     {
         var host = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
             BackColor = Surface,
-            Padding = new Padding(10, 2, 10, 2),
+            Padding = Padding.Empty,
         };
         AddChatGroup(
             host,
+            width,
             "对局信息",
             [
                 ("战绩", InGameQuickChatKind.Record),
@@ -1582,6 +1875,7 @@ public sealed class InGameOverlayDrawerForm : Form
         );
         AddChatGroup(
             host,
+            width,
             "团战控制",
             [
                 ("硬控", InGameQuickChatKind.HardControls),
@@ -1592,6 +1886,7 @@ public sealed class InGameOverlayDrawerForm : Form
         );
         AddChatGroup(
             host,
+            width,
             "节奏强化",
             [
                 ("炮车", InGameQuickChatKind.WaveSpawn),
@@ -1603,12 +1898,17 @@ public sealed class InGameOverlayDrawerForm : Form
         return host;
     }
 
-    private void AddChatGroup(FlowLayoutPanel host, string groupTitle, (string Label, InGameQuickChatKind Kind)[] items)
+    private void AddChatGroup(
+        FlowLayoutPanel host,
+        int width,
+        string groupTitle,
+        (string Label, InGameQuickChatKind Kind)[] items
+    )
     {
         host.Controls.Add(
             new Label
             {
-                Width = DrawerWidth - 24,
+                Width = width,
                 Height = 17,
                 Text = groupTitle,
                 ForeColor = MutedText,
@@ -1618,7 +1918,7 @@ public sealed class InGameOverlayDrawerForm : Form
 
         var row = new TableLayoutPanel
         {
-            Width = DrawerWidth - 24,
+            Width = width,
             Height = 28,
             ColumnCount = items.Length,
             RowCount = 1,
@@ -1834,7 +2134,7 @@ public sealed class InGameOverlayDrawerForm : Form
                 _augmentList.Controls.Add(
                     new Label
                     {
-                        Width = DrawerWidth - 26,
+                        Width = DrawerWidth - 28,
                         Height = 20,
                         AutoEllipsis = true,
                         ForeColor = item.IsBest ? GoldText : PrimaryText,
@@ -1843,6 +2143,8 @@ public sealed class InGameOverlayDrawerForm : Form
                     }
                 );
             }
+
+            _augmentList.Visible = _augmentList.Controls.Count > 0;
         }
         finally
         {
@@ -2047,6 +2349,8 @@ public sealed class InGameOverlayDrawerForm : Form
         if (disposing)
         {
             _tokenPickerMenu.Dispose();
+            _chatMoreMenu.Dispose();
+            _compactFont.Dispose();
             _uiFont.Dispose();
         }
 
