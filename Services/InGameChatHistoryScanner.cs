@@ -43,7 +43,8 @@ public sealed class InGameChatHistoryScanner
         IntPtr gameWindow,
         Action<string>? progress = null,
         bool saveDebugCaptures = false,
-        CancellationToken token = default
+        CancellationToken token = default,
+        bool incremental = false
     )
     {
         if (gameWindow == IntPtr.Zero)
@@ -71,8 +72,8 @@ public sealed class InGameChatHistoryScanner
             }
         }
 
-        progress?.Invoke("正在按住 Z 翻页截取聊天记录…");
-        List<Bitmap> crops = await CaptureScrolledCropsAsync(gameWindow, gameBounds, token);
+        progress?.Invoke(incremental ? "正在按住 Z 抓取最新一页聊天…" : "正在按住 Z 翻页截取聊天记录…");
+        List<Bitmap> crops = await CaptureScrolledCropsAsync(gameWindow, gameBounds, incremental, token);
         if (crops.Count == 0)
         {
             return ([], "未能截取到游戏聊天画面。");
@@ -80,7 +81,11 @@ public sealed class InGameChatHistoryScanner
 
         try
         {
-            progress?.Invoke($"已截取 {crops.Count} 页，正在离线识别文字…");
+            progress?.Invoke(
+                _recognizer is VisionLlmTextRecognizer
+                    ? $"已截取 {crops.Count} 页，正在调用视觉模型识别…"
+                    : $"已截取 {crops.Count} 页，正在离线识别文字…"
+            );
             IReadOnlyList<string> merged = await RecognizePagesAsync(crops, gameBounds, saveDebugCaptures, token);
             return (merged, null);
         }
@@ -102,9 +107,8 @@ public sealed class InGameChatHistoryScanner
     {
         string? debugDir = saveDebugCaptures ? CreateDebugSessionDirectory() : null;
         var debugLog = debugDir != null ? new System.Text.StringBuilder() : null;
-        bool useCloudVlm = _recognizer is VisionLlmTextRecognizer;
-        bool useNativeColor = _recognizer is PaddleOcrTextRecognizer;
-        string engineName = useCloudVlm ? "CloudVLM" : (useNativeColor ? "PP-OCRv5" : "WindowsOCR");
+        bool useVisionLlm = _recognizer is VisionLlmTextRecognizer;
+        string engineName = useVisionLlm ? "VisionLLM" : "WindowsOCR";
         debugLog?.AppendLine($"Engine: {engineName}");
         debugLog?.AppendLine($"GameBounds: {gameBounds.Left},{gameBounds.Top},{gameBounds.Width}x{gameBounds.Height}");
         debugLog?.AppendLine($"CapturedPages: {crops.Count}");
@@ -114,9 +118,7 @@ public sealed class InGameChatHistoryScanner
         for (int i = 0; i < crops.Count; i++)
         {
             token.ThrowIfCancellationRequested();
-            using Bitmap prepared = useCloudVlm
-                ? PrepareRawColorCrop(crops[i], sharedBox)
-                : (useNativeColor ? PrepareColorForOcr(crops[i], sharedBox) : PrepareForOcr(crops[i]));
+            using Bitmap prepared = useVisionLlm ? PrepareRawColorCrop(crops[i], sharedBox) : PrepareForOcr(crops[i]);
             if (debugDir != null)
             {
                 TrySaveBitmap(crops[i], Path.Combine(debugDir, $"page-{i + 1:D2}-raw.png"));
@@ -387,16 +389,35 @@ public sealed class InGameChatHistoryScanner
             }
 
             int matched = 0;
+            int substantialTotal = 0;
+            int substantialMatched = 0;
             for (int i = 0; i < len; i++)
             {
-                if (LinesFuzzyEqual(existing[existing.Count - len + i], next[i]))
+                string left = existing[existing.Count - len + i];
+                string right = next[i];
+                bool isMatch = LinesFuzzyEqual(left, right);
+                if (isMatch)
                 {
                     matched++;
                 }
+
+                // Short wrapped continuation lines (e.g. "X抓到" vs "❤抓到") are easily perturbed by sidebar icons;
+                // judge large overlaps primarily by substantial lines when enough exist.
+                if (NormalizeForComparison(left).Length > 4 || NormalizeForComparison(right).Length > 4)
+                {
+                    substantialTotal++;
+                    if (isMatch)
+                    {
+                        substantialMatched++;
+                    }
+                }
             }
 
-            int required = (int)Math.Ceiling(len * 0.78);
-            if (matched >= required)
+            bool enoughOverlap =
+                substantialTotal >= 4
+                    ? substantialMatched >= (int)Math.Ceiling(substantialTotal * 0.78)
+                    : matched >= (int)Math.Ceiling(len * 0.78);
+            if (enoughOverlap)
             {
                 return len;
             }
@@ -453,9 +474,38 @@ public sealed class InGameChatHistoryScanner
         return prev[m];
     }
 
+    /// <summary>
+    /// Appends only newly arrived lines from a bottom-page capture onto existing history and reports how many new lines
+    /// were added.
+    /// </summary>
+    public static IReadOnlyList<string> MergeIncremental(
+        IReadOnlyList<string> existingLines,
+        IReadOnlyList<string> latestPageLines,
+        out int addedCount
+    )
+    {
+        if (existingLines == null || existingLines.Count == 0)
+        {
+            IReadOnlyList<string> initial = MergePages([latestPageLines ?? []]);
+            addedCount = initial.Count;
+            return initial;
+        }
+
+        if (latestPageLines == null || latestPageLines.Count == 0)
+        {
+            addedCount = 0;
+            return existingLines;
+        }
+
+        IReadOnlyList<string> merged = MergePages([existingLines, latestPageLines]);
+        addedCount = Math.Max(0, merged.Count - existingLines.Count);
+        return merged;
+    }
+
     private static async Task<List<Bitmap>> CaptureScrolledCropsAsync(
         IntPtr gameWindow,
         Rectangle gameBounds,
+        bool incremental,
         CancellationToken token
     )
     {
@@ -475,6 +525,23 @@ public sealed class InGameChatHistoryScanner
             SendScanKey(ScanKeyZ, keyUp: false);
             keyHeld = true;
             await Task.Delay(150, token);
+
+            if (incremental)
+            {
+                // Ensure we are at the bottom-most latest page without scrolling to the top.
+                SendMouseWheel(-WheelDelta * ScrollNotchesPerPage);
+                await Task.Delay(60, token);
+                if (GameInputService.GetGameForegroundState().IsGame)
+                {
+                    using Bitmap? frame = await GameWindowCapture.CaptureAsync(gameWindow, token);
+                    if (frame != null)
+                    {
+                        crops.Add(CropChatArea(frame));
+                    }
+                }
+
+                return crops;
+            }
 
             // Scroll to the top of the expanded chat history.
             for (int i = 0; i < ScrollToTopSteps; i++)
@@ -597,172 +664,6 @@ public sealed class InGameChatHistoryScanner
         }
 
         return crop.Clone(box, PixelFormat.Format32bppArgb);
-    }
-
-    public static Bitmap PrepareColorForOcr(Bitmap crop, Rectangle? fixedBox = null)
-    {
-        Rectangle box = fixedBox.HasValue
-            ? Rectangle.Intersect(fixedBox.Value, new Rectangle(0, 0, crop.Width, crop.Height))
-            : DetectChatBoxBounds(crop);
-        if (box.Width <= 0 || box.Height <= 0)
-        {
-            box = new Rectangle(0, 0, crop.Width, crop.Height);
-        }
-
-        Bitmap trimmed = crop.Clone(box, PixelFormat.Format32bppArgb);
-        if (trimmed.Height < 80 || trimmed.Width < 120)
-        {
-            return trimmed;
-        }
-
-        Bitmap? repacked = TryRepackRowsWithSpacing(trimmed);
-        if (repacked == null)
-        {
-            return trimmed;
-        }
-
-        trimmed.Dispose();
-        return repacked;
-    }
-
-    // LoL chat lines have ~0-2px vertical gap, causing PP-OCRv5's detector to merge vertically aligned prefixes
-    // (e.g. repeated "[队伍]" or digits) into vertical text boxes. Re-packing each detected row strip with dark
-    // vertical spacing prevents cross-row merging while keeping full native color.
-    private static Bitmap? TryRepackRowsWithSpacing(Bitmap trimmed)
-    {
-        double[] rowEnergy = ComputeRowEdgeEnergy(trimmed);
-        DetectRowPitchAndPhase(rowEnergy, out int pitch, out int phase);
-
-        var strips = new List<(int StartY, int EndY)>();
-        for (int y0 = phase; y0 + pitch <= trimmed.Height; y0 += pitch)
-        {
-            double bandSum = 0;
-            for (int y = y0; y < y0 + pitch; y++)
-            {
-                bandSum += rowEnergy[y];
-            }
-
-            if (bandSum / pitch >= 6.0)
-            {
-                strips.Add((Math.Max(0, y0 - 1), Math.Min(trimmed.Height, y0 + pitch + 1)));
-            }
-        }
-
-        if (strips.Count < 2)
-        {
-            return null;
-        }
-
-        const int rowGap = 20;
-        const int padX = 16;
-        int packedHeight = rowGap + strips.Sum(s => (s.EndY - s.StartY) + rowGap);
-        var packed = new Bitmap(trimmed.Width + padX * 2, packedHeight, PixelFormat.Format32bppArgb);
-        using Graphics g = Graphics.FromImage(packed);
-        g.Clear(Color.FromArgb(14, 18, 24));
-        int dstY = rowGap;
-        foreach ((int startY, int endY) in strips)
-        {
-            int stripHeight = endY - startY;
-            g.DrawImage(
-                trimmed,
-                new Rectangle(padX, dstY, trimmed.Width, stripHeight),
-                new Rectangle(0, startY, trimmed.Width, stripHeight),
-                GraphicsUnit.Pixel
-            );
-            dstY += stripHeight + rowGap;
-        }
-
-        return packed;
-    }
-
-    private static double[] ComputeRowEdgeEnergy(Bitmap bitmap)
-    {
-        int width = bitmap.Width;
-        int height = bitmap.Height;
-        int xEnd = Math.Min(width - 1, (width * 75) / 100);
-        double[] energy = new double[height];
-
-        BitmapData data = bitmap.LockBits(
-            new Rectangle(0, 0, width, height),
-            ImageLockMode.ReadOnly,
-            PixelFormat.Format32bppArgb
-        );
-        try
-        {
-            int stride = Math.Abs(data.Stride);
-            byte[] pixels = new byte[stride * height];
-            Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
-
-            for (int y = 0; y < height; y++)
-            {
-                int row = y * stride;
-                double sum = 0;
-                for (int x = 1; x < xEnd; x++)
-                {
-                    int cur = row + x * 4;
-                    int prev = cur - 4;
-                    int diff =
-                        Math.Abs(pixels[cur] - pixels[prev])
-                        + Math.Abs(pixels[cur + 1] - pixels[prev + 1])
-                        + Math.Abs(pixels[cur + 2] - pixels[prev + 2]);
-                    if (diff > 60)
-                    {
-                        sum += diff;
-                    }
-                }
-
-                energy[y] = xEnd > 1 ? sum / xEnd : 0;
-            }
-        }
-        finally
-        {
-            bitmap.UnlockBits(data);
-        }
-
-        return energy;
-    }
-
-    private static void DetectRowPitchAndPhase(double[] rowEnergy, out int bestPitch, out int bestPhase)
-    {
-        int height = rowEnergy.Length;
-        bestPitch = 20;
-        double bestCorr = -1;
-        int maxPitch = Math.Min(36, height / 3);
-        for (int p = 14; p <= maxPitch; p++)
-        {
-            double corr = 0;
-            for (int y = 0; y < height - p; y++)
-            {
-                corr += rowEnergy[y] * rowEnergy[y + p];
-            }
-
-            corr /= Math.Max(1, height - p);
-            if (corr > bestCorr)
-            {
-                bestCorr = corr;
-                bestPitch = p;
-            }
-        }
-
-        bestPhase = 0;
-        double bestCutEnergy = double.MaxValue;
-        for (int phase = 0; phase < bestPitch; phase++)
-        {
-            double cutSum = 0;
-            int cuts = 0;
-            for (int y = phase; y < height; y += bestPitch)
-            {
-                cutSum += rowEnergy[y];
-                cuts++;
-            }
-
-            double avgCut = cutSum / Math.Max(1, cuts);
-            if (avgCut < bestCutEnergy)
-            {
-                bestCutEnergy = avgCut;
-                bestPhase = phase;
-            }
-        }
     }
 
     public static Bitmap PrepareForOcr(Bitmap crop)

@@ -9,7 +9,10 @@ public sealed record LocalLlmModelPreset(
     string FileName,
     string SizeLabel,
     string PrimaryUrl,
-    string FallbackUrl
+    string FallbackUrl,
+    string? MmprojFileName = null,
+    string? MmprojPrimaryUrl = null,
+    string? MmprojFallbackUrl = null
 );
 
 public sealed record LocalLlmDownloadProgress(long DownloadedBytes, long TotalBytes, string Status);
@@ -40,39 +43,14 @@ public sealed class LocalLlmManager : IDisposable
     public static readonly IReadOnlyList<LocalLlmModelPreset> ModelPresets =
     [
         new(
-            "Qwen3.5-0.8B (最新·需CUDA满速 ~533MB)",
-            "Qwen3.5-0.8B-Q4_K_M.gguf",
-            "533 MB",
-            "https://modelscope.cn/models/unsloth/Qwen3.5-0.8B-GGUF/resolve/master/Qwen3.5-0.8B-Q4_K_M.gguf",
-            "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf"
-        ),
-        new(
-            "Qwen3-1.7B (标准Transformer·Vulkan/CUDA均快 ~1.1GB)",
-            "Qwen3-1.7B-Q4_K_M.gguf",
-            "1.1 GB",
-            "https://modelscope.cn/models/unsloth/Qwen3-1.7B-GGUF/resolve/master/Qwen3-1.7B-Q4_K_M.gguf",
-            "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf"
-        ),
-        new(
-            "Qwen2.5-1.5B (极速纯文本 ~986MB)",
-            "qwen2.5-1.5b-instruct-q4_k_m.gguf",
-            "986 MB",
-            "https://modelscope.cn/models/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/master/qwen2.5-1.5b-instruct-q4_k_m.gguf",
-            "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"
-        ),
-        new(
-            "Qwen3.5-2B (均衡 ~1.28GB)",
-            "Qwen3.5-2B-Q4_K_M.gguf",
-            "1.28 GB",
-            "https://modelscope.cn/models/unsloth/Qwen3.5-2B-GGUF/resolve/master/Qwen3.5-2B-Q4_K_M.gguf",
-            "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf"
-        ),
-        new(
-            "Qwen3.5-4B (高质 ~2.74GB)",
+            "Qwen3.5-4B (识图+清洗一体 ~3.25GB)",
             "Qwen3.5-4B-Q4_K_M.gguf",
-            "2.74 GB",
+            "3.25 GB",
             "https://modelscope.cn/models/unsloth/Qwen3.5-4B-GGUF/resolve/master/Qwen3.5-4B-Q4_K_M.gguf",
-            "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf"
+            "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
+            "mmproj-Qwen3.5-4B-F16.gguf",
+            "https://modelscope.cn/models/unsloth/Qwen3.5-4B-GGUF/resolve/master/mmproj-F16.gguf",
+            "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/mmproj-F16.gguf"
         ),
     ];
 
@@ -83,6 +61,7 @@ public sealed class LocalLlmManager : IDisposable
     private Process? _serverProcess;
     private string _runningExePath = string.Empty;
     private string _runningModelPath = string.Empty;
+    private string _runningMmprojPath = string.Empty;
     private bool _runningUseGpu;
     private bool _disposed;
 
@@ -129,6 +108,25 @@ public sealed class LocalLlmManager : IDisposable
 
         string appPath = Path.Combine(AppContext.BaseDirectory, "LocalLlm", "models", modelFileName);
         return File.Exists(appPath) ? appPath : string.Empty;
+    }
+
+    public string ResolveMmprojPath(string modelFileName)
+    {
+        if (string.IsNullOrWhiteSpace(modelFileName))
+        {
+            return string.Empty;
+        }
+
+        string fileName = Path.GetFileName(modelFileName);
+        LocalLlmModelPreset? preset = ModelPresets.FirstOrDefault(p =>
+            string.Equals(p.FileName, fileName, StringComparison.OrdinalIgnoreCase)
+        );
+        if (preset == null || string.IsNullOrWhiteSpace(preset.MmprojFileName))
+        {
+            return string.Empty;
+        }
+
+        return ResolveModelPath(preset.MmprojFileName);
     }
 
     public IReadOnlyList<string> ListInstalledModels()
@@ -206,6 +204,51 @@ public sealed class LocalLlmManager : IDisposable
 
             File.Move(tmpPath, targetPath, overwrite: true);
             AppLog.Shared.Info(LogCategory.Data, $"已下载本地小模型 {preset.FileName}");
+
+            if (
+                !string.IsNullOrWhiteSpace(preset.MmprojFileName) && !string.IsNullOrWhiteSpace(preset.MmprojPrimaryUrl)
+            )
+            {
+                string mmprojPath = Path.Combine(ModelsDirectory, preset.MmprojFileName);
+                string mmprojTmp = mmprojPath + ".tmp";
+                try
+                {
+                    try
+                    {
+                        await DownloadFileAsync(
+                            preset.MmprojPrimaryUrl,
+                            mmprojTmp,
+                            $"下载视觉组件 {preset.MmprojFileName}",
+                            progress,
+                            token
+                        );
+                    }
+                    catch (Exception ex)
+                        when (ex is not OperationCanceledException && !string.IsNullOrEmpty(preset.MmprojFallbackUrl))
+                    {
+                        AppLog.Shared.Warn(
+                            LogCategory.Data,
+                            $"主镜像下载 {preset.MmprojFileName} 失败，尝试备用源",
+                            ex
+                        );
+                        await DownloadFileAsync(
+                            preset.MmprojFallbackUrl,
+                            mmprojTmp,
+                            $"备用源下载视觉组件 {preset.MmprojFileName}",
+                            progress,
+                            token
+                        );
+                    }
+
+                    File.Move(mmprojTmp, mmprojPath, overwrite: true);
+                    AppLog.Shared.Info(LogCategory.Data, $"已下载视觉组件 {preset.MmprojFileName}");
+                }
+                finally
+                {
+                    TryDeleteFile(mmprojTmp);
+                }
+            }
+
             progress?.Report(new LocalLlmDownloadProgress(1, 1, $"模型已就绪：{preset.FileName}"));
         }
         finally
@@ -234,6 +277,8 @@ public sealed class LocalLlmManager : IDisposable
             throw new InvalidOperationException($"尚未下载模型 {modelFileName}，请先在设置中下载。");
         }
 
+        string mmprojPath = ResolveMmprojPath(modelFileName);
+
         await _serverGate.WaitAsync(token);
         try
         {
@@ -242,6 +287,7 @@ public sealed class LocalLlmManager : IDisposable
                 && !_serverProcess.HasExited
                 && string.Equals(_runningExePath, exePath, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(_runningModelPath, modelPath, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(_runningMmprojPath, mmprojPath, StringComparison.OrdinalIgnoreCase)
                 && _runningUseGpu == useGpu
                 && await IsHealthyAsync(token)
             )
@@ -251,11 +297,12 @@ public sealed class LocalLlmManager : IDisposable
 
             StopServerUnlocked();
             int ngl = useGpu ? 99 : 0;
+            string mmprojArg = !string.IsNullOrEmpty(mmprojPath) ? $" --mmproj \"{mmprojPath}\"" : string.Empty;
             var startInfo = new ProcessStartInfo
             {
                 FileName = exePath,
                 Arguments =
-                    $"-m \"{modelPath}\" --host 127.0.0.1 --port {DefaultPort} -ngl {ngl} --ctx-size 4096 --cache-reuse 256 --reasoning-budget 0",
+                    $"-m \"{modelPath}\"{mmprojArg} --host 127.0.0.1 --port {DefaultPort} -ngl {ngl} --ctx-size 4096 --cache-reuse 256 --reasoning-budget 0",
                 WorkingDirectory = Path.GetDirectoryName(exePath)!,
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -266,8 +313,12 @@ public sealed class LocalLlmManager : IDisposable
             _serverProcess = Process.Start(startInfo) ?? throw new InvalidOperationException("启动 llama-server 失败");
             _runningExePath = exePath;
             _runningModelPath = modelPath;
+            _runningMmprojPath = mmprojPath;
             _runningUseGpu = useGpu;
-            AppLog.Shared.Info(LogCategory.Data, $"已启动本地 llama-server (device={deviceMode}, port={DefaultPort})");
+            AppLog.Shared.Info(
+                LogCategory.Data,
+                $"已启动本地 llama-server (device={deviceMode}, vision={!string.IsNullOrEmpty(mmprojPath)}, port={DefaultPort})"
+            );
 
             await WaitUntilHealthyAsync(token);
             return DefaultLocalEndpoint;
@@ -428,6 +479,7 @@ public sealed class LocalLlmManager : IDisposable
             _serverProcess.Dispose();
             _serverProcess = null;
             _runningModelPath = string.Empty;
+            _runningMmprojPath = string.Empty;
         }
     }
 
@@ -486,7 +538,13 @@ public sealed class LocalLlmManager : IDisposable
 
         foreach (string file in Directory.EnumerateFiles(directory, "*.gguf", SearchOption.TopDirectoryOnly))
         {
-            names.Add(Path.GetFileName(file));
+            string name = Path.GetFileName(file);
+            if (name.Contains("mmproj", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            names.Add(name);
         }
     }
 

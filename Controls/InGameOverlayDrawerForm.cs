@@ -110,10 +110,11 @@ public sealed class InGameOverlayDrawerForm : Form
     };
 
     // Tab 4: 聊天
-    private readonly Button _scanChatHistoryButton = CreateActionButton("提取", AccentColors.Fill, Color.White, 46);
-    private readonly Button _aiCleanChatButton = CreateActionButton("AI清洗", CardSurface, AccentText, 54);
-    private readonly Button _aiReplyChatButton = CreateActionButton("回复", CardSurface, AccentText, 44);
-    private readonly Button _onlyPlayerChatButton = CreateActionButton("只看人话", CardSurface, MutedText, 70);
+    private readonly Button _scanChatHistoryButton = CreateActionButton("提取", AccentColors.Fill, Color.White, 44);
+    private readonly Button _incrementalScanButton = CreateActionButton("增量", CardSurface, AccentText, 44);
+    private readonly Button _aiCleanChatButton = CreateActionButton("AI清洗", CardSurface, AccentText, 52);
+    private readonly Button _aiReplyChatButton = CreateActionButton("回复", CardSurface, AccentText, 42);
+    private readonly Button _onlyPlayerChatButton = CreateActionButton("只看人话", CardSurface, MutedText, 68);
     private readonly Button _copyChatHistoryButton = CreateActionButton("复制", CardSurface, AccentText, 44);
     private readonly Button _clearChatHistoryButton = CreateActionButton("清空", CardSurface, MutedText, 44);
     private readonly Button _debugCaptureButton = CreateActionButton("留图:关", CardSurface, MutedText, 58);
@@ -258,6 +259,8 @@ public sealed class InGameOverlayDrawerForm : Form
     public event EventHandler? ChatAugmentSendRequested;
 
     public event EventHandler? ScanChatHistoryRequested;
+
+    public event EventHandler? IncrementalScanChatHistoryRequested;
 
     public event EventHandler<IReadOnlyList<string>>? AiCleanChatHistoryRequested;
 
@@ -432,6 +435,10 @@ public sealed class InGameOverlayDrawerForm : Form
         }
     }
 
+    public IReadOnlyList<string> CurrentChatHistoryLines => _chatHistoryLines;
+
+    public IReadOnlyList<ChatHistoryEntry> CurrentChatHistoryEntries => _chatHistoryEntries;
+
     public void SetChatHistoryScanning(bool scanning, string status)
     {
         if (IsDisposed)
@@ -440,6 +447,7 @@ public sealed class InGameOverlayDrawerForm : Form
         }
 
         _scanChatHistoryButton.Enabled = !scanning;
+        _incrementalScanButton.Enabled = !scanning;
         _scanChatHistoryButton.Text = scanning ? "提取…" : "提取";
         _chatHistoryStatus.Text = status;
     }
@@ -466,10 +474,35 @@ public sealed class InGameOverlayDrawerForm : Form
         _chatHistoryLines = lines ?? [];
         _chatHistoryEntries = ChatHistoryEntry.ParseLines(_chatHistoryLines);
         _scanChatHistoryButton.Enabled = true;
+        _incrementalScanButton.Enabled = true;
         _scanChatHistoryButton.Text = "提取";
         UpdateChatHistoryActionButtons();
         _chatHistoryStatus.Text = status;
-        RenderChatHistoryList();
+        RenderChatHistoryList(scrollToBottom: true);
+    }
+
+    public void ApplyChatHistoryEntries(
+        IReadOnlyList<string> rawLines,
+        IReadOnlyList<ChatHistoryEntry> entries,
+        string status,
+        bool scrollToBottom = true
+    )
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _chatHistoryLines = rawLines ?? [];
+        _chatHistoryEntries = entries ?? [];
+        _scanChatHistoryButton.Enabled = true;
+        _incrementalScanButton.Enabled = true;
+        _scanChatHistoryButton.Text = "提取";
+        _chatAiBusy = false;
+        _aiCleanChatButton.Text = "AI清洗";
+        UpdateChatHistoryActionButtons();
+        _chatHistoryStatus.Text = status;
+        RenderChatHistoryList(scrollToBottom);
     }
 
     public void ApplyStructuredChatHistory(IReadOnlyList<ChatHistoryEntry> entries, string status)
@@ -780,6 +813,7 @@ public sealed class InGameOverlayDrawerForm : Form
             BackColor = Surface,
         };
         _scanChatHistoryButton.Click += (_, _) => ScanChatHistoryRequested?.Invoke(this, EventArgs.Empty);
+        _incrementalScanButton.Click += (_, _) => IncrementalScanChatHistoryRequested?.Invoke(this, EventArgs.Empty);
         _aiCleanChatButton.Enabled = false;
         _aiCleanChatButton.Click += (_, _) => AiCleanChatHistoryRequested?.Invoke(this, _chatHistoryLines);
         _aiReplyChatButton.Enabled = false;
@@ -797,6 +831,7 @@ public sealed class InGameOverlayDrawerForm : Form
         _openDebugCaptureButton.Click += (_, _) => OpenChatHistoryDebugFolderRequested?.Invoke(this, EventArgs.Empty);
 
         actionsRow1.Controls.Add(_scanChatHistoryButton);
+        actionsRow1.Controls.Add(_incrementalScanButton);
         actionsRow1.Controls.Add(_aiCleanChatButton);
         actionsRow1.Controls.Add(_aiReplyChatButton);
         actionsRow1.Controls.Add(_onlyPlayerChatButton);
@@ -894,7 +929,7 @@ public sealed class InGameOverlayDrawerForm : Form
         _chatHistoryList.AutoScrollPosition = new Point(0, nextY);
     }
 
-    private void RenderChatHistoryList()
+    private void RenderChatHistoryList(bool scrollToBottom = false)
     {
         using var redraw = new RedrawSuspension(_chatHistoryList);
         ClearChildControls(_chatHistoryList);
@@ -907,7 +942,7 @@ public sealed class InGameOverlayDrawerForm : Form
         {
             string emptyText =
                 _chatHistoryEntries.Count == 0
-                    ? "暂无提取记录。安全时点「提取」自动按住 Z 翻页提取。"
+                    ? "暂无提取记录。安全时点「提取」全量抓取，或点「增量」只追最新一页。"
                     : "当前筛选下没有玩家发言，再点一次「只看人话」可恢复全部。";
             _chatHistoryList.Controls.Add(
                 new Label
@@ -927,6 +962,11 @@ public sealed class InGameOverlayDrawerForm : Form
         {
             Control row = CreateChatEntryControl(entry, cardWidth);
             _chatHistoryList.Controls.Add(row);
+        }
+
+        if (scrollToBottom && _chatHistoryList.Controls.Count > 0)
+        {
+            _chatHistoryList.ScrollControlIntoView(_chatHistoryList.Controls[^1]);
         }
     }
 

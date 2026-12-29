@@ -89,6 +89,46 @@ public class InGameChatHistoryScannerTests
     }
 
     [Fact]
+    public void MergePages_NoisyShortWrappedLines_DoesNotDuplicateOverlap()
+    {
+        IReadOnlyList<IReadOnlyList<string>> pages =
+        [
+            [
+                "10:21[队伍]混学家(暗夜猎手):7级狗熊，也就这样吧",
+                "10:35[所有人]混学家(暗夜猎手):7级狗熊，也就这样吧",
+                "[所有人]混学家(暗夜猎手):狗熊你就这点本事？抓我三次没",
+                "X抓到",
+                "21:15[队伍]混学家(暗夜猎手):【硬控·对方】不灭狂雷Q晕眩/",
+                "禁锢",
+                "21:18[队伍]混学家(暗夜猎手):【硬控·我方】暗夜猎手E击退/晕",
+                "品眩",
+                "21:20[队伍]混学家(暗夜猎手):【硬控·我方】暗夜猎手E击退/",
+                "=晕眩",
+                "-39:30己方军团正在向胜利迈进!",
+            ],
+            [
+                "10:21队伍|混字家(暗夜猎丰):7级狗熊，也就这样吧",
+                "10:35[所有人]混学家(暗夜猎手):7级狗熊，也就这样吧",
+                "一20:57[所有人]混学家(暗夜猎手:狗熊你就这点本事？抓我三次没",
+                "❤抓到",
+                "21:15[队伍]混学家(暗夜猎手):【硬控·对方】不灭狂雷Q晕眩/",
+                "禁铜<",
+                "21:18[队伍]混学家(暗夜猎手):【硬控·我方】暗夜猎手E击退/晕",
+                "X眩",
+                "21:20[队伍]混学家(暗夜猎手):【硬控·我方】暗夜猎手E击退/",
+                "晕眩",
+                "一3930己方军团正在向胜利迈进!",
+                "41:01己方军团正在向胜利迈进!",
+            ],
+        ];
+
+        IReadOnlyList<string> merged = InGameChatHistoryScanner.MergePages(pages);
+
+        Assert.Equal(12, merged.Count);
+        Assert.Equal("41:01己方军团正在向胜利迈进!", merged[^1]);
+    }
+
+    [Fact]
     public void MergePages_LongOverlapWithMultipleNoisyLines_AlignsWithoutDuplicatingPage()
     {
         IReadOnlyList<IReadOnlyList<string>> pages =
@@ -124,6 +164,34 @@ public class InGameChatHistoryScannerTests
 
         Assert.Equal(11, merged.Count);
         Assert.Equal("错误-好友列表里没有此用户", merged[^1]);
+    }
+
+    [Fact]
+    public void MergeIncremental_AppendsOnlyNewBottomLinesAndReportsCount()
+    {
+        IReadOnlyList<string> existing =
+        [
+            "[队伍]混学家(暗夜猎手):1",
+            "[队伍]混学家(暗夜猎手):2",
+            "混学家(暗夜猎手):不灭狂雷闪现",
+        ];
+        IReadOnlyList<string> latestPage =
+        [
+            "[队伍]混学家(暗夜猎手):2",
+            "混学家(暗夜猎手):不灭狂雷闪现",
+            "[队伍]混学家(暗夜猎手):这波打小龙",
+            "[队伍]队友B(盲僧):好我来了",
+        ];
+
+        IReadOnlyList<string> merged = InGameChatHistoryScanner.MergeIncremental(
+            existing,
+            latestPage,
+            out int addedCount
+        );
+
+        Assert.Equal(2, addedCount);
+        Assert.Equal(5, merged.Count);
+        Assert.Equal("[队伍]队友B(盲僧):好我来了", merged[^1]);
     }
 
     [Theory]
@@ -184,22 +252,5 @@ public class InGameChatHistoryScannerTests
 
         Assert.True(InGameChatHistoryScanner.AreBitmapsNearlyIdentical(first, second));
         Assert.False(InGameChatHistoryScanner.AreBitmapsNearlyIdentical(first, different));
-    }
-
-    [Fact]
-    public void PrepareColorForOcr_SmallBitmap_PreservesColorPixelsAndDimensions()
-    {
-        using var source = new Bitmap(80, 60);
-        Color sample = Color.FromArgb(255, 112, 198, 240);
-        using (Graphics g = Graphics.FromImage(source))
-        {
-            g.Clear(sample);
-        }
-
-        using Bitmap prepared = InGameChatHistoryScanner.PrepareColorForOcr(source);
-
-        Assert.Equal(80, prepared.Width);
-        Assert.Equal(60, prepared.Height);
-        Assert.Equal(sample, prepared.GetPixel(10, 10));
     }
 }

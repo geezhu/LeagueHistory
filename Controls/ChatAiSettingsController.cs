@@ -21,6 +21,7 @@ internal sealed class ChatAiSettingsController : IDisposable
     private readonly TextBox _endpointBox = new() { Width = 240 };
     private readonly TextBox _apiKeyBox = new() { Width = 240, UseSystemPasswordChar = true };
     private readonly CheckBox _autoCleanCheck = new() { AutoSize = true, Text = "" };
+    private readonly CheckBox _useLocalVisionOcrCheck = new() { AutoSize = true, Text = "" };
 
     private readonly TextBox _replyEndpointBox = new() { Width = 260 };
     private readonly TextBox _replyApiKeyBox = new() { Width = 260, UseSystemPasswordChar = true };
@@ -72,12 +73,20 @@ internal sealed class ChatAiSettingsController : IDisposable
             _endpointBox.Text = config?.ChatAiEndpoint ?? LocalLlmManager.DefaultLocalEndpoint;
             _apiKeyBox.Text = config?.ChatAiApiKey ?? string.Empty;
             _autoCleanCheck.Checked = config?.ChatAiAutoClean ?? false;
+            bool useLocalVision = config?.ChatAiUseLocalVisionOcr ?? true;
+            bool useCloudVision = config?.ChatAiUseCloudVisionOcr ?? false;
+            if (useLocalVision && useCloudVision)
+            {
+                useCloudVision = false;
+            }
+
+            _useLocalVisionOcrCheck.Checked = useLocalVision;
 
             _replyEndpointBox.Text = config?.ChatReplyEndpoint ?? string.Empty;
             _replyApiKeyBox.Text = config?.ChatReplyApiKey ?? string.Empty;
             _replyModelCombo.Text = config?.ChatReplyModel ?? string.Empty;
             _replyEnableToolsCheck.Checked = config?.ChatReplyEnableTools ?? true;
-            _useCloudVisionOcrCheck.Checked = config?.ChatAiUseCloudVisionOcr ?? false;
+            _useCloudVisionOcrCheck.Checked = useCloudVision;
             RefreshStatus();
         }
         finally
@@ -104,6 +113,7 @@ internal sealed class ChatAiSettingsController : IDisposable
         _endpointBox.Leave += (_, _) => OnConfigChanged();
         _apiKeyBox.Leave += (_, _) => OnConfigChanged();
         _autoCleanCheck.CheckedChanged += (_, _) => OnConfigChanged();
+        _useLocalVisionOcrCheck.CheckedChanged += (_, _) => OnVisionOcrToggled(localChanged: true);
 
         _downloadRuntimeButton.Click += async (_, _) => await DownloadRuntimeAsync();
         _downloadModelButton.Click += async (_, _) => await DownloadSelectedModelAsync();
@@ -141,6 +151,11 @@ internal sealed class ChatAiSettingsController : IDisposable
             new SettingRow("外部接口地址", "仅外部接口模式生效，例如 http://127.0.0.1:11434/v1", _endpointBox),
             new SettingRow("API Key（可选）", "本地 Ollama / llama-server 留空即可", _apiKeyBox),
             new SettingRow("提取后自动 AI 清洗", "关闭时可在游戏内抽屉手动点「AI清洗」或「生成回复」", _autoCleanCheck),
+            new SettingRow(
+                "本机视觉模型直接识图",
+                "开启后「提取 / 增量」直接用本机多模态模型（如 Qwen3.5-4B）识图，零错字且免二次清洗",
+                _useLocalVisionOcrCheck
+            ),
             new SettingRow("运行环境与操作", null, runtimeActions),
             _actionStatus,
         ];
@@ -153,7 +168,7 @@ internal sealed class ChatAiSettingsController : IDisposable
         _replyApiKeyBox.Leave += (_, _) => OnConfigChanged();
         _replyModelCombo.TextChanged += (_, _) => OnConfigChanged();
         _replyEnableToolsCheck.CheckedChanged += (_, _) => OnConfigChanged();
-        _useCloudVisionOcrCheck.CheckedChanged += (_, _) => OnConfigChanged();
+        _useCloudVisionOcrCheck.CheckedChanged += (_, _) => OnVisionOcrToggled(localChanged: false);
         _fetchReplyModelsButton.Click += async (_, _) => await FetchReplyModelsAsync();
         _testReplyButton.Click += async (_, _) => await RunTestReplyAsync();
 
@@ -187,6 +202,33 @@ internal sealed class ChatAiSettingsController : IDisposable
         ];
     }
 
+    private void OnVisionOcrToggled(bool localChanged)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        _loading = true;
+        try
+        {
+            if (localChanged && _useLocalVisionOcrCheck.Checked)
+            {
+                _useCloudVisionOcrCheck.Checked = false;
+            }
+            else if (!localChanged && _useCloudVisionOcrCheck.Checked)
+            {
+                _useLocalVisionOcrCheck.Checked = false;
+            }
+        }
+        finally
+        {
+            _loading = false;
+        }
+
+        OnConfigChanged();
+    }
+
     private void OnConfigChanged()
     {
         if (_loading)
@@ -206,6 +248,7 @@ internal sealed class ChatAiSettingsController : IDisposable
         config.ChatAiEndpoint = _endpointBox.Text.Trim();
         config.ChatAiApiKey = _apiKeyBox.Text.Trim();
         config.ChatAiAutoClean = _autoCleanCheck.Checked;
+        config.ChatAiUseLocalVisionOcr = _useLocalVisionOcrCheck.Checked;
 
         config.ChatReplyEndpoint = _replyEndpointBox.Text.Trim();
         config.ChatReplyApiKey = _replyApiKeyBox.Text.Trim();
@@ -241,9 +284,12 @@ internal sealed class ChatAiSettingsController : IDisposable
             ? $"llama-server ({runtimeLabel}) 已就绪"
             : $"未下载 llama-server ({runtimeLabel})";
         string modelFile = GetSelectedModelFileName();
+        bool hasModel = !string.IsNullOrEmpty(_llm.ResolveModelPath(modelFile));
+        bool hasMmproj = !string.IsNullOrEmpty(_llm.ResolveMmprojPath(modelFile));
         string modelState = !isLocal
             ? "外部模型"
-            : (!string.IsNullOrEmpty(_llm.ResolveModelPath(modelFile)) ? "模型已就绪" : "模型未下载");
+            : (!hasModel ? "模型未下载" : (hasMmproj ? "模型已就绪（含视觉）" : "模型已就绪"));
+        _useLocalVisionOcrCheck.Enabled = isLocal;
         _runtimeStatus.Text = $"{runtimeState} · {modelState}";
     }
 
