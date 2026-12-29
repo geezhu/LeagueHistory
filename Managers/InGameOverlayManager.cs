@@ -55,6 +55,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
     private bool _drawerOpen;
     private bool _pollingLive;
     private bool _scanning;
+    private bool _scanningChatHistory;
     private bool _watching;
     private bool _sendingChat;
     private bool _disposed;
@@ -88,6 +89,9 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _drawer.QuickChatRequested += (kind, scope) => _ = SendQuickChatAsync(kind, scope);
         _drawer.ChatDecomposeCycleRequested += (_, _) => CycleChatDecomposeMode();
         _drawer.ChatDecomposeNoteChanged += UpdateChatStatus;
+        _drawer.ScanChatHistoryRequested += (_, _) => _ = ScanChatHistoryAsync();
+        _drawer.ChatHistoryDebugCaptureToggleRequested += (_, _) => ToggleChatHistoryDebugCapture();
+        _drawer.OpenChatHistoryDebugFolderRequested += (_, _) => OpenChatHistoryDebugFolder();
         _drawer.CustomInputFocusChanged += OnDrawerInputFocusChanged;
         _drawer.CustomInputSendRequested += text => _ = SendDrawerCustomInputAsync(text);
         _drawer.CloseRequested += (_, _) => CloseDrawer();
@@ -117,6 +121,8 @@ internal sealed partial class InGameOverlayManager : IDisposable
 
     private ChatDecomposeMode ChatDecomposeMode =>
         ChatTextDecomposer.ParseMode(_owner.GetAppConfig()?.OverlayChatDecomposeMode);
+
+    private bool SaveChatHistoryDebugCaptures => _owner.GetAppConfig()?.SaveChatHistoryDebugCaptures ?? false;
 
     private double EstimatedGameTime =>
         _lastLiveSnapshot == null
@@ -249,6 +255,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
             _chatAugments.Current,
             ChatDecomposeMode
         );
+        _drawer.SetChatHistoryDebugCapture(SaveChatHistoryDebugCaptures);
     }
 
     private async Task SendAugmentsToChatAsync()
@@ -403,6 +410,119 @@ internal sealed partial class InGameOverlayManager : IDisposable
             }
 
             UpdateChatStatus("已发：" + string.Join(" / ", lines));
+        }
+    }
+
+    private async Task ScanChatHistoryAsync()
+    {
+        if (_disposed || _scanningChatHistory)
+        {
+            return;
+        }
+
+        ITextRecognizer? recognizer = GetOrCreateRecognizer();
+        if (recognizer == null)
+        {
+            _drawer.ApplyChatHistory([], "系统离线中文 OCR 未就绪，无法提取聊天。");
+            return;
+        }
+
+        IntPtr gameWindow = GameWindowCapture.FindGameWindow();
+        if (gameWindow == IntPtr.Zero)
+        {
+            _drawer.ApplyChatHistory([], "未检测到运行中的游戏窗口。");
+            return;
+        }
+
+        _scanningChatHistory = true;
+        _drawer.SetChatHistoryScanning(true, "正在准备翻页提取聊天…");
+        try
+        {
+            var scanner = new InGameChatHistoryScanner(recognizer);
+            var (lines, error) = await scanner.ScanAsync(
+                gameWindow,
+                status =>
+                {
+                    if (!_disposed && !_drawer.IsDisposed)
+                    {
+                        _drawer.SetChatHistoryScanning(true, status);
+                    }
+                },
+                saveDebugCaptures: SaveChatHistoryDebugCaptures,
+                _life.Token
+            );
+
+            if (_disposed || _drawer.IsDisposed)
+            {
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(error))
+            {
+                _drawer.ApplyChatHistory([], error);
+                return;
+            }
+
+            int maskedCount = lines.Count(InGameChatHistoryScanner.IsMaskedLine);
+            string summary =
+                lines.Count == 0
+                    ? "未识别到聊天文字，请确认游戏内有聊天记录。"
+                    : (
+                        maskedCount > 0
+                            ? $"共提取 {lines.Count} 行（含 {maskedCount} 行屏蔽），点任意行可复制。"
+                            : $"共提取 {lines.Count} 行，点任意行可复制。"
+                    );
+            _drawer.ApplyChatHistory(lines, summary);
+        }
+        catch (OperationCanceledException)
+        {
+            // Disposing or cancelled.
+        }
+        catch (Exception ex)
+        {
+            AppLog.Shared.Warn(LogCategory.Ui, "局内聊天记录提取失败", ex);
+            if (!_disposed && !_drawer.IsDisposed)
+            {
+                _drawer.ApplyChatHistory([], "提取失败，请保持游戏在前台后重试。");
+            }
+        }
+        finally
+        {
+            _scanningChatHistory = false;
+        }
+    }
+
+    private void ToggleChatHistoryDebugCapture()
+    {
+        bool next = !SaveChatHistoryDebugCaptures;
+        var config = _owner.GetAppConfig();
+        if (config != null)
+        {
+            config.SaveChatHistoryDebugCaptures = next;
+            _owner.SaveAppConfig();
+        }
+
+        _drawer.SetChatHistoryDebugCapture(next);
+        _drawer.SetChatHistoryScanning(
+            _scanningChatHistory,
+            next ? "留图调试已开启：提取时保存原图、OCR 增强图和识别结果。" : "留图调试已关闭。"
+        );
+    }
+
+    private void OpenChatHistoryDebugFolder()
+    {
+        try
+        {
+            string dir = InGameChatHistoryScanner.DebugCapturesRoot;
+            Directory.CreateDirectory(dir);
+            System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo { FileName = dir, UseShellExecute = true }
+            );
+        }
+        catch (Exception ex)
+        {
+            AppLog.Shared.Warn(LogCategory.Ui, "打开聊天调试截图目录失败", ex);
+            _drawer.SetChatHistoryScanning(_scanningChatHistory, "打开截图目录失败。");
         }
     }
 

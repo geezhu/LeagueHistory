@@ -1,5 +1,6 @@
 using League.Models;
 using League.Services;
+using League.UIHelpers;
 
 namespace League.Controls;
 
@@ -36,8 +37,8 @@ public sealed class InGameOverlayDrawerForm : Form
         Padding = new Padding(10, 0, 0, 0),
         AutoEllipsis = true,
     };
-    private readonly Button[] _tabButtons = new Button[4];
-    private readonly Panel[] _tabPages = new Panel[4];
+    private readonly Button[] _tabButtons = new Button[5];
+    private readonly Panel[] _tabPages = new Panel[5];
     private int _activeTab;
 
     // Tab 0: 本局
@@ -107,6 +108,26 @@ public sealed class InGameOverlayDrawerForm : Form
         Padding = new Padding(8, 2, 6, 2),
         Visible = false,
     };
+
+    // Tab 4: 聊天
+    private readonly Button _scanChatHistoryButton = CreateActionButton("提取", AccentColors.Fill, Color.White, 48);
+    private readonly Button _copyChatHistoryButton = CreateActionButton("复制", CardSurface, AccentText, 46);
+    private readonly Button _clearChatHistoryButton = CreateActionButton("清空", CardSurface, MutedText, 44);
+    private readonly Button _debugCaptureButton = CreateActionButton("留图:关", CardSurface, MutedText, 58);
+    private readonly Button _openDebugCaptureButton = CreateActionButton("截图", CardSurface, PrimaryText, 44);
+    private readonly FlowLayoutPanel _chatHistoryList = CreateListPanel();
+    private readonly Label _chatHistoryStatus = new()
+    {
+        Dock = DockStyle.Bottom,
+        Height = 28,
+        Padding = new Padding(10, 2, 10, 4),
+        TextAlign = ContentAlignment.MiddleLeft,
+        ForeColor = MutedText,
+        BackColor = HeaderSurface,
+        AutoEllipsis = true,
+        Text = "点「提取聊天」按住 Z 自动翻页抓取左侧聊天",
+    };
+    private IReadOnlyList<string> _chatHistoryLines = [];
     private readonly Label _chatAugmentLabel = new()
     {
         Dock = DockStyle.Fill,
@@ -160,6 +181,7 @@ public sealed class InGameOverlayDrawerForm : Form
         _tabPages[1] = CreateSummonerTab();
         _tabPages[2] = CreateEnemyTab();
         _tabPages[3] = CreateChatTab();
+        _tabPages[4] = CreateChatHistoryTab();
         foreach (var page in _tabPages)
         {
             page.Dock = DockStyle.Fill;
@@ -207,6 +229,12 @@ public sealed class InGameOverlayDrawerForm : Form
     public event EventHandler? ChatAugmentCycleRequested;
 
     public event EventHandler? ChatAugmentSendRequested;
+
+    public event EventHandler? ScanChatHistoryRequested;
+
+    public event EventHandler? ChatHistoryDebugCaptureToggleRequested;
+
+    public event EventHandler? OpenChatHistoryDebugFolderRequested;
 
     public event EventHandler? CloseRequested;
 
@@ -368,6 +396,45 @@ public sealed class InGameOverlayDrawerForm : Form
         }
     }
 
+    public void SetChatHistoryScanning(bool scanning, string status)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _scanChatHistoryButton.Enabled = !scanning;
+        _scanChatHistoryButton.Text = scanning ? "提取…" : "提取";
+        _chatHistoryStatus.Text = status;
+    }
+
+    public void SetChatHistoryDebugCapture(bool enabled)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _debugCaptureButton.Text = enabled ? "留图:开" : "留图:关";
+        _debugCaptureButton.BackColor = enabled ? TabActiveSurface : CardSurface;
+        _debugCaptureButton.ForeColor = enabled ? GoldText : MutedText;
+    }
+
+    public void ApplyChatHistory(IReadOnlyList<string> lines, string status)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _chatHistoryLines = lines ?? [];
+        _scanChatHistoryButton.Enabled = true;
+        _scanChatHistoryButton.Text = "提取";
+        _copyChatHistoryButton.Enabled = _chatHistoryLines.Count > 0;
+        _chatHistoryStatus.Text = status;
+        RenderChatHistoryList();
+    }
+
     private Panel CreateHeader()
     {
         var header = new Panel
@@ -411,16 +478,16 @@ public sealed class InGameOverlayDrawerForm : Form
         {
             Dock = DockStyle.Top,
             Height = 28,
-            ColumnCount = 4,
+            ColumnCount = 5,
             RowCount = 1,
             BackColor = HeaderSurface,
             Margin = Padding.Empty,
             Padding = new Padding(4, 2, 4, 2),
         };
-        string[] labels = ["本局", "闪现", "敌方", "发消息"];
-        for (int i = 0; i < 4; i++)
+        string[] labels = ["本局", "闪现", "敌方", "发消息", "聊天"];
+        for (int i = 0; i < labels.Length; i++)
         {
-            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / labels.Length));
             int tabIndex = i;
             var button = new Button
             {
@@ -563,6 +630,108 @@ public sealed class InGameOverlayDrawerForm : Form
         page.Controls.Add(_chatStatus);
         SelectChatScope(_chatScope);
         return page;
+    }
+
+    private Panel CreateChatHistoryTab()
+    {
+        var page = new Panel { BackColor = Surface };
+        var actions = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 36,
+            Padding = new Padding(10, 6, 10, 2),
+            WrapContents = false,
+            BackColor = Surface,
+        };
+        _scanChatHistoryButton.Click += (_, _) => ScanChatHistoryRequested?.Invoke(this, EventArgs.Empty);
+        _copyChatHistoryButton.Enabled = false;
+        _copyChatHistoryButton.Click += (_, _) => CopyAllChatHistory();
+        _clearChatHistoryButton.Click += (_, _) => ApplyChatHistory([], "已清空，点「提取」重新抓取。");
+        _debugCaptureButton.Click += (_, _) => ChatHistoryDebugCaptureToggleRequested?.Invoke(this, EventArgs.Empty);
+        _openDebugCaptureButton.Click += (_, _) => OpenChatHistoryDebugFolderRequested?.Invoke(this, EventArgs.Empty);
+        actions.Controls.Add(_scanChatHistoryButton);
+        actions.Controls.Add(_copyChatHistoryButton);
+        actions.Controls.Add(_clearChatHistoryButton);
+        actions.Controls.Add(_debugCaptureButton);
+        actions.Controls.Add(_openDebugCaptureButton);
+
+        page.Controls.Add(_chatHistoryList);
+        page.Controls.Add(_chatHistoryStatus);
+        page.Controls.Add(actions);
+        return page;
+    }
+
+    private void RenderChatHistoryList()
+    {
+        using var redraw = new RedrawSuspension(_chatHistoryList);
+        foreach (Control existing in _chatHistoryList.Controls)
+        {
+            existing.Dispose();
+        }
+
+        _chatHistoryList.Controls.Clear();
+
+        if (_chatHistoryLines.Count == 0)
+        {
+            _chatHistoryList.Controls.Add(
+                new Label
+                {
+                    Width = DrawerWidth - 36,
+                    Height = 36,
+                    Text = "暂无提取记录。安全时点「提取聊天」自动按住 Z 翻页提取。",
+                    ForeColor = MutedText,
+                    TextAlign = ContentAlignment.MiddleLeft,
+                }
+            );
+            return;
+        }
+
+        int cardWidth = DrawerWidth - 38;
+        foreach (string line in _chatHistoryLines)
+        {
+            string captured = line;
+            bool masked = InGameChatHistoryScanner.IsMaskedLine(captured);
+            var label = new Label
+            {
+                AutoSize = true,
+                MaximumSize = new Size(cardWidth, 0),
+                MinimumSize = new Size(cardWidth, 20),
+                BackColor = masked ? Color.FromArgb(46, 36, 18) : CardSurface,
+                ForeColor = masked ? GoldText : PrimaryText,
+                Padding = new Padding(6, 4, 6, 4),
+                Margin = new Padding(0, 0, 0, 4),
+                Cursor = Cursors.Hand,
+                Text = captured,
+            };
+            label.Click += (_, _) => TryCopyTextToClipboard(captured, "已复制该行到剪贴板。");
+            _chatHistoryList.Controls.Add(label);
+        }
+    }
+
+    private void CopyAllChatHistory()
+    {
+        if (_chatHistoryLines.Count == 0)
+        {
+            return;
+        }
+
+        TryCopyTextToClipboard(
+            string.Join(Environment.NewLine, _chatHistoryLines),
+            $"已复制全部 {_chatHistoryLines.Count} 行到剪贴板。"
+        );
+    }
+
+    private void TryCopyTextToClipboard(string text, string successMessage)
+    {
+        try
+        {
+            Clipboard.SetText(text);
+            _chatHistoryStatus.Text = successMessage;
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            _chatHistoryStatus.Text = "剪贴板正被占用，请重试。";
+        }
     }
 
     private Panel CreateCustomInputBar()
