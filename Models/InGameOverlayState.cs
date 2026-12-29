@@ -170,6 +170,7 @@ public enum InGameQuickChatKind
     WaveDeaths,
     Summoners,
     Augments,
+    Custom,
 }
 
 public static class InGameQuickChatCatalog
@@ -199,7 +200,13 @@ public static class InGameQuickChatCatalog
             InGameQuickChatKind.WaveDeaths => ("waves", [MinionWaveChatMessage.Deaths], "复活时长"),
             InGameQuickChatKind.Summoners => ("summoner", [], "敌方技能冷却"),
             InGameQuickChatKind.Augments => ("augments", [], "海克斯胜率"),
+            InGameQuickChatKind.Custom => ("custom", [], "自定义消息"),
             _ => (string.Empty, [], "消息"),
         };
     }
+
+    public static string[] SplitCustomLines(string? text) =>
+        string.IsNullOrWhiteSpace(text)
+            ? []
+            : text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }

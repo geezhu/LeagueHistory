@@ -7,21 +7,50 @@ using static League.FormMain;
 
 namespace League.Services
 {
+    public sealed class GameChatSendEnvironment
+    {
+        public static GameChatSendEnvironment Default { get; } = new();
+
+        public Func<bool> HasInputPermission { get; init; } = GameInputService.HasInputPermission;
+
+        public Func<(bool IsGame, string Reason)> GetGameForegroundState { get; init; } =
+            GameInputService.GetGameForegroundState;
+
+        public Func<bool> ModifiersReleased { get; init; } = GameInputService.ModifiersReleased;
+
+        public Func<CancellationToken, Task<string>>? GetGameflowPhaseAsync { get; init; }
+
+        public Func<string, Func<bool>, Task<(bool Completed, string? FailureReason)>>? TypeInGameMessageAsync { get; init; }
+
+        public ChatSendDiagnostics? Diagnostics { get; init; }
+
+        public TimeSpan ModifierWaitTimeout { get; init; } = TimeSpan.FromSeconds(2);
+
+        public TimeSpan ModifierPollInterval { get; init; } = TimeSpan.FromMilliseconds(30);
+    }
+
     public class GameChatSender
     {
         private readonly IChatSendHost _host;
         private ChatMessageBuilder? _chatMessageBuilder;
         private bool _isSendingMessage = false;
         private readonly LcuSession _lcu;
+        private readonly GameChatSendEnvironment _environment;
 
         private const int MaxWaitMs = 1000;
         private const int RetryIntervalMs = 350;
 
-        public GameChatSender(IChatSendHost host, ChatMessageBuilder? chatMessageBuilder, LcuSession lcu)
+        public GameChatSender(
+            IChatSendHost host,
+            ChatMessageBuilder? chatMessageBuilder,
+            LcuSession lcu,
+            GameChatSendEnvironment? environment = null
+        )
         {
             _host = host ?? throw new ArgumentNullException(nameof(host));
             _chatMessageBuilder = chatMessageBuilder;
-            _lcu = lcu;
+            _lcu = lcu ?? throw new ArgumentNullException(nameof(lcu));
+            _environment = environment ?? GameChatSendEnvironment.Default;
         }
 
         public void SetChatMessageBuilder(ChatMessageBuilder chatMessageBuilder)
@@ -37,7 +66,7 @@ namespace League.Services
             CancellationToken cancellationToken = default
         )
         {
-            var diagnostics = ChatSendDiagnostics.Shared;
+            var diagnostics = _environment.Diagnostics ?? ChatSendDiagnostics.Shared;
             void Report(string stage, string message)
             {
                 diagnostics.Report(stage, message);
@@ -61,7 +90,7 @@ namespace League.Services
                     return;
                 }
 
-                string phase = await GetGameflowPhaseSafeAsync();
+                string phase = await GetGameflowPhaseSafeAsync(timeout.Token);
                 if (phase != "InProgress")
                 {
                     Report("phase", $"未发送：数据读取后游戏阶段变为 {phase}。");
@@ -114,7 +143,7 @@ namespace League.Services
                 report("cancelled", "未发送：对局或发送请求已变化。");
                 return false;
             }
-            if (!GameInputService.HasInputPermission())
+            if (!_environment.HasInputPermission())
             {
                 report("permission", "未发送：请以管理员身份重新启动 League，游戏内快捷键和输入需要相应权限。");
                 return false;
@@ -124,7 +153,7 @@ namespace League.Services
                 report("busy", "未发送：上一条消息仍在处理，请稍后重试。");
                 return false;
             }
-            var foreground = GameInputService.GetGameForegroundState();
+            var foreground = _environment.GetGameForegroundState();
             if (!foreground.IsGame)
             {
                 report("foreground", "未发送：" + foreground.Reason + "。");
@@ -135,23 +164,23 @@ namespace League.Services
         }
 
         // Release Ctrl before Enter so the chord cannot change the chat channel.
-        private static async Task<bool> WaitForModifiersReleasedAsync(
+        private async Task<bool> WaitForModifiersReleasedAsync(
             Action<string, string> report,
             CancellationToken cancellationToken
         )
         {
-            var until = DateTime.UtcNow.AddSeconds(2);
-            if (!GameInputService.ModifiersReleased())
+            var until = DateTime.UtcNow.Add(_environment.ModifierWaitTimeout);
+            if (!_environment.ModifiersReleased())
             {
                 report("modifiers", "请松开 Ctrl、Shift、Alt、Win，等待发送（最多 2 秒）。");
             }
 
-            while (!GameInputService.ModifiersReleased() && DateTime.UtcNow < until)
+            while (!_environment.ModifiersReleased() && DateTime.UtcNow < until)
             {
-                await Task.Delay(30, cancellationToken);
+                await Task.Delay(_environment.ModifierPollInterval, cancellationToken);
             }
 
-            if (!GameInputService.ModifiersReleased())
+            if (!_environment.ModifiersReleased())
             {
                 report("modifiers", "未发送：Ctrl、Shift、Alt 或 Win 在等待后仍未松开。");
                 return false;
@@ -170,23 +199,34 @@ namespace League.Services
         )
         {
             string? stopped = null;
-            var input = new GameInputService();
             report("input", $"正在输入 {messages.Count} 条消息，请保持游戏窗口在前台。");
-            bool completed = await input.SendInGameMessageAsync(
-                string.Join("\n", messages),
-                () =>
-                {
-                    var current = GameInputService.GetGameForegroundState();
-                    stopped =
-                        _host.IsClosing ? "程序正在关闭"
-                        : timeout.IsCancellationRequested ? "发送超时"
-                        : stillCurrent?.Invoke() == false ? "对局或发送请求已变化"
-                        : !current.IsGame ? current.Reason
-                        : !GameInputService.ModifiersReleased() ? "发送时按下了 Ctrl、Shift、Alt 或 Win"
-                        : null;
-                    return stopped == null;
-                }
-            );
+            bool CanContinue()
+            {
+                var current = _environment.GetGameForegroundState();
+                stopped =
+                    _host.IsClosing ? "程序正在关闭"
+                    : timeout.IsCancellationRequested ? "发送超时"
+                    : stillCurrent?.Invoke() == false ? "对局或发送请求已变化"
+                    : !current.IsGame ? current.Reason
+                    : !_environment.ModifiersReleased() ? "发送时按下了 Ctrl、Shift、Alt 或 Win"
+                    : null;
+                return stopped == null;
+            }
+
+            string payload = string.Join("\n", messages);
+            bool completed;
+            string? failureReason;
+            if (_environment.TypeInGameMessageAsync is not null)
+            {
+                (completed, failureReason) = await _environment.TypeInGameMessageAsync(payload, CanContinue);
+            }
+            else
+            {
+                var input = new GameInputService();
+                completed = await input.SendInGameMessageAsync(payload, CanContinue);
+                failureReason = input.LastFailureReason;
+            }
+
             if (completed)
             {
                 report("input-complete", "键盘输入已完成，请查看游戏聊天（无法确认服务器是否接收）。");
@@ -195,7 +235,7 @@ namespace League.Services
             {
                 report(
                     "input-stopped",
-                    "发送未完成，可能已输入部分内容：" + (stopped ?? input.LastFailureReason ?? "输入未完成")
+                    "发送未完成，可能已输入部分内容：" + (stopped ?? failureReason ?? "输入未完成")
                 );
             }
         }
@@ -239,11 +279,6 @@ namespace League.Services
 
         public async Task HandleMyTeamAsync()
         {
-            if (_isSendingMessage)
-            {
-                return;
-            }
-
             await SendTeamDataAsync(isFullTeam: false);
         }
 
@@ -254,56 +289,63 @@ namespace League.Services
 
         private async Task SendTeamDataAsync(bool isFullTeam)
         {
-            if (_isSendingMessage)
-            {
-                return;
-            }
+            await HandleTierAsync(
+                async cancellationToken =>
+                {
+                    var (isCustomMode, customContent) = await GetUiSendStateAsync();
+                    if (isCustomMode)
+                    {
+                        string[] customLines = SplitMessageLines(customContent);
+                        if (customLines.Length == 0)
+                        {
+                            throw new InvalidOperationException("未发送：自定义消息内容为空。");
+                        }
 
-            string phase = await GetGameflowPhaseSafeAsync();
-            if (phase != "InProgress")
-            {
-                return;
-            }
+                        return customLines;
+                    }
 
-            var (isCustomMode, msg) = await GetUiSendStateAsync();
-            if (isCustomMode)
-            {
-                await SendMessageAsync(msg, false);
-                return;
-            }
+                    var config = _host.GetAppConfig();
+                    bool useChampionName = config?.UseChampionNameWhenSending ?? true;
 
-            var config = _host.GetAppConfig();
-            bool useChampionName = config?.UseChampionNameWhenSending ?? true;
+                    JArray? myTeam = await EnsureTeamDataReadyAsync(_host.CachedMyTeam, true, cancellationToken);
+                    JArray? enemyTeam = isFullTeam
+                        ? await EnsureTeamDataReadyAsync(_host.CachedEnemyTeam, false, cancellationToken)
+                        : null;
 
-            JArray? myTeam = await EnsureTeamDataReadyAsync(_host.CachedMyTeam, true);
-            JArray? enemyTeam = isFullTeam ? await EnsureTeamDataReadyAsync(_host.CachedEnemyTeam, false) : null;
+                    if (
+                        myTeam == null
+                        || myTeam.Count == 0
+                        || (isFullTeam && (enemyTeam == null || enemyTeam.Count == 0))
+                    )
+                    {
+                        throw new InvalidOperationException("未发送：当前对局队伍数据尚未就绪。");
+                    }
 
-            if (myTeam?.Count == 0 || (isFullTeam && enemyTeam?.Count == 0))
-            {
-                return;
-            }
+                    string msg = isFullTeam
+                        ? _chatMessageBuilder?.BuildFullTeamSummary(myTeam, enemyTeam, useChampionName) ?? ""
+                        : _chatMessageBuilder?.BuildMyTeamSummary(myTeam, useChampionName) ?? "";
 
-            msg = isFullTeam
-                ? _chatMessageBuilder?.BuildFullTeamSummary(myTeam, enemyTeam, useChampionName) ?? ""
-                : _chatMessageBuilder?.BuildMyTeamSummary(myTeam, useChampionName) ?? "";
+                    string[] summaryLines = SplitMessageLines(msg);
+                    if (summaryLines.Length == 0)
+                    {
+                        throw new InvalidOperationException("未发送：没有可发送的战绩内容。");
+                    }
 
-            if (string.IsNullOrWhiteSpace(msg))
-            {
-                return;
-            }
-
-            try
-            {
-                _isSendingMessage = true;
-                await SendMessageAsync(msg, false);
-            }
-            finally
-            {
-                _isSendingMessage = false;
-            }
+                    return summaryLines;
+                }
+            );
         }
 
-        private async Task<JArray?> EnsureTeamDataReadyAsync(JArray? team, bool isMyTeam)
+        private static string[] SplitMessageLines(string? text) =>
+            string.IsNullOrWhiteSpace(text)
+                ? []
+                : text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        private async Task<JArray?> EnsureTeamDataReadyAsync(
+            JArray? team,
+            bool isMyTeam,
+            CancellationToken cancellationToken
+        )
         {
             if (team == null || team.Count == 0)
             {
@@ -327,6 +369,7 @@ namespace League.Services
 
             while ((DateTime.Now - start).TotalMilliseconds < MaxWaitMs)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 attempt++;
                 var infos = _host.CachedPlayerInfos;
 
@@ -351,7 +394,7 @@ namespace League.Services
                     Debug.WriteLine($"[Ensure] {(isMyTeam ? "我方" : "敌方")} 等待中... {readyCount}/{team.Count}");
                 }
 
-                await Task.Delay(RetryIntervalMs);
+                await Task.Delay(RetryIntervalMs, cancellationToken);
             }
 
             Debug.WriteLine($"[Ensure] {(isMyTeam ? "我方" : "敌方")} 等待超时，最终就绪 {readyCount}/{team.Count}");
@@ -378,11 +421,21 @@ namespace League.Services
             Debug.WriteLine($"[消息发送] {(isChampSelect ? "选人阶段" : "游戏内")} 发送 {(success ? "成功" : "失败")}");
         }
 
-        private async Task<string> GetGameflowPhaseSafeAsync()
+        private async Task<string> GetGameflowPhaseSafeAsync(CancellationToken cancellationToken = default)
         {
             try
             {
-                return await Task.Run(async () => await _lcu.GetGameflowPhase()).WaitAsync(TimeSpan.FromSeconds(3));
+                if (_environment.GetGameflowPhaseAsync is not null)
+                {
+                    return await _environment.GetGameflowPhaseAsync(cancellationToken).WaitAsync(TimeSpan.FromSeconds(3), cancellationToken);
+                }
+
+                return await Task.Run(async () => await _lcu.GetGameflowPhase(), cancellationToken)
+                    .WaitAsync(TimeSpan.FromSeconds(3), cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch
             {

@@ -296,20 +296,30 @@ internal sealed partial class InGameOverlayManager
 
         var panel = EnsureFullPanel();
         panel.SetDragBounds(gameBounds);
-        if (!panel.Visible && !panel.IsDragging)
-        {
-            var placed = InGameOverlayLayout.FullPanelPlacement(gameBounds, panel.Size);
-            if (!placed.IsEmpty)
-            {
-                panel.Bounds = placed;
-            }
-        }
-
-        PublishFullPanelState();
         if (!panel.Visible)
         {
+            if (!panel.IsDragging)
+            {
+                var placed = InGameOverlayLayout.FullPanelPlacement(gameBounds, panel.Size);
+                if (!placed.IsEmpty)
+                {
+                    panel.Bounds = placed;
+                }
+            }
+
+            PublishFullPanelState();
             panel.Show();
         }
+    }
+
+    private void RefreshFullPanelCountdowns()
+    {
+        if (_disposed || _fullPanel == null || _fullPanel.IsDisposed || !_fullPanelOpen || !_fullPanel.Visible)
+        {
+            return;
+        }
+
+        _fullPanel.ApplyCountdowns(_sharedSnapshot, EstimatedGameTime, _selectedDetailSlot);
     }
 
     private void PublishFullPanelState()

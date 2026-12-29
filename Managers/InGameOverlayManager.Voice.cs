@@ -23,7 +23,6 @@ internal sealed partial class InGameOverlayManager
 
         _drawer.ToggleWaveStripRequested += (_, _) => ToggleWaveStrip();
         _drawer.VoiceToggleRequested += (_, _) => ToggleOverlayVoice();
-        _drawer.VoiceSendRequested += (_, _) => _ = SendRecognizedVoiceAsync();
         _drawer.SoundSettingChanged += OnSoundSettingChanged;
         _drawer.ChatAugmentCycleRequested += (_, _) => CycleChatAugment();
         _drawer.ChatAugmentSendRequested += (_, _) => _ = SendChatAugmentsAsync();

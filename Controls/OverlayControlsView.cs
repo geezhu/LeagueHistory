@@ -1,5 +1,6 @@
 using League.Models;
 using League.Services;
+using League.UIHelpers;
 
 namespace League.Controls;
 
@@ -30,15 +31,8 @@ public sealed class OverlayControlsView : UserControl
     private readonly Button _enemySoundBtn = CreateButton("敌方保命音", 88);
     private readonly Button _allySoundBtn = CreateButton("我方保命音", 88);
     private readonly Button _summonerSoundBtn = CreateButton("召唤师提示音", 98);
-    private readonly FlowLayoutPanel _list = new()
-    {
-        Dock = DockStyle.Fill,
-        FlowDirection = FlowDirection.TopDown,
-        WrapContents = false,
-        AutoScroll = true,
-        BackColor = Surface,
-        Padding = new Padding(8, 6, 8, 6),
-    };
+    private readonly DarkScrollContainer _scroll = new() { Dock = DockStyle.Fill, BackColor = Surface };
+    private FlowLayoutPanel _list => _scroll.Content;
 
     private ControlSettings _soundSettings = ControlSettings.Default;
     private bool _respawnSound = true;
@@ -79,7 +73,7 @@ public sealed class OverlayControlsView : UserControl
         _toolbar.Controls.Add(sendEnemyHard);
         _toolbar.Controls.Add(sendAllyControls);
 
-        Controls.Add(_list);
+        Controls.Add(_scroll);
         Controls.Add(_toolbar);
     }
 
@@ -113,6 +107,7 @@ public sealed class OverlayControlsView : UserControl
     private void RenderList(OverlaySharedSnapshot snapshot)
     {
         var seats = GameBarBridge.Slots(snapshot.Roster);
+        using var redraw = new RedrawSuspension(_list);
         _list.SuspendLayout();
         try
         {

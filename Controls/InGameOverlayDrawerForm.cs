@@ -9,11 +9,12 @@ namespace League.Controls;
 public sealed class InGameOverlayDrawerForm : Form
 {
     public const int DrawerWidth = 314;
-    public const int DrawerHeight = 366;
+    public const int DrawerHeight = 338;
 
     private const int WsExToolWindow = 0x00000080;
     private const int WsExNoActivate = 0x08000000;
     private const int WmMouseActivate = 0x0021;
+    private const int MaActivate = 1;
     private const int MaNoActivate = 3;
 
     private static readonly Color Surface = Color.FromArgb(8, 29, 40);
@@ -67,16 +68,18 @@ public sealed class InGameOverlayDrawerForm : Form
     private readonly Button[] _scopeButtons = new Button[3];
     private readonly Button _waveStripButton = CreateActionButton("兵线", HeaderSurface, MutedText, 42);
     private readonly Button _fullPanelButton = CreateActionButton("⤢ 展开", HeaderSurface, AccentText, 54);
-    private readonly Button _voiceButton = CreateActionButton("语音识别", CardSurface, PrimaryText, 74);
-    private readonly Button _voiceSendButton = CreateActionButton("发语音", AccentColors.Fill, Color.White, 56);
-    private readonly Label _voicePreview = new()
+    private readonly Button _voiceButton = CreateActionButton("语音", CardSurface, PrimaryText, 58);
+    private readonly TextBox _customInputBox = new()
     {
         Dock = DockStyle.Fill,
-        TextAlign = ContentAlignment.MiddleLeft,
-        ForeColor = MutedText,
-        AutoEllipsis = true,
-        Padding = new Padding(4, 0, 4, 0),
+        BackColor = Color.FromArgb(16, 46, 60),
+        ForeColor = PrimaryText,
+        BorderStyle = BorderStyle.FixedSingle,
+        PlaceholderText = "输入或语音识别，回车发送…",
     };
+    private readonly Button _customInputSendButton = CreateActionButton("发送", AccentColors.Fill, Color.White, 48);
+    private bool _allowActivation;
+    private string _lastAppliedVoiceText = string.Empty;
     private readonly Button _soundCannonButton = CreateActionButton("炮车音:关", CardSurface, MutedText, 68);
     private readonly Button _soundEnemyButton = CreateActionButton("敌保命", CardSurface, AccentText, 52);
     private readonly Button _soundAllyButton = CreateActionButton("我保命", CardSurface, MutedText, 52);
@@ -177,7 +180,9 @@ public sealed class InGameOverlayDrawerForm : Form
 
     public event EventHandler? VoiceToggleRequested;
 
-    public event EventHandler? VoiceSendRequested;
+    public event Action<bool>? CustomInputFocusChanged;
+
+    public event Action<string>? CustomInputSendRequested;
 
     public event Action<ControlSettings, bool>? SoundSettingChanged;
 
@@ -203,11 +208,20 @@ public sealed class InGameOverlayDrawerForm : Form
     {
         if (m.Msg == WmMouseActivate)
         {
-            m.Result = new IntPtr(MaNoActivate);
+            m.Result = new IntPtr(_allowActivation ? MaActivate : MaNoActivate);
             return;
         }
 
         base.WndProc(ref m);
+    }
+
+    public void SetTemporaryActivation(bool allow)
+    {
+        _allowActivation = allow;
+        if (!allow && _customInputBox.Focused)
+        {
+            ActiveControl = null;
+        }
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -282,17 +296,25 @@ public sealed class InGameOverlayDrawerForm : Form
         _voiceButton.Text = voice.Phase switch
         {
             OverlayVoicePhase.Preparing => "准备…",
-            OverlayVoicePhase.Listening => "停止录音",
-            OverlayVoicePhase.Recognizing => "识别中…",
-            OverlayVoicePhase.Ready => "重新录音",
-            _ => "语音识别",
+            OverlayVoicePhase.Listening => "停止",
+            OverlayVoicePhase.Recognizing => "识别…",
+            _ => "语音",
         };
+        _voiceButton.ForeColor = voice.Phase == OverlayVoicePhase.Listening ? GoldText : PrimaryText;
         _voiceButton.Enabled = voice.Phase != OverlayVoicePhase.Recognizing;
-        _voiceSendButton.Visible = voice.CanSend;
-        _voicePreview.ForeColor = voice.CanSend ? AccentText : MutedText;
-        _voicePreview.Text = !string.IsNullOrEmpty(voice.Text)
-            ? voice.Text
-            : (!string.IsNullOrEmpty(voice.Status) ? voice.Status : "离线中文语音，识别后点发语音");
+        if (voice.CanSend && !string.IsNullOrEmpty(voice.Text))
+        {
+            if (!string.Equals(_lastAppliedVoiceText, voice.Text, StringComparison.Ordinal))
+            {
+                _lastAppliedVoiceText = voice.Text;
+                _customInputBox.Text = voice.Text;
+                _customInputBox.SelectionStart = _customInputBox.Text.Length;
+            }
+        }
+        else if (string.IsNullOrEmpty(voice.Text))
+        {
+            _lastAppliedVoiceText = string.Empty;
+        }
 
         _soundCannonButton.Text = soundSettings.CannonSound switch
         {
@@ -389,6 +411,12 @@ public sealed class InGameOverlayDrawerForm : Form
     private void SelectTab(int index)
     {
         _activeTab = Math.Clamp(index, 0, _tabPages.Length - 1);
+        if (_activeTab != 3 && _allowActivation)
+        {
+            SetTemporaryActivation(false);
+            CustomInputFocusChanged?.Invoke(false);
+        }
+
         for (int i = 0; i < _tabPages.Length; i++)
         {
             bool active = i == _activeTab;
@@ -493,35 +521,173 @@ public sealed class InGameOverlayDrawerForm : Form
     private Panel CreateChatTab()
     {
         var page = new Panel { BackColor = Surface };
-        var voiceBar = CreateVoiceBar();
         var scopeBar = CreateChatScopeBar();
-        var grid = CreateChatActionGrid();
-        page.Controls.Add(grid);
+        var groups = CreateChatActionGroups();
+        var customInputBar = CreateCustomInputBar();
+        page.Controls.Add(groups);
         page.Controls.Add(scopeBar);
-        page.Controls.Add(voiceBar);
+        page.Controls.Add(customInputBar);
         page.Controls.Add(_chatStatus);
         SelectChatScope(_chatScope);
         return page;
     }
 
-    private Panel CreateVoiceBar()
+    private Panel CreateCustomInputBar()
     {
         var bar = new Panel
         {
-            Dock = DockStyle.Top,
+            Dock = DockStyle.Bottom,
             Height = 30,
             BackColor = HeaderSurface,
             Padding = new Padding(8, 3, 8, 3),
         };
         _voiceButton.Dock = DockStyle.Left;
+        _voiceButton.Height = 23;
         _voiceButton.Click += (_, _) => VoiceToggleRequested?.Invoke(this, EventArgs.Empty);
-        _voiceSendButton.Dock = DockStyle.Right;
-        _voiceSendButton.Visible = false;
-        _voiceSendButton.Click += (_, _) => VoiceSendRequested?.Invoke(this, EventArgs.Empty);
-        bar.Controls.Add(_voicePreview);
+        _customInputBox.MouseDown += (_, _) => ActivateCustomInput();
+        _customInputBox.Enter += (_, _) => CustomInputFocusChanged?.Invoke(true);
+        _customInputBox.Leave += (_, _) => CustomInputFocusChanged?.Invoke(false);
+        _customInputBox.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                SubmitCustomInput();
+            }
+            else if (e.KeyCode == Keys.Escape)
+            {
+                e.SuppressKeyPress = true;
+                CancelCustomInput();
+            }
+        };
+        _customInputSendButton.Dock = DockStyle.Right;
+        _customInputSendButton.Height = 23;
+        _customInputSendButton.Click += (_, _) => SubmitCustomInput();
+
+        var inputWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6, 0, 6, 0) };
+        inputWrap.Controls.Add(_customInputBox);
+        bar.Controls.Add(inputWrap);
         bar.Controls.Add(_voiceButton);
-        bar.Controls.Add(_voiceSendButton);
+        bar.Controls.Add(_customInputSendButton);
         return bar;
+    }
+
+    private void ActivateCustomInput()
+    {
+        _allowActivation = true;
+        CustomInputFocusChanged?.Invoke(true);
+        if (!_customInputBox.Focused)
+        {
+            _customInputBox.Focus();
+        }
+    }
+
+    private void SubmitCustomInput()
+    {
+        string text = _customInputBox.Text.Trim();
+        SetTemporaryActivation(false);
+        CustomInputFocusChanged?.Invoke(false);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        _customInputBox.Clear();
+        CustomInputSendRequested?.Invoke(text);
+    }
+
+    private void CancelCustomInput()
+    {
+        SetTemporaryActivation(false);
+        CustomInputFocusChanged?.Invoke(false);
+    }
+
+    private FlowLayoutPanel CreateChatActionGroups()
+    {
+        var host = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            BackColor = Surface,
+            Padding = new Padding(10, 2, 10, 2),
+        };
+        AddChatGroup(
+            host,
+            "对局信息",
+            [
+                ("战绩", InGameQuickChatKind.Record),
+                ("梯队", InGameQuickChatKind.Tier),
+                ("开黑", InGameQuickChatKind.Party),
+                ("熟练度", InGameQuickChatKind.Mastery),
+            ]
+        );
+        AddChatGroup(
+            host,
+            "团战控制",
+            [
+                ("硬控", InGameQuickChatKind.HardControls),
+                ("全控", InGameQuickChatKind.Controls),
+                ("阵容", InGameQuickChatKind.Composition),
+                ("连死", InGameQuickChatKind.DeathStreak),
+            ]
+        );
+        AddChatGroup(
+            host,
+            "节奏强化",
+            [
+                ("炮车", InGameQuickChatKind.WaveSpawn),
+                ("复活", InGameQuickChatKind.WaveDeaths),
+                ("闪现", InGameQuickChatKind.Summoners),
+                ("海克斯", InGameQuickChatKind.Augments),
+            ]
+        );
+        return host;
+    }
+
+    private void AddChatGroup(FlowLayoutPanel host, string groupTitle, (string Label, InGameQuickChatKind Kind)[] items)
+    {
+        host.Controls.Add(
+            new Label
+            {
+                Width = DrawerWidth - 24,
+                Height = 17,
+                Text = groupTitle,
+                ForeColor = MutedText,
+                Margin = new Padding(0, 4, 0, 2),
+            }
+        );
+
+        var row = new TableLayoutPanel
+        {
+            Width = DrawerWidth - 24,
+            Height = 28,
+            ColumnCount = items.Length,
+            RowCount = 1,
+            BackColor = Surface,
+            Margin = Padding.Empty,
+        };
+        for (int i = 0; i < items.Length; i++)
+        {
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / items.Length));
+            var kind = items[i].Kind;
+            var btn = new Button
+            {
+                Dock = DockStyle.Fill,
+                Text = items[i].Label,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(18, 50, 64),
+                ForeColor = PrimaryText,
+                Cursor = Cursors.Hand,
+                Margin = new Padding(i == 0 ? 0 : 3, 0, 0, 0),
+                TabStop = false,
+            };
+            btn.FlatAppearance.BorderSize = 0;
+            btn.Click += (_, _) => QuickChatRequested?.Invoke(kind, _chatScope);
+            row.Controls.Add(btn, i, 0);
+        }
+
+        host.Controls.Add(row);
     }
 
     private FlowLayoutPanel CreateSoundBar()
@@ -609,6 +775,12 @@ public sealed class InGameOverlayDrawerForm : Form
             _scopeButtons[i] = button;
             bar.Controls.Add(button);
         }
+
+        var customButton = CreateActionButton("自定义", Color.FromArgb(18, 50, 64), AccentText, 58);
+        customButton.Height = 23;
+        customButton.Margin = new Padding(6, 0, 0, 0);
+        customButton.Click += (_, _) => QuickChatRequested?.Invoke(InGameQuickChatKind.Custom, _chatScope);
+        bar.Controls.Add(customButton);
 
         return bar;
     }
@@ -877,8 +1049,7 @@ public sealed class InGameOverlayDrawerForm : Form
             Cursor = Cursors.Hand,
             Margin = new Padding(0, 0, 6, 0),
         };
-        button.FlatAppearance.BorderSize = 1;
-        button.FlatAppearance.BorderColor = BorderColor;
+        button.FlatAppearance.BorderSize = 0;
         return button;
     }
 

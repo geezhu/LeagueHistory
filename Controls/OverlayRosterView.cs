@@ -5,43 +5,40 @@ namespace League.Controls;
 
 /// <summary>
 /// Compact single-column 10-player roster list (我方 5 + 对方 5) for the left master pane
-/// of <see cref="InGameFullPanelForm"/>. Clicking any player immediately updates the right detail pane.
+/// of <see cref="InGameFullPanelForm"/>. Empty seats are hidden, and real summoner spell icons are rendered.
 /// </summary>
 public sealed class OverlayRosterView : UserControl
 {
     private static readonly Color Surface = Color.FromArgb(8, 29, 40);
     private static readonly Color CardSurface = Color.FromArgb(14, 42, 54);
-    private static readonly Color SelectedSurface = Color.FromArgb(24, 68, 86);
+    private static readonly Color SelectedSurface = Color.FromArgb(24, 72, 92);
     private static readonly Color MarkedSurface = Color.FromArgb(46, 40, 20);
-    private static readonly Color BorderColor = Color.FromArgb(52, 98, 114);
-    private static readonly Color PrimaryText = Color.FromArgb(232, 240, 244);
-    private static readonly Color MutedText = Color.FromArgb(156, 182, 192);
+    private static readonly Color StripeIdle = Color.FromArgb(36, 76, 92);
+    private static readonly Color PrimaryText = Color.FromArgb(236, 244, 248);
+    private static readonly Color MutedText = Color.FromArgb(146, 174, 186);
     private static readonly Color GoldText = Color.FromArgb(245, 214, 122);
-    private static readonly Color AllyAccent = Color.FromArgb(72, 198, 206);
+    private static readonly Color AllyAccent = Color.FromArgb(72, 208, 216);
     private static readonly Color EnemyAccent = Color.FromArgb(243, 179, 126);
     private static readonly Color DangerText = Color.FromArgb(255, 138, 122);
 
-    private readonly Label _allyHeader = CreateTeamHeader("我方", AllyAccent);
-    private readonly Label _enemyHeader = CreateTeamHeader("对方", EnemyAccent);
+    private readonly Font _nameFont = new("Microsoft YaHei UI", 9f, FontStyle.Bold);
+    private readonly Font _subFont = new("Microsoft YaHei UI", 8f);
+    private readonly Font _headerFont = new("Microsoft YaHei UI", 8.5f, FontStyle.Bold);
+    private readonly Font _spellFont = new("Microsoft YaHei UI", 8f, FontStyle.Bold);
+    private readonly Dictionary<string, Image> _spellIconCache = new(StringComparer.Ordinal);
+    private readonly Label _allyHeader;
+    private readonly Label _enemyHeader;
     private readonly Label _respawnBanner = new()
     {
         Dock = DockStyle.Top,
-        Height = 20,
+        Height = 22,
         ForeColor = DangerText,
-        BackColor = Surface,
-        Padding = new Padding(6, 2, 6, 0),
+        BackColor = Color.FromArgb(28, 20, 26),
+        Padding = new Padding(8, 3, 8, 2),
         AutoEllipsis = true,
         Visible = false,
     };
-    private readonly FlowLayoutPanel _list = new()
-    {
-        Dock = DockStyle.Fill,
-        FlowDirection = FlowDirection.TopDown,
-        WrapContents = false,
-        AutoScroll = true,
-        BackColor = Surface,
-        Padding = new Padding(4, 2, 4, 4),
-    };
+    private readonly DarkScrollContainer _scroll = new() { Dock = DockStyle.Fill, BackColor = Surface };
     private readonly CardSlot[] _slots = new CardSlot[10];
     private readonly ToolTip _tips = new() { ShowAlways = true };
     private readonly Func<int, string> _championName;
@@ -55,21 +52,25 @@ public sealed class OverlayRosterView : UserControl
         ForeColor = PrimaryText;
         DoubleBuffered = true;
 
-        _list.Controls.Add(_allyHeader);
+        _allyHeader = CreateTeamHeader("我方", AllyAccent);
+        _enemyHeader = CreateTeamHeader("对方", EnemyAccent);
+        _scroll.Content.Padding = new Padding(6, 4, 4, 6);
+
+        _scroll.Content.Controls.Add(_allyHeader);
         for (int i = 0; i < 5; i++)
         {
             _slots[i] = CreateCardSlot(i);
-            _list.Controls.Add(_slots[i].Root);
+            _scroll.Content.Controls.Add(_slots[i].Root);
         }
 
-        _list.Controls.Add(_enemyHeader);
+        _scroll.Content.Controls.Add(_enemyHeader);
         for (int i = 5; i < 10; i++)
         {
             _slots[i] = CreateCardSlot(i);
-            _list.Controls.Add(_slots[i].Root);
+            _scroll.Content.Controls.Add(_slots[i].Root);
         }
 
-        Controls.Add(_list);
+        Controls.Add(_scroll);
         Controls.Add(_respawnBanner);
     }
 
@@ -88,10 +89,10 @@ public sealed class OverlayRosterView : UserControl
 
         _selectedSlot = selectedSlot;
         var seats = GameBarBridge.Slots(snapshot.Roster);
-        UpdateTeamHeaders(snapshot);
+        UpdateTeamHeaders(snapshot, seats);
         UpdateRespawnBanner(snapshot, seats);
 
-        _list.SuspendLayout();
+        _scroll.Content.SuspendLayout();
         try
         {
             for (int i = 0; i < 10; i++)
@@ -101,12 +102,15 @@ public sealed class OverlayRosterView : UserControl
         }
         finally
         {
-            _list.ResumeLayout();
+            _scroll.Content.ResumeLayout();
         }
     }
 
-    private void UpdateTeamHeaders(OverlaySharedSnapshot snapshot)
+    private void UpdateTeamHeaders(OverlaySharedSnapshot snapshot, LoadingPlayer?[] seats)
     {
+        bool hasEnemies = seats.Skip(5).Any(p => p != null);
+        _enemyHeader.Visible = hasEnemies;
+
         var insight = snapshot.LiveState?.Insight;
         if (insight == null)
         {
@@ -156,41 +160,46 @@ public sealed class OverlayRosterView : UserControl
     )
     {
         slot.Player = player;
-        bool selected = index == _selectedSlot;
-        bool marked = snapshot.RespawnMarkedSlots.Contains(index);
         if (player == null)
         {
-            slot.Root.BackColor = CardSurface;
-            slot.PartyStripe.BackColor = BorderColor;
-            slot.Icon.Image = null;
-            slot.Headline.Text = "空缺位置";
-            slot.Subline.Text = string.Empty;
-            SetSummonerButtons(slot, null, false, gameTime);
+            slot.Root.Visible = false;
             return;
         }
 
+        slot.Root.Visible = true;
+        bool selected = index == _selectedSlot;
+        bool marked = snapshot.RespawnMarkedSlots.Contains(index);
         slot.Root.BackColor =
             selected ? SelectedSurface
             : marked ? MarkedSurface
             : CardSurface;
-        slot.Icon.Image = snapshot.Icons.GetValueOrDefault(player.ChampionId);
+
+        var nextIcon = snapshot.Icons.GetValueOrDefault(player.ChampionId);
+        if (!ReferenceEquals(slot.Icon.Image, nextIcon))
+        {
+            slot.Icon.Image = nextIcon;
+        }
 
         var party = snapshot.Parties.GetValueOrDefault(player.Key);
-        slot.PartyStripe.BackColor = party != null ? Color.FromArgb((int)(0xFF000000 | party.Color)) : BorderColor;
+        slot.PartyStripe.BackColor =
+            selected ? AllyAccent
+            : party != null ? Color.FromArgb((int)(0xFF000000 | party.Color))
+            : StripeIdle;
 
         var tier = snapshot.Ranks.GetValueOrDefault(player.Key);
         string champ = _championName(player.ChampionId);
-        string tierTag = tier != null && !string.IsNullOrWhiteSpace(tier.Tier) ? $" {tier.Tier}" : string.Empty;
-        string markTag = marked ? "★" : string.Empty;
-        string partyTag = party != null ? $"[{party.Size}排]" : string.Empty;
-        slot.Headline.Text = $"{markTag}{champ}{tierTag} {partyTag}".Trim();
+        string tierTag = tier != null && !string.IsNullOrWhiteSpace(tier.Tier) ? $"  {tier.Tier}" : string.Empty;
+        string markTag = marked ? "★ " : string.Empty;
+        string partyTag = party != null ? $" [{party.Size}排]" : string.Empty;
+        slot.Headline.Text = $"{markTag}{champ}{tierTag}{partyTag}";
         slot.Headline.ForeColor = player.Self ? GoldText : PrimaryText;
 
         slot.Subline.Text = BuildCompactSubline(player, snapshot);
         slot.Subline.ForeColor = party != null ? Color.FromArgb((int)(0xFF000000 | party.Color)) : MutedText;
 
         var summoners = snapshot.LiveState?.Summoners.GetValueOrDefault(player.Key);
-        SetSummonerButtons(slot, summoners, index < 5, gameTime);
+        var spellIcons = snapshot.LiveState?.SummonerIcons;
+        SetSummonerButtons(slot, summoners, spellIcons, index < 5, gameTime);
     }
 
     private static string BuildCompactSubline(LoadingPlayer player, OverlaySharedSnapshot snapshot)
@@ -216,7 +225,13 @@ public sealed class OverlayRosterView : UserControl
         return string.Join(" · ", parts);
     }
 
-    private void SetSummonerButtons(CardSlot slot, PlayerSummoner[]? summoners, bool isAlly, double gameTime)
+    private void SetSummonerButtons(
+        CardSlot slot,
+        PlayerSummoner[]? summoners,
+        IReadOnlyDictionary<string, string>? iconMap,
+        bool isAlly,
+        double gameTime
+    )
     {
         for (int s = 0; s < 2; s++)
         {
@@ -230,17 +245,26 @@ public sealed class OverlayRosterView : UserControl
 
             btn.Visible = true;
             btn.Enabled = isAlly;
-            string shortName = ShortSpellName(spell.Spell.Name);
+            Image? icon =
+                iconMap != null && iconMap.TryGetValue(spell.Spell.Id, out string? b64)
+                    ? DecodeSpellIcon(spell.Spell.Id, b64)
+                    : null;
+            if (!ReferenceEquals(btn.BackgroundImage, icon))
+            {
+                btn.BackgroundImage = icon;
+                btn.BackgroundImageLayout = ImageLayout.Zoom;
+            }
+
             if (isAlly && spell.ReadyAt is double readyAt && readyAt > gameTime + 0.5)
             {
                 btn.Text = $"{Math.Ceiling(readyAt - gameTime):0}";
-                btn.BackColor = Color.FromArgb(148, 86, 16);
+                btn.BackColor = Color.FromArgb(180, 120, 48, 8);
                 btn.ForeColor = Color.White;
             }
             else
             {
-                btn.Text = shortName;
-                btn.BackColor = Color.FromArgb(20, 56, 70);
+                btn.Text = icon != null ? string.Empty : ShortSpellName(spell.Spell.Name);
+                btn.BackColor = Color.FromArgb(18, 48, 62);
                 btn.ForeColor = isAlly ? AllyAccent : MutedText;
             }
 
@@ -251,6 +275,32 @@ public sealed class OverlayRosterView : UserControl
         }
     }
 
+    private Image? DecodeSpellIcon(string id, string base64)
+    {
+        if (string.IsNullOrWhiteSpace(base64))
+        {
+            return null;
+        }
+
+        if (_spellIconCache.TryGetValue(id, out var cached))
+        {
+            return cached;
+        }
+
+        try
+        {
+            using var ms = new MemoryStream(Convert.FromBase64String(base64));
+            using var tmp = Image.FromStream(ms);
+            var copy = new Bitmap(tmp);
+            _spellIconCache[id] = copy;
+            return copy;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private static string ShortSpellName(string name) =>
         string.IsNullOrWhiteSpace(name) ? "技" : (name.Length > 1 ? name[..1] : name);
 
@@ -258,36 +308,52 @@ public sealed class OverlayRosterView : UserControl
     {
         var root = new Panel
         {
-            Width = 246,
-            Height = 38,
+            Width = 244,
+            Height = 42,
             BackColor = CardSurface,
-            Margin = new Padding(0, 1, 0, 2),
-            Padding = new Padding(0, 2, 3, 2),
+            Margin = new Padding(0, 1, 0, 3),
+            Padding = new Padding(0, 3, 4, 3),
             Cursor = Cursors.Hand,
+            Visible = false,
         };
         var stripe = new Panel
         {
             Dock = DockStyle.Left,
             Width = 3,
-            BackColor = BorderColor,
+            BackColor = StripeIdle,
         };
         var icon = new PictureBox
         {
             Dock = DockStyle.Left,
-            Width = 32,
+            Width = 34,
             SizeMode = PictureBoxSizeMode.Zoom,
-            Margin = new Padding(2),
+            Margin = new Padding(3, 1, 2, 1),
             Cursor = Cursors.Hand,
         };
         var spellHost = CreateSpellHost(index, out var spells);
         var textPanel = new Panel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(4, 0, 2, 0),
+            Padding = new Padding(6, 0, 2, 0),
             Cursor = Cursors.Hand,
         };
-        var headline = CreateCardLabel(18, PrimaryText, DockStyle.Top);
-        var subline = CreateCardLabel(16, MutedText, DockStyle.Fill);
+        var headline = new Label
+        {
+            Dock = DockStyle.Top,
+            Height = 19,
+            Font = _nameFont,
+            ForeColor = PrimaryText,
+            AutoEllipsis = true,
+            Cursor = Cursors.Hand,
+        };
+        var subline = new Label
+        {
+            Dock = DockStyle.Fill,
+            Font = _subFont,
+            ForeColor = MutedText,
+            AutoEllipsis = true,
+            Cursor = Cursors.Hand,
+        };
         textPanel.Controls.Add(subline);
         textPanel.Controls.Add(headline);
 
@@ -317,7 +383,7 @@ public sealed class OverlayRosterView : UserControl
         var spellHost = new FlowLayoutPanel
         {
             Dock = DockStyle.Right,
-            Width = 52,
+            Width = 56,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
             BackColor = Color.Transparent,
@@ -329,17 +395,16 @@ public sealed class OverlayRosterView : UserControl
             int spellSlot = s;
             var btn = new Button
             {
-                Width = 24,
-                Height = 24,
+                Width = 26,
+                Height = 26,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Microsoft YaHei UI", 7f),
+                Font = _spellFont,
                 Cursor = Cursors.Hand,
                 Margin = new Padding(1, 0, 1, 0),
                 Visible = false,
                 TabStop = false,
             };
-            btn.FlatAppearance.BorderColor = BorderColor;
-            btn.FlatAppearance.BorderSize = 1;
+            btn.FlatAppearance.BorderSize = 0;
             btn.MouseUp += (_, e) => HandleSpellMouseUp(index, spellSlot, e.Button);
             spells[s] = btn;
             spellHost.Controls.Add(btn);
@@ -366,26 +431,17 @@ public sealed class OverlayRosterView : UserControl
         }
     }
 
-    private static Label CreateTeamHeader(string text, Color color) =>
+    private Label CreateTeamHeader(string text, Color color) =>
         new()
         {
-            Width = 246,
-            Height = 20,
+            Width = 244,
+            Height = 22,
             Text = text,
+            Font = _headerFont,
             ForeColor = color,
             TextAlign = ContentAlignment.MiddleLeft,
             AutoEllipsis = true,
-            Margin = new Padding(2, 4, 0, 1),
-        };
-
-    private static Label CreateCardLabel(int height, Color color, DockStyle dock) =>
-        new()
-        {
-            Dock = dock,
-            Height = height,
-            ForeColor = color,
-            AutoEllipsis = true,
-            Cursor = Cursors.Hand,
+            Margin = new Padding(2, 4, 0, 2),
         };
 
     protected override void Dispose(bool disposing)
@@ -393,6 +449,16 @@ public sealed class OverlayRosterView : UserControl
         if (disposing)
         {
             _tips.Dispose();
+            _nameFont.Dispose();
+            _subFont.Dispose();
+            _headerFont.Dispose();
+            _spellFont.Dispose();
+            foreach (var img in _spellIconCache.Values)
+            {
+                img.Dispose();
+            }
+
+            _spellIconCache.Clear();
         }
 
         base.Dispose(disposing);

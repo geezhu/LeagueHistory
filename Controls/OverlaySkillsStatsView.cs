@@ -1,6 +1,7 @@
 using System.Globalization;
 using League.Models;
 using League.Services;
+using League.UIHelpers;
 using Newtonsoft.Json.Linq;
 
 namespace League.Controls;
@@ -35,15 +36,8 @@ public sealed class OverlaySkillsStatsView : UserControl
         "移动速度",
     ];
 
-    private readonly FlowLayoutPanel _body = new()
-    {
-        Dock = DockStyle.Fill,
-        FlowDirection = FlowDirection.TopDown,
-        WrapContents = false,
-        AutoScroll = true,
-        BackColor = Surface,
-        Padding = new Padding(8, 6, 8, 8),
-    };
+    private readonly DarkScrollContainer _scroll = new() { Dock = DockStyle.Fill, BackColor = Surface };
+    private FlowLayoutPanel _body => _scroll.Content;
     private readonly ContextMenuStrip _augmentMenu = new();
     private readonly ToolTip _tips = new() { ShowAlways = true };
     private readonly Dictionary<string, int> _rankOverrides = new(StringComparer.OrdinalIgnoreCase);
@@ -54,6 +48,8 @@ public sealed class OverlaySkillsStatsView : UserControl
     private double? _hasteOverride;
     private bool _showMoreStats;
     private string _playerKey = string.Empty;
+    private string _renderedKey = string.Empty;
+    private bool _dirty;
 
     public OverlaySkillsStatsView()
     {
@@ -61,7 +57,7 @@ public sealed class OverlaySkillsStatsView : UserControl
         BackColor = Surface;
         ForeColor = PrimaryText;
         DoubleBuffered = true;
-        Controls.Add(_body);
+        Controls.Add(_scroll);
         BuildAugmentMenu();
     }
 
@@ -84,16 +80,46 @@ public sealed class OverlaySkillsStatsView : UserControl
             _playerKey = nextKey;
             _hasteOverride = null;
             _rankOverrides.Clear();
+            _renderedKey = string.Empty;
         }
 
         _snapshot = snapshot;
         _player = player;
         _gameTime = gameTime;
-        RenderAll();
+
+        string stateKey = BuildRenderKey();
+        if (string.Equals(stateKey, _renderedKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _dirty = true;
+        if (Visible)
+        {
+            RenderAll();
+        }
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (Visible && _dirty)
+        {
+            RenderAll();
+        }
+    }
+
+    private string BuildRenderKey()
+    {
+        string ranks = string.Join(",", _rankOverrides.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}={kv.Value}"));
+        return $"{_playerKey}|{_snapshot.Revision}|{_hasteOverride}|{_showMoreStats}|{ranks}";
     }
 
     private void RenderAll()
     {
+        _dirty = false;
+        _renderedKey = BuildRenderKey();
+        using var redraw = new RedrawSuspension(_body);
         _body.SuspendLayout();
         try
         {

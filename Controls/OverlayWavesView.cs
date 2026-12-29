@@ -1,6 +1,7 @@
 using System.Globalization;
 using League.Models;
 using League.Services;
+using League.UIHelpers;
 
 namespace League.Controls;
 
@@ -28,18 +29,12 @@ public sealed class OverlayWavesView : UserControl
         WrapContents = false,
     };
     private readonly Button _cannonSoundBtn = CreateButton("炮车提示音：关", 122);
-    private readonly FlowLayoutPanel _body = new()
-    {
-        Dock = DockStyle.Fill,
-        FlowDirection = FlowDirection.TopDown,
-        WrapContents = false,
-        AutoScroll = true,
-        BackColor = Surface,
-        Padding = new Padding(10, 6, 10, 6),
-    };
+    private readonly DarkScrollContainer _scroll = new() { Dock = DockStyle.Fill, BackColor = Surface };
+    private FlowLayoutPanel _body => _scroll.Content;
 
     private ControlSettings _soundSettings = ControlSettings.Default;
     private bool _respawnSound = true;
+    private string _renderedKey = string.Empty;
 
     public OverlayWavesView()
     {
@@ -68,7 +63,7 @@ public sealed class OverlayWavesView : UserControl
         _toolbar.Controls.Add(sendWaveBtn);
         _toolbar.Controls.Add(sendDeathBtn);
 
-        Controls.Add(_body);
+        Controls.Add(_scroll);
         Controls.Add(_toolbar);
     }
 
@@ -93,11 +88,19 @@ public sealed class OverlayWavesView : UserControl
         };
         _cannonSoundBtn.ForeColor = _soundSettings.CannonSound == CannonSoundModes.Off ? MutedText : GoldText;
 
+        string key = $"{snapshot.Revision}:{(int)Math.Floor(gameTime)}";
+        if (string.Equals(key, _renderedKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _renderedKey = key;
         RenderBody(snapshot.LiveState?.Waves, gameTime);
     }
 
     private void RenderBody(MinionWaveForecast? waves, double gameTime)
     {
+        using var redraw = new RedrawSuspension(_body);
         _body.SuspendLayout();
         try
         {

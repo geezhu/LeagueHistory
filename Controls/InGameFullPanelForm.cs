@@ -1,5 +1,6 @@
 using League.Models;
 using League.Services;
+using League.UIHelpers;
 
 namespace League.Controls;
 
@@ -52,8 +53,9 @@ public sealed class InGameFullPanelForm : Form
     private readonly OverlayCompositionView _compositionView;
     private readonly Panel _detailHost = new() { Dock = DockStyle.Fill, BackColor = Surface };
     private readonly ContextMenuStrip _soundMenu = new();
-    private readonly Button _voiceButton = CreateFooterButton("语音识别", 78, HeaderSurface, PrimaryText);
-    private readonly Button _sendVoiceButton = CreateFooterButton("发语音", 64, AccentColors.Fill, Color.White);
+    private readonly ContextMenuStrip _sendMenu = new();
+    private readonly Button _voiceButton = CreateFooterButton("🎙 语音", 74, Color.FromArgb(18, 52, 66), PrimaryText);
+    private readonly Button _sendVoiceButton = CreateFooterButton("发语音", 60, AccentColors.Fill, Color.White);
     private readonly Label _footerStatus = new()
     {
         Dock = DockStyle.Fill,
@@ -65,6 +67,9 @@ public sealed class InGameFullPanelForm : Form
     private readonly Font _uiFont;
 
     private ControlSettings _soundSettings = ControlSettings.Default;
+    private OverlaySharedSnapshot _lastSnapshot = OverlaySharedSnapshot.Empty;
+    private double _lastGameTime;
+    private int _lastSelectedSlot = -1;
     private bool _respawnSound = true;
     private int _activeTab;
     private bool _allowActivation;
@@ -183,6 +188,7 @@ public sealed class InGameFullPanelForm : Form
 
     public void SelectTab(int index)
     {
+        using var redraw = new RedrawSuspension(this);
         _activeTab = Math.Clamp(index, 0, _views.Length - 1);
         for (int i = 0; i < _views.Length; i++)
         {
@@ -190,6 +196,28 @@ public sealed class InGameFullPanelForm : Form
             _views[i].Visible = active;
             _navButtons[i].BackColor = active ? TabActiveSurface : HeaderSurface;
             _navButtons[i].ForeColor = active ? AccentText : MutedText;
+        }
+
+        RefreshActiveTab(_lastSnapshot, _lastGameTime, _lastSelectedSlot);
+    }
+
+    public void ApplyCountdowns(OverlaySharedSnapshot snapshot, double gameTime, int selectedSlot = -1)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _lastSnapshot = snapshot;
+        _lastGameTime = gameTime;
+        _lastSelectedSlot = selectedSlot;
+        if (_activeTab == 0)
+        {
+            _rosterView.ApplySnapshot(snapshot, gameTime, selectedSlot);
+        }
+        else if (_activeTab == 2)
+        {
+            _wavesView.ApplySnapshot(snapshot, gameTime);
         }
     }
 
@@ -206,17 +234,32 @@ public sealed class InGameFullPanelForm : Form
             return;
         }
 
+        _lastSnapshot = snapshot;
+        _lastGameTime = gameTime;
+        _lastSelectedSlot = selectedSlot;
         _soundSettings = snapshot.SoundSettings;
         _respawnSound = snapshot.RespawnSoundEnabled;
-        _title.Text = $"对局战术面板 · {snapshot.Status}";
+        string clock = InGameOverlayDrawerState.FormatClock(gameTime);
+        string mode =
+            snapshot.Roster != null ? OverlayChampionDetailService.ModeName(snapshot.Roster.Queue) : "等待对局";
+        _title.Text = $"对局战术面板  ·  {mode}  ·  {clock}";
         _navButtons[3].Visible = snapshot.Composition != null;
         if (_activeTab == 3 && snapshot.Composition == null)
         {
             SelectTab(0);
         }
 
-        _rosterView.ApplySnapshot(snapshot, gameTime, selectedSlot);
-        if (_activeTab == 1)
+        RefreshActiveTab(snapshot, gameTime, selectedSlot);
+        ApplyVoiceFooter(voice, status);
+    }
+
+    private void RefreshActiveTab(OverlaySharedSnapshot snapshot, double gameTime, int selectedSlot)
+    {
+        if (_activeTab == 0)
+        {
+            _rosterView.ApplySnapshot(snapshot, gameTime, selectedSlot);
+        }
+        else if (_activeTab == 1)
         {
             _controlsView.ApplySnapshot(snapshot);
         }
@@ -228,8 +271,6 @@ public sealed class InGameFullPanelForm : Form
         {
             _compositionView.ApplySnapshot(snapshot);
         }
-
-        ApplyVoiceFooter(voice, status);
     }
 
     private Panel BuildMasterDetailPage()
@@ -410,32 +451,9 @@ public sealed class InGameFullPanelForm : Form
             BackColor = HeaderSurface,
             Padding = new Padding(8, 4, 8, 4),
         };
-        var leftActions = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Left,
-            Width = 370,
-            WrapContents = false,
-            BackColor = HeaderSurface,
-        };
-        var sendOwnTier = CreateFooterButton("发我方梯队", 84, Surface, GoldText);
-        var sendEnemyTier = CreateFooterButton("发敌方梯队", 84, Surface, GoldText);
-        var sendRecord = CreateFooterButton("发战绩", 62, Surface, PrimaryText);
-        var sendParty = CreateFooterButton("发开黑", 62, Surface, PrimaryText);
-        var sendDeath = CreateFooterButton("发连死", 62, Surface, PrimaryText);
-        sendOwnTier.Click += (_, _) => QuickChatRequested?.Invoke(InGameQuickChatKind.Tier, InGameQuickChatScope.Own);
-        sendEnemyTier.Click += (_, _) =>
-            QuickChatRequested?.Invoke(InGameQuickChatKind.Tier, InGameQuickChatScope.Enemy);
-        sendRecord.Click += (_, _) =>
-            QuickChatRequested?.Invoke(InGameQuickChatKind.Record, InGameQuickChatScope.Enemy);
-        sendParty.Click += (_, _) => QuickChatRequested?.Invoke(InGameQuickChatKind.Party, InGameQuickChatScope.Enemy);
-        sendDeath.Click += (_, _) =>
-            QuickChatRequested?.Invoke(InGameQuickChatKind.DeathStreak, InGameQuickChatScope.Own);
-
-        leftActions.Controls.Add(sendOwnTier);
-        leftActions.Controls.Add(sendEnemyTier);
-        leftActions.Controls.Add(sendRecord);
-        leftActions.Controls.Add(sendParty);
-        leftActions.Controls.Add(sendDeath);
+        var sendBtn = CreateFooterButton("发送 ▾", 68, Color.FromArgb(18, 52, 66), GoldText);
+        sendBtn.Dock = DockStyle.Left;
+        sendBtn.Click += (_, _) => ShowSendMenu(sendBtn);
 
         _voiceButton.Dock = DockStyle.Right;
         _voiceButton.Click += (_, _) => VoiceToggleRequested?.Invoke(this, EventArgs.Empty);
@@ -444,10 +462,38 @@ public sealed class InGameFullPanelForm : Form
         _sendVoiceButton.Click += (_, _) => VoiceSendRequested?.Invoke(this, EventArgs.Empty);
 
         footer.Controls.Add(_footerStatus);
-        footer.Controls.Add(leftActions);
+        footer.Controls.Add(sendBtn);
         footer.Controls.Add(_voiceButton);
         footer.Controls.Add(_sendVoiceButton);
         return footer;
+    }
+
+    private void ShowSendMenu(Control anchor)
+    {
+        _sendMenu.Items.Clear();
+        AddSendItem("发我方梯队", InGameQuickChatKind.Tier, InGameQuickChatScope.Own);
+        AddSendItem("发敌方梯队", InGameQuickChatKind.Tier, InGameQuickChatScope.Enemy);
+        _sendMenu.Items.Add(new ToolStripSeparator());
+        AddSendItem("发敌方战绩", InGameQuickChatKind.Record, InGameQuickChatScope.Enemy);
+        AddSendItem("发我方战绩", InGameQuickChatKind.Record, InGameQuickChatScope.Own);
+        AddSendItem("发敌方开黑", InGameQuickChatKind.Party, InGameQuickChatScope.Enemy);
+        AddSendItem("发我方熟练度", InGameQuickChatKind.Mastery, InGameQuickChatScope.Own);
+        AddSendItem("发我方连死", InGameQuickChatKind.DeathStreak, InGameQuickChatScope.Own);
+        _sendMenu.Items.Add(new ToolStripSeparator());
+        AddSendItem("发敌方硬控", InGameQuickChatKind.HardControls, InGameQuickChatScope.Enemy);
+        AddSendItem("发敌方全控制", InGameQuickChatKind.Controls, InGameQuickChatScope.Enemy);
+        AddSendItem("发炮车兵线", InGameQuickChatKind.WaveSpawn, InGameQuickChatScope.Both);
+        AddSendItem("发复活时长", InGameQuickChatKind.WaveDeaths, InGameQuickChatScope.Both);
+        _sendMenu.Items.Add(new ToolStripSeparator());
+        AddSendItem("发自定义消息", InGameQuickChatKind.Custom, InGameQuickChatScope.Both);
+        _sendMenu.Show(anchor, new Point(0, -_sendMenu.PreferredSize.Height));
+    }
+
+    private void AddSendItem(string text, InGameQuickChatKind kind, InGameQuickChatScope scope)
+    {
+        var item = new ToolStripMenuItem(text);
+        item.Click += (_, _) => QuickChatRequested?.Invoke(kind, scope);
+        _sendMenu.Items.Add(item);
     }
 
     private void WireDrag(Control control)
@@ -529,8 +575,7 @@ public sealed class InGameFullPanelForm : Form
             Margin = new Padding(0, 0, 4, 0),
             TabStop = false,
         };
-        btn.FlatAppearance.BorderColor = BorderColor;
-        btn.FlatAppearance.BorderSize = 1;
+        btn.FlatAppearance.BorderSize = 0;
         return btn;
     }
 
@@ -539,6 +584,7 @@ public sealed class InGameFullPanelForm : Form
         if (disposing)
         {
             _soundMenu.Dispose();
+            _sendMenu.Dispose();
             _uiFont.Dispose();
         }
 

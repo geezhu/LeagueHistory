@@ -6,42 +6,39 @@ namespace League.Controls;
 
 /// <summary>
 /// Streamlined right-hand champion detail pane for <see cref="InGameFullPanelForm"/>:
-/// single compact hero header + 3 merged sub-tabs (出装与强化 / 技能与属性 / 战绩).
+/// clean hero header + dedicated tabs (出装与本局 / 海克斯 / 技能与属性 / 战绩) so builds
+/// are never buried under long augment lists.
 /// </summary>
 public sealed class OverlayChampionDetailView : UserControl
 {
     private static readonly Color Surface = Color.FromArgb(8, 29, 40);
-    private static readonly Color HeaderSurface = Color.FromArgb(14, 42, 54);
-    private static readonly Color TabActiveSurface = Color.FromArgb(20, 62, 78);
-    private static readonly Color BorderColor = Color.FromArgb(52, 98, 114);
-    private static readonly Color PrimaryText = Color.FromArgb(232, 240, 244);
-    private static readonly Color MutedText = Color.FromArgb(156, 182, 192);
+    private static readonly Color HeaderSurface = Color.FromArgb(12, 38, 50);
+    private static readonly Color PillIdle = Color.FromArgb(16, 46, 58);
+    private static readonly Color TabActiveSurface = Color.FromArgb(24, 72, 90);
+    private static readonly Color PrimaryText = Color.FromArgb(236, 244, 248);
+    private static readonly Color MutedText = Color.FromArgb(146, 174, 186);
     private static readonly Color GoldText = Color.FromArgb(245, 214, 122);
     private static readonly Color AccentText = Color.FromArgb(104, 232, 238);
 
+    private readonly Font _heroFont = new("Microsoft YaHei UI", 10f, FontStyle.Bold);
+    private readonly Font _tabFont = new("Microsoft YaHei UI", 8.8f, FontStyle.Bold);
     private readonly Func<int, string> _championName;
-    private readonly Label _heroHeader = new()
-    {
-        Dock = DockStyle.Fill,
-        ForeColor = PrimaryText,
-        TextAlign = ContentAlignment.MiddleLeft,
-        Padding = new Padding(8, 0, 4, 0),
-        AutoEllipsis = true,
-        Text = "点击左侧玩家查看英雄详情",
-    };
-    private readonly Button _markRespawnBtn = CreateBarButton("☆ 标记复活", 86, HeaderSurface, GoldText);
-    private readonly Button _sendHeroBtn = CreateBarButton("发此英雄", 68, HeaderSurface, AccentText);
-    private readonly Button[] _subTabButtons = new Button[3];
-    private readonly Control[] _subTabPages = new Control[3];
-    private readonly OverlayDetailSectionsView _buildsAndAugments = new(enableSearch: true);
+    private readonly Label _heroHeader;
+    private readonly Button _markRespawnBtn = CreatePillButton("☆ 标记复活", 84, GoldText);
+    private readonly Button _sendHeroBtn = CreatePillButton("发此英雄", 68, AccentText);
+    private readonly Button[] _subTabButtons = new Button[4];
+    private readonly Control[] _subTabPages = new Control[4];
+    private readonly OverlayDetailSectionsView _buildsView = new();
+    private readonly OverlayDetailSectionsView _augmentsView = new(enableSearch: true);
     private readonly Panel _skillsHost = new() { Dock = DockStyle.Fill, BackColor = Surface };
     private readonly OverlayDetailSectionsView _fallbackSkills = new();
-    private readonly OverlayDetailSectionsView _recordSections = new();
+    private readonly OverlayDetailSectionsView _recordView = new();
 
     private LoadingPlayer? _selectedPlayer;
     private JObject[] _liveSections = [];
     private JObject[] _buildSections = [];
-    private JObject[] _augmentSections = [];
+    private string _liveRevision = string.Empty;
+    private long _payloadVersion;
     private int _selectedSlot = -1;
     private int _activeSubTab;
 
@@ -53,12 +50,24 @@ public sealed class OverlayChampionDetailView : UserControl
         ForeColor = PrimaryText;
         DoubleBuffered = true;
 
-        _buildsAndAugments.SearchFocusChanged += active => SearchFocusChanged?.Invoke(active);
+        _heroHeader = new Label
+        {
+            Dock = DockStyle.Fill,
+            Font = _heroFont,
+            ForeColor = PrimaryText,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(8, 0, 4, 0),
+            AutoEllipsis = true,
+            Text = "点击左侧玩家查看英雄详情",
+        };
+
+        _augmentsView.SearchFocusChanged += active => SearchFocusChanged?.Invoke(active);
         _skillsHost.Controls.Add(_fallbackSkills);
 
-        _subTabPages[0] = _buildsAndAugments;
-        _subTabPages[1] = _skillsHost;
-        _subTabPages[2] = _recordSections;
+        _subTabPages[0] = _buildsView;
+        _subTabPages[1] = _augmentsView;
+        _subTabPages[2] = _skillsHost;
+        _subTabPages[3] = _recordView;
 
         var body = new Panel { Dock = DockStyle.Fill, BackColor = Surface };
         foreach (var page in _subTabPages)
@@ -95,7 +104,7 @@ public sealed class OverlayChampionDetailView : UserControl
         {
             bool active = i == _activeSubTab;
             _subTabPages[i].Visible = active;
-            _subTabButtons[i].BackColor = active ? TabActiveSurface : HeaderSurface;
+            _subTabButtons[i].BackColor = active ? TabActiveSurface : PillIdle;
             _subTabButtons[i].ForeColor = active ? AccentText : MutedText;
         }
     }
@@ -113,11 +122,13 @@ public sealed class OverlayChampionDetailView : UserControl
         if (_selectedPlayer is { ChampionId: > 0 } p)
         {
             string champ = _championName(p.ChampionId);
-            _heroHeader.Text = $"{champ} · {p.Name}";
+            _heroHeader.Text = $"{champ}  ·  {p.Name}";
+            _heroHeader.ForeColor = p.Self ? GoldText : PrimaryText;
         }
         else
         {
             _heroHeader.Text = "点击左侧玩家查看英雄详情";
+            _heroHeader.ForeColor = MutedText;
         }
 
         bool marked = _selectedSlot >= 0 && snapshot.RespawnMarkedSlots.Contains(_selectedSlot);
@@ -127,7 +138,8 @@ public sealed class OverlayChampionDetailView : UserControl
         _sendHeroBtn.Visible = _selectedPlayer != null;
 
         _liveSections = snapshot.LiveState?.Sections.OfType<JObject>().ToArray() ?? [];
-        RefreshBuildsAndAugments();
+        _liveRevision = snapshot.LiveState?.Revision ?? string.Empty;
+        RefreshBuilds();
     }
 
     public void ApplyDetailPayload(JObject? data)
@@ -137,35 +149,56 @@ public sealed class OverlayChampionDetailView : UserControl
             return;
         }
 
+        _payloadVersion++;
         if (data == null)
         {
             _buildSections = [];
-            _augmentSections = [];
-            RefreshBuildsAndAugments();
+            RefreshBuilds();
+            _augmentsView.SetSections([], "正在读取海克斯强化推荐…", $"aug:loading:{_payloadVersion}");
             return;
         }
 
         var all = (data["sections"] as JArray)?.OfType<JObject>().ToArray() ?? [];
-        _fallbackSkills.SetSections(all.Where(s => (string?)s["tab"] == "skills"), "正在加载技能数据…");
+        _fallbackSkills.SetSections(
+            all.Where(s => (string?)s["tab"] == "skills"),
+            "正在加载技能数据…",
+            $"sk:{_payloadVersion}"
+        );
         _buildSections = all.Where(s => (string?)s["tab"] == "builds").ToArray();
-        _augmentSections = all.Where(s => (string?)s["tab"] == "augments").ToArray();
-        RefreshBuildsAndAugments();
+        RefreshBuilds();
+
+        var augments = all.Where(s => (string?)s["tab"] == "augments").ToArray();
+        _subTabButtons[1].Visible = augments.Length > 0;
+        if (augments.Length == 0 && _activeSubTab == 1)
+        {
+            SelectSubTab(0);
+        }
+
+        _augmentsView.SetSections(
+            augments,
+            "海克斯大乱斗模式下显示强化推荐。",
+            $"aug:{_selectedSlot}:{_payloadVersion}"
+        );
 
         var records = all.Where(s => (string?)s["tab"] == OverlayRecordSections.Tab).ToArray();
-        _recordSections.SetSections(records, "暂无已缓存的该玩家战绩（隐藏身份或中途启动时不显示）。");
+        _recordView.SetSections(
+            records,
+            "暂无已缓存的该玩家战绩（隐藏身份或中途启动时不显示）。",
+            $"rec:{_selectedSlot}:{_payloadVersion}"
+        );
     }
 
-    private void RefreshBuildsAndAugments()
+    private void RefreshBuilds()
     {
-        var combined = new List<JObject>(_liveSections.Length + _augmentSections.Length + _buildSections.Length);
+        var combined = new List<JObject>(_liveSections.Length + _buildSections.Length);
         if (_selectedPlayer?.Self == true)
         {
             combined.AddRange(_liveSections);
         }
 
-        combined.AddRange(_augmentSections);
         combined.AddRange(_buildSections);
-        _buildsAndAugments.SetSections(combined, "正在加载推荐出装、符文与强化数据…");
+        string key = $"bd:{_selectedSlot}:{_selectedPlayer?.Self}:{_liveRevision}:{_payloadVersion}";
+        _buildsView.SetSections(combined, "正在加载本局建议与推荐出装…", key);
     }
 
     private Panel BuildHeroHeaderBar()
@@ -173,9 +206,9 @@ public sealed class OverlayChampionDetailView : UserControl
         var bar = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 30,
+            Height = 32,
             BackColor = HeaderSurface,
-            Padding = new Padding(2, 3, 6, 3),
+            Padding = new Padding(4, 4, 8, 4),
         };
         _markRespawnBtn.Dock = DockStyle.Right;
         _sendHeroBtn.Dock = DockStyle.Right;
@@ -204,27 +237,27 @@ public sealed class OverlayChampionDetailView : UserControl
         var bar = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 28,
-            BackColor = Color.FromArgb(12, 36, 48),
-            Padding = new Padding(6, 2, 6, 2),
+            Height = 30,
+            BackColor = HeaderSurface,
+            Padding = new Padding(8, 2, 8, 4),
             WrapContents = false,
         };
-        string[] labels = ["出装与强化", "技能与属性", "战绩"];
+        string[] labels = ["出装与本局", "海克斯", "技能与属性", "战绩"];
         for (int i = 0; i < labels.Length; i++)
         {
             int idx = i;
-            var btn = CreateBarButton(labels[i], 96, HeaderSurface, MutedText);
-            btn.Height = 23;
-            btn.FlatAppearance.BorderSize = 0;
+            var btn = CreatePillButton(labels[i], 88, MutedText);
+            btn.Font = _tabFont;
             btn.Click += (_, _) => SelectSubTab(idx);
             _subTabButtons[i] = btn;
             bar.Controls.Add(btn);
         }
 
+        _subTabButtons[1].Visible = false;
         return bar;
     }
 
-    private static Button CreateBarButton(string text, int width, Color back, Color fore)
+    private static Button CreatePillButton(string text, int width, Color fore)
     {
         var btn = new Button
         {
@@ -232,14 +265,24 @@ public sealed class OverlayChampionDetailView : UserControl
             Height = 24,
             Text = text,
             FlatStyle = FlatStyle.Flat,
-            BackColor = back,
+            BackColor = PillIdle,
             ForeColor = fore,
             Cursor = Cursors.Hand,
-            Margin = new Padding(0, 0, 4, 0),
+            Margin = new Padding(0, 0, 5, 0),
             TabStop = false,
         };
-        btn.FlatAppearance.BorderColor = BorderColor;
-        btn.FlatAppearance.BorderSize = 1;
+        btn.FlatAppearance.BorderSize = 0;
         return btn;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _heroFont.Dispose();
+            _tabFont.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 }

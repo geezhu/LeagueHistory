@@ -86,6 +86,8 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _drawer.SendTimersRequested += (_, _) => _ = SendTimersToChatAsync();
         _drawer.ClearTimersRequested += (_, _) => ClearSummonerTimers();
         _drawer.QuickChatRequested += (kind, scope) => _ = SendQuickChatAsync(kind, scope);
+        _drawer.CustomInputFocusChanged += OnDrawerInputFocusChanged;
+        _drawer.CustomInputSendRequested += text => _ = SendDrawerCustomInputAsync(text);
         _drawer.CloseRequested += (_, _) => CloseDrawer();
         InitializeVoiceAndWaveStrip();
         InitializeFullPanel();
@@ -143,6 +145,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
         }
 
         _drawerOpen = false;
+        _drawer.SetTemporaryActivation(false);
         if (_drawer.Visible)
         {
             _drawer.Hide();
@@ -200,7 +203,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
 
         if (_fullPanelOpen && _fullPanel is { Visible: true })
         {
-            PublishFullPanelState();
+            RefreshFullPanelCountdowns();
         }
     }
 
@@ -280,6 +283,12 @@ internal sealed partial class InGameOverlayManager : IDisposable
             return;
         }
 
+        if (kind == InGameQuickChatKind.Custom)
+        {
+            await SendCustomMessageToChatAsync();
+            return;
+        }
+
         if (_loadingOverlay == null)
         {
             UpdateChatStatus("未发送：对局数据服务未就绪。");
@@ -300,6 +309,88 @@ internal sealed partial class InGameOverlayManager : IDisposable
         }
 
         await SendChatLinesAsync(messages, label);
+    }
+
+    private async Task SendCustomMessageToChatAsync()
+    {
+        string raw = _owner.GetCustomSendContent();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            raw = _owner.GetAppConfig()?.CustomSendContent ?? string.Empty;
+        }
+
+        string[] lines = InGameQuickChatCatalog.SplitCustomLines(raw);
+        if (lines.Length == 0)
+        {
+            UpdateChatStatus("未发送：请先在设置页填写自定义消息内容。");
+            return;
+        }
+
+        await SendChatLinesAsync(lines, "自定义消息");
+    }
+
+    private void OnDrawerInputFocusChanged(bool active)
+    {
+        if (_disposed || _drawer.IsDisposed)
+        {
+            return;
+        }
+
+        _drawer.SetTemporaryActivation(active);
+        if (active)
+        {
+            if (_drawer.IsHandleCreated)
+            {
+                SetForegroundWindow(_drawer.Handle);
+            }
+        }
+        else
+        {
+            RestoreGameForeground();
+        }
+    }
+
+    private async Task SendDrawerCustomInputAsync(string text)
+    {
+        string[] lines = InGameQuickChatCatalog.SplitCustomLines(text);
+        if (lines.Length == 0)
+        {
+            return;
+        }
+
+        OnDrawerInputFocusChanged(false);
+        await WaitForGameForegroundAsync();
+        await SendChatLinesAsync(lines, "自定义消息");
+        if (!string.IsNullOrEmpty(_voice.Current.Text))
+        {
+            _voice.ClearRecognizedText("消息已提交发送。");
+        }
+    }
+
+    private static void RestoreGameForeground()
+    {
+        IntPtr gameWindow = GameWindowCapture.FindGameWindow();
+        if (gameWindow != IntPtr.Zero)
+        {
+            SetForegroundWindow(gameWindow);
+        }
+    }
+
+    private async Task WaitForGameForegroundAsync()
+    {
+        long deadline = Environment.TickCount64 + 400;
+        while (!_disposed && !GameInputService.GetGameForegroundState().IsGame && Environment.TickCount64 < deadline)
+        {
+            RestoreGameForeground();
+            try
+            {
+                await Task.Delay(25, _life.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
     }
 
     private void UpdateChatStatus(string status)

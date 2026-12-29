@@ -74,6 +74,7 @@ public sealed class InGameOverlayStateTests
     [InlineData(InGameQuickChatKind.DeathStreak, InGameQuickChatScope.Both, "deathStreak", new[] { "own", "enemy" })]
     [InlineData(InGameQuickChatKind.WaveSpawn, InGameQuickChatScope.Both, "waves", new[] { "spawn" })]
     [InlineData(InGameQuickChatKind.WaveDeaths, InGameQuickChatScope.Own, "waves", new[] { "deaths" })]
+    [InlineData(InGameQuickChatKind.Custom, InGameQuickChatScope.Both, "custom", new string[0])]
     public void QuickChatCatalog_Resolve_MapsKindAndScopeToOverlayRequest(
         InGameQuickChatKind kind,
         InGameQuickChatScope scope,
@@ -86,5 +87,24 @@ public sealed class InGameOverlayStateTests
         Assert.Equal(expectedKind, overlayKind);
         Assert.Equal(expectedTargets, targets);
         Assert.False(string.IsNullOrWhiteSpace(label));
+    }
+
+    [Fact]
+    public void QuickChatCatalog_SplitCustomLines_TrimsAndSkipsBlankLines()
+    {
+        string[] lines = InGameQuickChatCatalog.SplitCustomLines("  第一行 \r\n\r\n  第二行  \n ");
+
+        Assert.Equal(["第一行", "第二行"], lines);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  \r\n\t ")]
+    public void QuickChatCatalog_SplitCustomLines_BlankInput_ReturnsEmpty(string? input)
+    {
+        string[] lines = InGameQuickChatCatalog.SplitCustomLines(input);
+
+        Assert.Empty(lines);
     }
 }
