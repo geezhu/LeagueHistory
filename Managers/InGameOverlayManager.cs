@@ -86,6 +86,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _drawer.SendTimersRequested += (_, _) => _ = SendTimersToChatAsync();
         _drawer.ClearTimersRequested += (_, _) => ClearSummonerTimers();
         _drawer.QuickChatRequested += (kind, scope) => _ = SendQuickChatAsync(kind, scope);
+        _drawer.ChatDecomposeCycleRequested += (_, _) => CycleChatDecomposeMode();
         _drawer.CustomInputFocusChanged += OnDrawerInputFocusChanged;
         _drawer.CustomInputSendRequested += text => _ = SendDrawerCustomInputAsync(text);
         _drawer.CloseRequested += (_, _) => CloseDrawer();
@@ -112,6 +113,9 @@ internal sealed partial class InGameOverlayManager : IDisposable
     }
 
     private bool Enabled => _owner.GetAppConfig()?.EnableInGameOverlay ?? true;
+
+    private ChatDecomposeMode ChatDecomposeMode =>
+        ChatTextDecomposer.ParseMode(_owner.GetAppConfig()?.OverlayChatDecomposeMode);
 
     private double EstimatedGameTime =>
         _lastLiveSnapshot == null
@@ -241,7 +245,8 @@ internal sealed partial class InGameOverlayManager : IDisposable
             _voiceState,
             _loadingOverlay?.CurrentSoundSettings ?? ControlSettings.Default,
             _loadingOverlay?.RespawnSoundEnabled ?? true,
-            _chatAugments.Current
+            _chatAugments.Current,
+            ChatDecomposeMode
         );
     }
 
@@ -326,7 +331,30 @@ internal sealed partial class InGameOverlayManager : IDisposable
             return;
         }
 
-        await SendChatLinesAsync(lines, "自定义消息");
+        IReadOnlyList<string> prepared = ChatTextDecomposer.Shared.TransformLines(lines, ChatDecomposeMode);
+        if (await SendChatLinesAsync(prepared, "自定义消息"))
+        {
+            UpdateChatStatus("已发：" + string.Join(" / ", prepared));
+        }
+    }
+
+    private void CycleChatDecomposeMode()
+    {
+        ChatDecomposeMode next = ChatTextDecomposer.NextMode(ChatDecomposeMode);
+        var config = _owner.GetAppConfig();
+        if (config != null)
+        {
+            config.OverlayChatDecomposeMode = ChatTextDecomposer.FormatMode(next);
+            _owner.SaveAppConfig();
+        }
+
+        string note = next switch
+        {
+            ChatDecomposeMode.Alternate => "拆字已切换：轻度隔字（发送自定义/语音消息时随机拆字）",
+            ChatDecomposeMode.All => "拆字已切换：全部可拆字（发送自定义/语音消息时随机拆字）",
+            _ => "拆字已关闭（原样发送）",
+        };
+        UpdateChatStatus(note);
     }
 
     private void OnDrawerInputFocusChanged(bool active)
@@ -360,10 +388,15 @@ internal sealed partial class InGameOverlayManager : IDisposable
 
         OnDrawerInputFocusChanged(false);
         await WaitForGameForegroundAsync();
-        await SendChatLinesAsync(lines, "自定义消息");
-        if (!string.IsNullOrEmpty(_voice.Current.Text))
+        bool sent = await SendChatLinesAsync(lines, "自定义消息");
+        if (sent)
         {
-            _voice.ClearRecognizedText("消息已提交发送。");
+            if (!string.IsNullOrEmpty(_voice.Current.Text))
+            {
+                _voice.ClearRecognizedText("消息已提交发送。");
+            }
+
+            UpdateChatStatus("已发：" + string.Join(" / ", lines));
         }
     }
 
@@ -404,21 +437,27 @@ internal sealed partial class InGameOverlayManager : IDisposable
         PublishDrawerState();
     }
 
-    private async Task SendChatLinesAsync(IReadOnlyList<string> messages, string label)
+    private async Task<bool> SendChatLinesAsync(IReadOnlyList<string> messages, string label)
     {
         if (_disposed || _sendingChat || messages.Count == 0)
         {
-            return;
+            return false;
         }
 
         _sendingChat = true;
+        bool completed = false;
         UpdateChatStatus($"正在发送{label}到聊天…");
         try
         {
             await _owner.SendOverlayTiersAsync(
                 messages,
-                (_, status) =>
+                (stage, status) =>
                 {
+                    if (string.Equals(stage, "input-complete", StringComparison.Ordinal))
+                    {
+                        completed = true;
+                    }
+
                     if (!_disposed && !string.IsNullOrWhiteSpace(status))
                     {
                         UpdateChatStatus(status);
@@ -427,10 +466,12 @@ internal sealed partial class InGameOverlayManager : IDisposable
                 () => !_disposed && !_life.IsCancellationRequested,
                 _life.Token
             );
+            return completed;
         }
         catch (OperationCanceledException)
         {
             // Disposing.
+            return false;
         }
         catch (Exception ex)
         {
@@ -439,6 +480,8 @@ internal sealed partial class InGameOverlayManager : IDisposable
             {
                 UpdateChatStatus($"发送{label}失败，请确认游戏在前台。");
             }
+
+            return false;
         }
         finally
         {

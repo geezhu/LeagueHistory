@@ -1,0 +1,10 @@
+漢語拆字字典 (kfcd/chaizi)
+Source: https://github.com/kfcd/chaizi
+Copyright © 2015 開放詞典 (http://www.kaifangcidian.com)
+
+Licensed under Creative Commons Attribution 3.0 Unported (CC BY 3.0):
+https://creativecommons.org/licenses/by/3.0/
+
+Modifications:
+- Filtered chaizi-jt.txt to GB2312 characters using verified BMP CJK
+  ideograph/radical/stroke components into Assets/Chat/chaizi-safe.txt.

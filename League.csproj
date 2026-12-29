@@ -19,6 +19,7 @@
 	  <EmbeddedResource Include="Assets\WeGame\honor16.png" LogicalName="League.WeGame.honor16.png" />
 	  <EmbeddedResource Include="Assets\WeGame\team-*.png;Assets\WeGame\badge-*.png" LogicalName="League.WeGame.%(Filename)%(Extension)" />
 	  <EmbeddedResource Include="Assets\Scores\aram-mayhem-score.json" LogicalName="League.Scores.aram-mayhem-score.json" />
+	  <EmbeddedResource Include="Assets\Chat\chaizi-safe.txt" LogicalName="League.Chat.chaizi-safe.txt" />
 	  <EmbeddedResource Include="Assets\Ranked\*.png" />
 	  <EmbeddedResource Include="Scripts\ShutdownAfterLoL.ps1" LogicalName="League.ScheduledShutdown.ps1" />
 	  <EmbeddedResource Include="Assets\Maps\*.png" />

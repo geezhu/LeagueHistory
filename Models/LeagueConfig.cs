@@ -19,6 +19,7 @@ namespace League.Models
         public bool OverlaySummonerSound { get; set; } = true;
         public string OverlayCannonSound { get; set; } = "off";
         public bool OverlayRespawnMarkSound { get; set; } = true;
+        public string OverlayChatDecomposeMode { get; set; } = "off";
         public bool EnableLoadingOverlay { get; set; } = true;
         public string LoadingOverlayBackend { get; set; } = "Desktop";
 

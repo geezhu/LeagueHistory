@@ -68,18 +68,37 @@ public sealed class InGameOverlayDrawerForm : Form
     private readonly Button[] _scopeButtons = new Button[3];
     private readonly Button _waveStripButton = CreateActionButton("兵线", HeaderSurface, MutedText, 42);
     private readonly Button _fullPanelButton = CreateActionButton("⤢ 展开", HeaderSurface, AccentText, 54);
-    private readonly Button _voiceButton = CreateActionButton("语音", CardSurface, PrimaryText, 58);
+    private readonly Button _voiceButton = CreateActionButton("语音", CardSurface, PrimaryText, 46);
+    private readonly Button _decomposeButton = CreateActionButton("拆:关", CardSurface, MutedText, 48);
     private readonly TextBox _customInputBox = new()
     {
         Dock = DockStyle.Fill,
         BackColor = Color.FromArgb(16, 46, 60),
         ForeColor = PrimaryText,
         BorderStyle = BorderStyle.FixedSingle,
-        PlaceholderText = "输入或语音识别，回车发送…",
+        PlaceholderText = "输入或语音，回车发送…",
     };
-    private readonly Button _customInputSendButton = CreateActionButton("发送", AccentColors.Fill, Color.White, 48);
+    private readonly Button _customInputSendButton = CreateActionButton("发送", AccentColors.Fill, Color.White, 44);
     private bool _allowActivation;
     private string _lastAppliedVoiceText = string.Empty;
+    private ChatDecomposeMode _decomposeMode = ChatDecomposeMode.Off;
+    private string _preparedPreviewText = string.Empty;
+    private readonly Panel _decomposePreviewBar = new()
+    {
+        Dock = DockStyle.Bottom,
+        Height = 22,
+        BackColor = CardSurface,
+        Padding = new Padding(8, 2, 8, 2),
+        Visible = false,
+    };
+    private readonly Label _decomposePreviewLabel = new()
+    {
+        Dock = DockStyle.Fill,
+        TextAlign = ContentAlignment.MiddleLeft,
+        ForeColor = GoldText,
+        AutoEllipsis = true,
+        Cursor = Cursors.Hand,
+    };
     private readonly Button _soundCannonButton = CreateActionButton("炮车音:关", CardSurface, MutedText, 68);
     private readonly Button _soundEnemyButton = CreateActionButton("敌保命", CardSurface, AccentText, 52);
     private readonly Button _soundAllyButton = CreateActionButton("我保命", CardSurface, MutedText, 52);
@@ -179,6 +198,8 @@ public sealed class InGameOverlayDrawerForm : Form
     public event EventHandler? ToggleFullPanelRequested;
 
     public event EventHandler? VoiceToggleRequested;
+
+    public event EventHandler? ChatDecomposeCycleRequested;
 
     public event Action<bool>? CustomInputFocusChanged;
 
@@ -281,7 +302,8 @@ public sealed class InGameOverlayDrawerForm : Form
         OverlayVoiceSnapshot voice,
         ControlSettings soundSettings,
         bool respawnSound,
-        ChatAugmentChampionEntry? chatAugment
+        ChatAugmentChampionEntry? chatAugment,
+        ChatDecomposeMode decomposeMode = ChatDecomposeMode.Off
     )
     {
         if (IsDisposed)
@@ -293,6 +315,18 @@ public sealed class InGameOverlayDrawerForm : Form
         _respawnSound = respawnSound;
 
         _waveStripButton.ForeColor = waveStripVisible ? GoldText : MutedText;
+        bool decomposeChanged = _decomposeMode != decomposeMode;
+        _decomposeMode = decomposeMode;
+        (_decomposeButton.Text, _decomposeButton.BackColor, _decomposeButton.ForeColor) = decomposeMode switch
+        {
+            ChatDecomposeMode.Alternate => ("拆:轻", TabActiveSurface, AccentText),
+            ChatDecomposeMode.All => ("拆:全", TabActiveSurface, GoldText),
+            _ => ("拆:关", CardSurface, MutedText),
+        };
+        if (decomposeChanged)
+        {
+            RefreshDecomposePreview();
+        }
         _voiceButton.Text = voice.Phase switch
         {
             OverlayVoicePhase.Preparing => "准备…",
@@ -524,8 +558,11 @@ public sealed class InGameOverlayDrawerForm : Form
         var scopeBar = CreateChatScopeBar();
         var groups = CreateChatActionGroups();
         var customInputBar = CreateCustomInputBar();
+        _decomposePreviewLabel.Click += (_, _) => RefreshDecomposePreview();
+        _decomposePreviewBar.Controls.Add(_decomposePreviewLabel);
         page.Controls.Add(groups);
         page.Controls.Add(scopeBar);
+        page.Controls.Add(_decomposePreviewBar);
         page.Controls.Add(customInputBar);
         page.Controls.Add(_chatStatus);
         SelectChatScope(_chatScope);
@@ -544,9 +581,28 @@ public sealed class InGameOverlayDrawerForm : Form
         _voiceButton.Dock = DockStyle.Left;
         _voiceButton.Height = 23;
         _voiceButton.Click += (_, _) => VoiceToggleRequested?.Invoke(this, EventArgs.Empty);
+        _decomposeButton.Dock = DockStyle.Left;
+        _decomposeButton.Height = 23;
+        _decomposeButton.Click += (_, _) => ChatDecomposeCycleRequested?.Invoke(this, EventArgs.Empty);
+        var leftButtons = new Panel
+        {
+            Dock = DockStyle.Left,
+            Width = _voiceButton.Width + _decomposeButton.Width + 4,
+            BackColor = HeaderSurface,
+        };
+        var decomposeWrap = new Panel
+        {
+            Dock = DockStyle.Right,
+            Width = _decomposeButton.Width,
+            BackColor = HeaderSurface,
+        };
+        decomposeWrap.Controls.Add(_decomposeButton);
+        leftButtons.Controls.Add(_voiceButton);
+        leftButtons.Controls.Add(decomposeWrap);
         _customInputBox.MouseDown += (_, _) => ActivateCustomInput();
         _customInputBox.Enter += (_, _) => CustomInputFocusChanged?.Invoke(true);
         _customInputBox.Leave += (_, _) => CustomInputFocusChanged?.Invoke(false);
+        _customInputBox.TextChanged += (_, _) => RefreshDecomposePreview();
         _customInputBox.KeyDown += (_, e) =>
         {
             if (e.KeyCode == Keys.Enter)
@@ -564,10 +620,10 @@ public sealed class InGameOverlayDrawerForm : Form
         _customInputSendButton.Height = 23;
         _customInputSendButton.Click += (_, _) => SubmitCustomInput();
 
-        var inputWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6, 0, 6, 0) };
+        var inputWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4, 0, 4, 0) };
         inputWrap.Controls.Add(_customInputBox);
         bar.Controls.Add(inputWrap);
-        bar.Controls.Add(_voiceButton);
+        bar.Controls.Add(leftButtons);
         bar.Controls.Add(_customInputSendButton);
         return bar;
     }
@@ -582,18 +638,40 @@ public sealed class InGameOverlayDrawerForm : Form
         }
     }
 
+    private void RefreshDecomposePreview()
+    {
+        string raw = _customInputBox.Text.Trim();
+        if (_decomposeMode == ChatDecomposeMode.Off || string.IsNullOrEmpty(raw))
+        {
+            _preparedPreviewText = string.Empty;
+            _decomposePreviewLabel.Text = string.Empty;
+            _decomposePreviewBar.Visible = false;
+            return;
+        }
+
+        _preparedPreviewText = ChatTextDecomposer.Shared.Transform(raw, _decomposeMode);
+        _decomposePreviewLabel.Text = "预览(点换): " + _preparedPreviewText;
+        _decomposePreviewBar.Visible = true;
+    }
+
     private void SubmitCustomInput()
     {
-        string text = _customInputBox.Text.Trim();
+        string raw = _customInputBox.Text.Trim();
+        string outgoing =
+            _decomposeMode != ChatDecomposeMode.Off && !string.IsNullOrEmpty(_preparedPreviewText)
+                ? _preparedPreviewText
+                : raw;
         SetTemporaryActivation(false);
         CustomInputFocusChanged?.Invoke(false);
-        if (string.IsNullOrWhiteSpace(text))
+        if (string.IsNullOrWhiteSpace(outgoing))
         {
             return;
         }
 
+        _preparedPreviewText = string.Empty;
+        _decomposePreviewBar.Visible = false;
         _customInputBox.Clear();
-        CustomInputSendRequested?.Invoke(text);
+        CustomInputSendRequested?.Invoke(outgoing);
     }
 
     private void CancelCustomInput()
