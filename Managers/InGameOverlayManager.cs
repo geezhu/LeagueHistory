@@ -95,7 +95,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
         _drawer.ChatDecomposeNoteChanged += UpdateChatStatus;
         _drawer.ScanChatHistoryRequested += (_, _) => _ = ScanChatHistoryAsync();
         _drawer.AiCleanChatHistoryRequested += (_, lines) => _ = RunAiCleanChatHistoryAsync(lines);
-        _drawer.AiSuggestRepliesRequested += (_, entries) => _ = RunAiSuggestRepliesAsync(entries);
+        _drawer.AiSuggestRepliesRequested += (_, req) => _ = RunAiSuggestRepliesAsync(req.Entries, req.Instruction);
         _drawer.ChatHistoryDebugCaptureToggleRequested += (_, _) => ToggleChatHistoryDebugCapture();
         _drawer.OpenChatHistoryDebugFolderRequested += (_, _) => OpenChatHistoryDebugFolder();
         _drawer.CustomInputFocusChanged += OnDrawerInputFocusChanged;
@@ -426,7 +426,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
             return;
         }
 
-        ITextRecognizer? recognizer = GetOrCreateChatRecognizer();
+        ITextRecognizer? recognizer = GetOrCreateChatRecognizer(out bool usingCloudVlm);
         if (recognizer == null)
         {
             _drawer.ApplyChatHistory([], "离线中文 OCR 未就绪，无法提取聊天。");
@@ -441,7 +441,10 @@ internal sealed partial class InGameOverlayManager : IDisposable
         }
 
         _scanningChatHistory = true;
-        _drawer.SetChatHistoryScanning(true, "正在准备翻页提取聊天…");
+        _drawer.SetChatHistoryScanning(
+            true,
+            usingCloudVlm ? "正在抓取截图并用云端视觉模型识图…" : "正在准备翻页提取聊天…"
+        );
         try
         {
             var scanner = new InGameChatHistoryScanner(recognizer);
@@ -479,7 +482,7 @@ internal sealed partial class InGameOverlayManager : IDisposable
                             : $"共提取 {lines.Count} 行，点任意行可复制。"
                     );
             _drawer.ApplyChatHistory(lines, summary);
-            if (lines.Count > 0 && (_owner.GetAppConfig()?.ChatAiAutoClean ?? false))
+            if (!usingCloudVlm && lines.Count > 0 && (_owner.GetAppConfig()?.ChatAiAutoClean ?? false))
             {
                 _ = RunAiCleanChatHistoryAsync(lines);
             }
@@ -523,7 +526,8 @@ internal sealed partial class InGameOverlayManager : IDisposable
             IReadOnlyList<ChatHistoryEntry>? cleaned = await _chatHistoryAi.CleanChatLinesAsync(
                 rawLines,
                 options,
-                _life.Token
+                _life.Token,
+                BuildChatAiMatchContext()
             );
             if (_disposed || _drawer.IsDisposed)
             {
@@ -556,25 +560,37 @@ internal sealed partial class InGameOverlayManager : IDisposable
         }
     }
 
-    private async Task RunAiSuggestRepliesAsync(IReadOnlyList<ChatHistoryEntry> entries)
+    private async Task RunAiSuggestRepliesAsync(IReadOnlyList<ChatHistoryEntry> entries, string userInstruction)
     {
-        if (_disposed || _runningChatAi || entries.Count == 0)
+        if (_disposed || _runningChatAi || (entries.Count == 0 && string.IsNullOrWhiteSpace(userInstruction)))
         {
             return;
         }
 
         _runningChatAi = true;
-        _drawer.SetChatHistoryAiBusy(true, "正在生成快捷回复建议…");
+        bool usingCloud = !string.IsNullOrWhiteSpace(_owner.GetAppConfig()?.ChatReplyEndpoint);
+        _drawer.SetChatHistoryAiBusy(true, usingCloud ? "正在调用云端模型生成回复…" : "正在生成快捷回复建议…");
         try
         {
-            ChatAiRequestOptions? options = await ResolveChatAiOptionsAsync(_life.Token);
+            ChatAiRequestOptions? options = await ResolveChatReplyOptionsAsync(_life.Token);
             if (options == null)
             {
-                _drawer.SetChatHistoryAiBusy(false, "AI 未开启，请在「消息发送」中配置。");
+                _drawer.SetChatHistoryAiBusy(false, "AI 回复未配置，请在「消息发送」中填写云端接口或开启本地模型。");
                 return;
             }
 
-            IReadOnlyList<string> replies = await _chatHistoryAi.SuggestRepliesAsync(entries, options, _life.Token);
+            ChatAiMatchContext? matchContext = BuildChatAiMatchContext();
+            var toolProvider = new LiveMatchReplyToolProvider(_state, matchContext, entries);
+            bool enableTools = _owner.GetAppConfig()?.ChatReplyEnableTools ?? true;
+            IReadOnlyList<string> replies = await _chatHistoryAi.SuggestRepliesAsync(
+                entries,
+                options,
+                _life.Token,
+                matchContext,
+                toolProvider,
+                enableTools,
+                userInstruction
+            );
             if (_disposed || _drawer.IsDisposed)
             {
                 return;
@@ -603,6 +619,102 @@ internal sealed partial class InGameOverlayManager : IDisposable
         }
     }
 
+    private async Task<ChatAiRequestOptions?> ResolveChatReplyOptionsAsync(CancellationToken token)
+    {
+        Models.LeagueConfig? config = _owner.GetAppConfig();
+        string replyEndpoint = config?.ChatReplyEndpoint?.Trim() ?? string.Empty;
+        if (!string.IsNullOrEmpty(replyEndpoint))
+        {
+            string replyModel = config?.ChatReplyModel?.Trim() ?? string.Empty;
+            string replyKey = config?.ChatReplyApiKey?.Trim() ?? string.Empty;
+            return new ChatAiRequestOptions(replyEndpoint, replyModel, replyKey, UseGpu: true);
+        }
+
+        return await ResolveChatAiOptionsAsync(token);
+    }
+
+    private sealed class LiveMatchReplyToolProvider(
+        InGameOverlayDrawerState state,
+        ChatAiMatchContext? matchContext,
+        IReadOnlyList<ChatHistoryEntry> entries
+    ) : IChatReplyToolProvider
+    {
+        public string ExecuteTool(string toolName, string argumentsJson) =>
+            toolName switch
+            {
+                "get_match_overview" => Newtonsoft.Json.JsonConvert.SerializeObject(
+                    new
+                    {
+                        gameTime = state.GameTimeText,
+                        selfChampion = state.ChampionName,
+                        isDead = state.IsDead,
+                        respawnSeconds = Math.Ceiling(state.RespawnSeconds),
+                        score = state.ScoreText,
+                        gold = state.GoldText,
+                        nextCannon = state.NextCannonText,
+                        nextItem = state.NextItemText,
+                    }
+                ),
+                "get_enemy_status" => Newtonsoft.Json.JsonConvert.SerializeObject(
+                    state.Enemies.Select(e => new
+                    {
+                        champion = e.ChampionName,
+                        level = e.Level,
+                        survivalTags = e.SurvivalTags,
+                        control = e.ControlSummary,
+                        spells = e.Spells.Select(s => new
+                        {
+                            name = s.ShortName,
+                            onCooldown = s.OnCooldown,
+                            remainingSeconds = Math.Ceiling(s.RemainingSeconds),
+                        }),
+                    })
+                ),
+                "get_recent_pings" => Newtonsoft.Json.JsonConvert.SerializeObject(
+                    entries
+                        .Where(e => e.Kind is ChatMessageKind.Ping or ChatMessageKind.System)
+                        .TakeLast(10)
+                        .Select(e => e.FormatPlainText())
+                ),
+                "get_team_roster" => Newtonsoft.Json.JsonConvert.SerializeObject(
+                    new { allies = matchContext?.AllyChampions ?? [], enemies = matchContext?.EnemyChampions ?? [] }
+                ),
+                _ => "{\"error\":\"unknown_tool\"}",
+            };
+    }
+
+    private ChatAiMatchContext? BuildChatAiMatchContext()
+    {
+        if (_lastLiveSnapshot == null)
+        {
+            return null;
+        }
+
+        var self = _lastLiveSnapshot.Players.FirstOrDefault(p => p.Self);
+        string selfTeam = self?.Team ?? string.Empty;
+        var allies = new List<string>();
+        var enemies = new List<string>();
+        foreach (var player in _lastLiveSnapshot.Players)
+        {
+            string name = string.IsNullOrWhiteSpace(player.ChampionName) ? player.ChampionAlias : player.ChampionName;
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                continue;
+            }
+
+            if (string.Equals(player.Team, selfTeam, StringComparison.OrdinalIgnoreCase))
+            {
+                allies.Add(name);
+            }
+            else
+            {
+                enemies.Add(name);
+            }
+        }
+
+        return new ChatAiMatchContext(_state.ChampionName, _state.GameTimeText, allies, enemies);
+    }
+
     private async Task<ChatAiRequestOptions?> ResolveChatAiOptionsAsync(CancellationToken token)
     {
         Models.LeagueConfig? config = _owner.GetAppConfig();
@@ -629,8 +741,26 @@ internal sealed partial class InGameOverlayManager : IDisposable
         return new ChatAiRequestOptions(remoteEndpoint, model, apiKey, useGpu);
     }
 
-    private ITextRecognizer? GetOrCreateChatRecognizer()
+    private ITextRecognizer? GetOrCreateChatRecognizer(out bool usingCloudVlm)
     {
+        Models.LeagueConfig? config = _owner.GetAppConfig();
+        if (
+            (config?.ChatAiUseCloudVisionOcr ?? false)
+            && !string.IsNullOrWhiteSpace(config?.ChatReplyEndpoint)
+            && !string.IsNullOrWhiteSpace(config?.ChatReplyModel)
+        )
+        {
+            usingCloudVlm = true;
+            var options = new ChatAiRequestOptions(
+                config.ChatReplyEndpoint.Trim(),
+                config.ChatReplyModel.Trim(),
+                config.ChatReplyApiKey?.Trim() ?? string.Empty,
+                UseGpu: true
+            );
+            return new VisionLlmTextRecognizer(_chatHistoryAi, options, BuildChatAiMatchContext());
+        }
+
+        usingCloudVlm = false;
         if (!_paddleOcrChecked)
         {
             _paddleOcr = PaddleOcrTextRecognizer.TryCreate();

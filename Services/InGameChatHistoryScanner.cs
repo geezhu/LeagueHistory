@@ -102,8 +102,10 @@ public sealed class InGameChatHistoryScanner
     {
         string? debugDir = saveDebugCaptures ? CreateDebugSessionDirectory() : null;
         var debugLog = debugDir != null ? new System.Text.StringBuilder() : null;
+        bool useCloudVlm = _recognizer is VisionLlmTextRecognizer;
         bool useNativeColor = _recognizer is PaddleOcrTextRecognizer;
-        debugLog?.AppendLine($"Engine: {(useNativeColor ? "PP-OCRv5" : "WindowsOCR")}");
+        string engineName = useCloudVlm ? "CloudVLM" : (useNativeColor ? "PP-OCRv5" : "WindowsOCR");
+        debugLog?.AppendLine($"Engine: {engineName}");
         debugLog?.AppendLine($"GameBounds: {gameBounds.Left},{gameBounds.Top},{gameBounds.Width}x{gameBounds.Height}");
         debugLog?.AppendLine($"CapturedPages: {crops.Count}");
 
@@ -112,9 +114,9 @@ public sealed class InGameChatHistoryScanner
         for (int i = 0; i < crops.Count; i++)
         {
             token.ThrowIfCancellationRequested();
-            using Bitmap prepared = useNativeColor
-                ? PrepareColorForOcr(crops[i], sharedBox)
-                : PrepareForOcr(crops[i]);
+            using Bitmap prepared = useCloudVlm
+                ? PrepareRawColorCrop(crops[i], sharedBox)
+                : (useNativeColor ? PrepareColorForOcr(crops[i], sharedBox) : PrepareForOcr(crops[i]));
             if (debugDir != null)
             {
                 TrySaveBitmap(crops[i], Path.Combine(debugDir, $"page-{i + 1:D2}-raw.png"));
@@ -282,8 +284,10 @@ public sealed class InGameChatHistoryScanner
 
         // When both lines are "sender: body", compare bodies separately so two different messages from the same
         // player (e.g. "不灭狂雷惩戒" vs "不灭狂雷闪现", or "1" vs "2") are never merged by their shared sender prefix.
-        if (TrySplitSenderAndBody(normA, out string senderA, out string bodyA)
-            && TrySplitSenderAndBody(normB, out string senderB, out string bodyB))
+        if (
+            TrySplitSenderAndBody(normA, out string senderA, out string bodyA)
+            && TrySplitSenderAndBody(normB, out string senderB, out string bodyB)
+        )
         {
             if (!IsSimilar(senderA, senderB, 0.72))
             {
@@ -580,6 +584,19 @@ public sealed class InGameChatHistoryScanner
         int w = Math.Clamp((int)Math.Round(ReferenceExpandedChat.Width * scale), 1, frame.Width - x);
         int h = Math.Clamp((int)Math.Round(ReferenceExpandedChat.Height * scale), 1, frame.Height - y);
         return frame.Clone(new Rectangle(x, y, w, h), PixelFormat.Format32bppArgb);
+    }
+
+    public static Bitmap PrepareRawColorCrop(Bitmap crop, Rectangle? fixedBox = null)
+    {
+        Rectangle box = fixedBox.HasValue
+            ? Rectangle.Intersect(fixedBox.Value, new Rectangle(0, 0, crop.Width, crop.Height))
+            : DetectChatBoxBounds(crop);
+        if (box.Width <= 0 || box.Height <= 0)
+        {
+            box = new Rectangle(0, 0, crop.Width, crop.Height);
+        }
+
+        return crop.Clone(box, PixelFormat.Format32bppArgb);
     }
 
     public static Bitmap PrepareColorForOcr(Bitmap crop, Rectangle? fixedBox = null)

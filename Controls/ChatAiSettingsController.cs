@@ -22,6 +22,15 @@ internal sealed class ChatAiSettingsController : IDisposable
     private readonly TextBox _apiKeyBox = new() { Width = 240, UseSystemPasswordChar = true };
     private readonly CheckBox _autoCleanCheck = new() { AutoSize = true, Text = "" };
 
+    private readonly TextBox _replyEndpointBox = new() { Width = 260 };
+    private readonly TextBox _replyApiKeyBox = new() { Width = 260, UseSystemPasswordChar = true };
+    private readonly ComboBox _replyModelCombo = new() { DropDownStyle = ComboBoxStyle.DropDown, Width = 220 };
+    private readonly Button _fetchReplyModelsButton = new() { AutoSize = true, Text = "拉取模型" };
+    private readonly CheckBox _replyEnableToolsCheck = new() { AutoSize = true, Text = "" };
+    private readonly CheckBox _useCloudVisionOcrCheck = new() { AutoSize = true, Text = "" };
+    private readonly Button _testReplyButton = new() { AutoSize = true, Text = "测试云端回复" };
+    private readonly Label _replyStatus = new() { AutoSize = true };
+
     private readonly Label _runtimeStatus = new() { AutoSize = true };
     private readonly Button _downloadRuntimeButton = new() { AutoSize = true, Text = "下载 llama-server (~31MB)" };
     private readonly Button _downloadModelButton = new() { AutoSize = true, Text = "下载所选模型" };
@@ -44,9 +53,12 @@ internal sealed class ChatAiSettingsController : IDisposable
         _saveConfig = saveConfig;
         _llm = llm ?? LocalLlmManager.Shared;
         Content = BuildControls();
+        ReplyContent = BuildReplyControls();
     }
 
     public Control[] Content { get; }
+
+    public Control[] ReplyContent { get; }
 
     public void Attach()
     {
@@ -60,6 +72,12 @@ internal sealed class ChatAiSettingsController : IDisposable
             _endpointBox.Text = config?.ChatAiEndpoint ?? LocalLlmManager.DefaultLocalEndpoint;
             _apiKeyBox.Text = config?.ChatAiApiKey ?? string.Empty;
             _autoCleanCheck.Checked = config?.ChatAiAutoClean ?? false;
+
+            _replyEndpointBox.Text = config?.ChatReplyEndpoint ?? string.Empty;
+            _replyApiKeyBox.Text = config?.ChatReplyApiKey ?? string.Empty;
+            _replyModelCombo.Text = config?.ChatReplyModel ?? string.Empty;
+            _replyEnableToolsCheck.Checked = config?.ChatReplyEnableTools ?? true;
+            _useCloudVisionOcrCheck.Checked = config?.ChatAiUseCloudVisionOcr ?? false;
             RefreshStatus();
         }
         finally
@@ -128,6 +146,47 @@ internal sealed class ChatAiSettingsController : IDisposable
         ];
     }
 
+    private Control[] BuildReplyControls()
+    {
+        _replyEndpointBox.PlaceholderText = "例如 https://api.deepseek.com/v1（留空则复用清洗模型）";
+        _replyEndpointBox.Leave += (_, _) => OnConfigChanged();
+        _replyApiKeyBox.Leave += (_, _) => OnConfigChanged();
+        _replyModelCombo.TextChanged += (_, _) => OnConfigChanged();
+        _replyEnableToolsCheck.CheckedChanged += (_, _) => OnConfigChanged();
+        _useCloudVisionOcrCheck.CheckedChanged += (_, _) => OnConfigChanged();
+        _fetchReplyModelsButton.Click += async (_, _) => await FetchReplyModelsAsync();
+        _testReplyButton.Click += async (_, _) => await RunTestReplyAsync();
+
+        var modelRow = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            WrapContents = false,
+            BackColor = Color.Transparent,
+            Margin = Padding.Empty,
+        };
+        modelRow.Controls.Add(_replyModelCombo);
+        modelRow.Controls.Add(_fetchReplyModelsButton);
+
+        return
+        [
+            new SettingRow("云端接口地址", "OpenAI 兼容地址；留空时自动回退使用上方本地清洗模型", _replyEndpointBox),
+            new SettingRow("云端 API Key", "仅保存在本机配置，不会写入诊断日志", _replyApiKeyBox),
+            new SettingRow("回复模型名称", "点「拉取模型」自动查询 /v1/models 或手动填写", modelRow),
+            new SettingRow(
+                "启用对局工具调用",
+                "允许回复模型按需查询实时战况、敌方闪现冷却、近期信号与阵容",
+                _replyEnableToolsCheck
+            ),
+            new SettingRow(
+                "云端视觉模型直接识图",
+                "开启后点「提取」直接把聊天截图发给云端视觉模型识别（需所选模型支持图片输入）",
+                _useCloudVisionOcrCheck
+            ),
+            new SettingRow("连接测试", null, _testReplyButton),
+            _replyStatus,
+        ];
+    }
+
     private void OnConfigChanged()
     {
         if (_loading)
@@ -147,6 +206,12 @@ internal sealed class ChatAiSettingsController : IDisposable
         config.ChatAiEndpoint = _endpointBox.Text.Trim();
         config.ChatAiApiKey = _apiKeyBox.Text.Trim();
         config.ChatAiAutoClean = _autoCleanCheck.Checked;
+
+        config.ChatReplyEndpoint = _replyEndpointBox.Text.Trim();
+        config.ChatReplyApiKey = _replyApiKeyBox.Text.Trim();
+        config.ChatReplyModel = _replyModelCombo.Text.Trim();
+        config.ChatReplyEnableTools = _replyEnableToolsCheck.Checked;
+        config.ChatAiUseCloudVisionOcr = _useCloudVisionOcrCheck.Checked;
         _saveConfig();
         RefreshStatus();
     }
@@ -167,6 +232,9 @@ internal sealed class ChatAiSettingsController : IDisposable
         _downloadRuntimeButton.Enabled = isLocal && _activeCts == null;
         _downloadModelButton.Enabled = isLocal && _activeCts == null && FindMatchingPreset() != null;
         _testButton.Enabled = (isLocal || isExternal) && _activeCts == null;
+        _fetchReplyModelsButton.Enabled = _activeCts == null && !string.IsNullOrWhiteSpace(_replyEndpointBox.Text);
+        _testReplyButton.Enabled =
+            _activeCts == null && (!string.IsNullOrWhiteSpace(_replyEndpointBox.Text) || isLocal || isExternal);
 
         string runtimeLabel = runtimeKind == LocalLlmRuntimeKind.Cuda ? "CUDA" : "Vulkan";
         string runtimeState = _llm.IsRuntimeInstalledFor(runtimeKind)
@@ -253,6 +321,112 @@ internal sealed class ChatAiSettingsController : IDisposable
                     ? $"测试成功（{sw.ElapsedMilliseconds}ms，解析 {cleaned.Count} 条）：{cleaned[0].FormatPlainText()}"
                     : "接口有响应但未返回有效 JSON，请检查模型或接口配置。";
         });
+    }
+
+    private async Task FetchReplyModelsAsync()
+    {
+        string endpoint = _replyEndpointBox.Text.Trim();
+        if (string.IsNullOrEmpty(endpoint))
+        {
+            _replyStatus.Text = "请先填写云端接口地址。";
+            return;
+        }
+
+        await RunBusyAsync(async token =>
+        {
+            _replyStatus.Text = "正在拉取模型列表…";
+            IReadOnlyList<string> models = await _aiService.FetchModelsAsync(
+                endpoint,
+                _replyApiKeyBox.Text.Trim(),
+                token
+            );
+            if (models.Count == 0)
+            {
+                _replyStatus.Text = "接口已响应，但未返回可用模型列表（可手动填写模型名）。";
+                return;
+            }
+
+            bool prevLoading = _loading;
+            _loading = true;
+            try
+            {
+                string current = _replyModelCombo.Text.Trim();
+                _replyModelCombo.Items.Clear();
+                foreach (string id in models)
+                {
+                    _replyModelCombo.Items.Add(id);
+                }
+
+                _replyModelCombo.Text = string.IsNullOrEmpty(current) ? models[0] : current;
+            }
+            finally
+            {
+                _loading = prevLoading;
+            }
+
+            OnConfigChanged();
+            _replyStatus.Text = $"已拉取 {models.Count} 个模型，可在下拉框选择。";
+        });
+    }
+
+    private async Task RunTestReplyAsync()
+    {
+        await RunBusyAsync(async token =>
+        {
+            string replyEndpoint = _replyEndpointBox.Text.Trim();
+            ChatAiRequestOptions options;
+            if (!string.IsNullOrEmpty(replyEndpoint))
+            {
+                options = new ChatAiRequestOptions(
+                    replyEndpoint,
+                    _replyModelCombo.Text.Trim(),
+                    _replyApiKeyBox.Text.Trim(),
+                    UseGpu: true
+                );
+            }
+            else
+            {
+                string device = GetSelectedDeviceKey();
+                string model = GetSelectedModelFileName();
+                string endpoint = string.Equals(GetSelectedBackendKey(), "llama-server", StringComparison.Ordinal)
+                    ? await _llm.EnsureServerRunningAsync(model, device, token)
+                    : _endpointBox.Text.Trim();
+                options = new ChatAiRequestOptions(
+                    endpoint,
+                    model,
+                    _apiKeyBox.Text.Trim(),
+                    !string.Equals(device, "cpu", StringComparison.Ordinal)
+                );
+            }
+
+            _replyStatus.Text = "正在测试回复生成与工具调用…";
+            var sw = Stopwatch.StartNew();
+            IReadOnlyList<string> replies = await _aiService.SuggestRepliesAsync(
+                [new ChatHistoryEntry(ChatMessageKind.Team, "队友A", "盲僧", "对面下路有闪吗，能来抓不？", false)],
+                options,
+                token,
+                new ChatAiMatchContext("暗夜猎手", "12:30", ["暗夜猎手", "盲僧"], ["不灭狂雷", "探险家"]),
+                new SampleReplyToolProvider(),
+                _replyEnableToolsCheck.Checked
+            );
+            sw.Stop();
+            _replyStatus.Text =
+                replies.Count > 0
+                    ? $"测试成功（{sw.ElapsedMilliseconds}ms）：{string.Join(" | ", replies)}"
+                    : "接口有响应但未返回有效回复数组，请检查模型名与 API Key。";
+        });
+    }
+
+    private sealed class SampleReplyToolProvider : IChatReplyToolProvider
+    {
+        public string ExecuteTool(string toolName, string argumentsJson) =>
+            toolName switch
+            {
+                "get_enemy_status" =>
+                    "[{\"champion\":\"探险家\",\"level\":9,\"isDead\":false,\"spells\":[{\"name\":\"闪现\",\"remainingSeconds\":115}]}]",
+                "get_match_overview" => "{\"gameTime\":\"12:30\",\"selfChampion\":\"暗夜猎手\",\"score\":\"2/1/3\"}",
+                _ => "{}",
+            };
     }
 
     private async Task RunBusyAsync(Func<CancellationToken, Task> work)

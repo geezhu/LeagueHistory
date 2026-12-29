@@ -27,6 +27,11 @@ namespace League.Models
         public string ChatAiEndpoint { get; set; } = "http://127.0.0.1:11435/v1";
         public string ChatAiApiKey { get; set; } = string.Empty;
         public bool ChatAiAutoClean { get; set; } = false;
+        public string ChatReplyEndpoint { get; set; } = string.Empty;
+        public string ChatReplyApiKey { get; set; } = string.Empty;
+        public string ChatReplyModel { get; set; } = string.Empty;
+        public bool ChatReplyEnableTools { get; set; } = true;
+        public bool ChatAiUseCloudVisionOcr { get; set; } = false;
         public bool EnableLoadingOverlay { get; set; } = true;
         public string LoadingOverlayBackend { get; set; } = "Desktop";
 

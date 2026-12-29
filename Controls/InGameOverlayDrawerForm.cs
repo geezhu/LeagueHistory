@@ -113,18 +113,28 @@ public sealed class InGameOverlayDrawerForm : Form
     private readonly Button _scanChatHistoryButton = CreateActionButton("提取", AccentColors.Fill, Color.White, 46);
     private readonly Button _aiCleanChatButton = CreateActionButton("AI清洗", CardSurface, AccentText, 54);
     private readonly Button _aiReplyChatButton = CreateActionButton("回复", CardSurface, AccentText, 44);
-    private readonly Button _onlyPlayerChatButton = CreateActionButton("只看人话", CardSurface, MutedText, 62);
+    private readonly Button _onlyPlayerChatButton = CreateActionButton("只看人话", CardSurface, MutedText, 70);
     private readonly Button _copyChatHistoryButton = CreateActionButton("复制", CardSurface, AccentText, 44);
     private readonly Button _clearChatHistoryButton = CreateActionButton("清空", CardSurface, MutedText, 44);
     private readonly Button _debugCaptureButton = CreateActionButton("留图:关", CardSurface, MutedText, 58);
     private readonly Button _openDebugCaptureButton = CreateActionButton("截图", CardSurface, PrimaryText, 44);
     private readonly FlowLayoutPanel _chatHistoryList = CreateListPanel();
+    private readonly TextBox _replyPromptBox = new()
+    {
+        Dock = DockStyle.Fill,
+        BackColor = CardSurface,
+        ForeColor = PrimaryText,
+        BorderStyle = BorderStyle.FixedSingle,
+        PlaceholderText = "告诉 AI 怎么回（留空自动），回车出选项…",
+    };
     private readonly FlowLayoutPanel _replySuggestionsPanel = new()
     {
         Dock = DockStyle.Bottom,
+        FlowDirection = FlowDirection.TopDown,
+        WrapContents = false,
         AutoSize = true,
-        MaximumSize = new Size(DrawerWidth, 96),
-        Padding = new Padding(10, 4, 10, 4),
+        MaximumSize = new Size(DrawerWidth, 120),
+        Padding = new Padding(10, 3, 10, 3),
         BackColor = HeaderSurface,
         Visible = false,
     };
@@ -141,6 +151,8 @@ public sealed class InGameOverlayDrawerForm : Form
     };
     private IReadOnlyList<string> _chatHistoryLines = [];
     private IReadOnlyList<ChatHistoryEntry> _chatHistoryEntries = [];
+    private string _selfChampionName = string.Empty;
+    private HashSet<string> _enemyChampionNames = new(StringComparer.Ordinal);
     private bool _onlyPlayerChat;
     private bool _chatAiBusy;
     private readonly Label _chatAugmentLabel = new()
@@ -249,7 +261,7 @@ public sealed class InGameOverlayDrawerForm : Form
 
     public event EventHandler<IReadOnlyList<string>>? AiCleanChatHistoryRequested;
 
-    public event EventHandler<IReadOnlyList<ChatHistoryEntry>>? AiSuggestRepliesRequested;
+    public event EventHandler<(IReadOnlyList<ChatHistoryEntry> Entries, string Instruction)>? AiSuggestRepliesRequested;
 
     public event EventHandler? ChatHistoryDebugCaptureToggleRequested;
 
@@ -283,7 +295,7 @@ public sealed class InGameOverlayDrawerForm : Form
     public void SetTemporaryActivation(bool allow)
     {
         _allowActivation = allow;
-        if (!allow && _customInputBox.Focused)
+        if (!allow && (_customInputBox.Focused || _replyPromptBox.Focused))
         {
             ActiveControl = null;
         }
@@ -305,6 +317,11 @@ public sealed class InGameOverlayDrawerForm : Form
 
         string hero = string.IsNullOrWhiteSpace(state.ChampionName) ? "局内助手" : state.ChampionName;
         _title.Text = $"{hero} · {state.GameTimeText}";
+        _selfChampionName = state.ChampionName ?? string.Empty;
+        _enemyChampionNames = new HashSet<string>(
+            state.Enemies.Select(e => e.ChampionName).Where(name => !string.IsNullOrWhiteSpace(name)),
+            StringComparer.Ordinal
+        );
 
         string deadTag = state.IsDead ? $" · 复活 {Math.Ceiling(state.RespawnSeconds):0}s" : string.Empty;
         string score = string.IsNullOrEmpty(state.ScoreText) ? string.Empty : $" · {state.ScoreText}";
@@ -464,6 +481,7 @@ public sealed class InGameOverlayDrawerForm : Form
 
         _chatHistoryEntries = entries ?? [];
         _chatAiBusy = false;
+        _aiCleanChatButton.Text = "AI清洗";
         UpdateChatHistoryActionButtons();
         _chatHistoryStatus.Text = status;
         RenderChatHistoryList();
@@ -490,6 +508,7 @@ public sealed class InGameOverlayDrawerForm : Form
         }
 
         _chatAiBusy = false;
+        _aiCleanChatButton.Text = "AI清洗";
         UpdateChatHistoryActionButtons();
         _chatHistoryStatus.Text = status;
 
@@ -500,18 +519,23 @@ public sealed class InGameOverlayDrawerForm : Form
             return;
         }
 
+        int chipMaxWidth = DrawerWidth - 24;
         foreach (string reply in replies)
         {
             string captured = reply;
             var chip = new Button
             {
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MaximumSize = new Size(chipMaxWidth, 26),
+                MinimumSize = new Size(0, 22),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = TabActiveSurface,
                 ForeColor = AccentText,
-                Padding = new Padding(6, 2, 6, 2),
-                Margin = new Padding(0, 2, 6, 2),
+                Padding = new Padding(6, 1, 6, 1),
+                Margin = new Padding(0, 1, 0, 2),
                 Cursor = Cursors.Hand,
+                TextAlign = ContentAlignment.MiddleLeft,
                 Text = captured,
             };
             chip.FlatAppearance.BorderColor = BorderColor;
@@ -525,13 +549,15 @@ public sealed class InGameOverlayDrawerForm : Form
     private void UpdateChatHistoryActionButtons()
     {
         bool hasLines = _chatHistoryLines.Count > 0 || _chatHistoryEntries.Count > 0;
+        bool hasPrompt = !string.IsNullOrWhiteSpace(_replyPromptBox.Text);
         _copyChatHistoryButton.Enabled = hasLines;
         _aiCleanChatButton.Enabled = !_chatAiBusy && _chatHistoryLines.Count > 0;
-        _aiReplyChatButton.Enabled = !_chatAiBusy && _chatHistoryEntries.Count > 0;
+        _aiReplyChatButton.Enabled = !_chatAiBusy && (_chatHistoryEntries.Count > 0 || hasPrompt);
     }
 
     private void FillSuggestedReplyIntoComposer(string reply)
     {
+        _replySuggestionsPanel.Visible = false;
         _customInputBox.Text = reply;
         SelectTab(3);
         _chatStatus.Text = "已填入建议回复，可点击预览拆字后发送。";
@@ -757,7 +783,7 @@ public sealed class InGameOverlayDrawerForm : Form
         _aiCleanChatButton.Enabled = false;
         _aiCleanChatButton.Click += (_, _) => AiCleanChatHistoryRequested?.Invoke(this, _chatHistoryLines);
         _aiReplyChatButton.Enabled = false;
-        _aiReplyChatButton.Click += (_, _) => AiSuggestRepliesRequested?.Invoke(this, _chatHistoryEntries);
+        _aiReplyChatButton.Click += (_, _) => TriggerReplySuggestion();
         _onlyPlayerChatButton.Click += (_, _) => ToggleOnlyPlayerChat();
         _copyChatHistoryButton.Enabled = false;
         _copyChatHistoryButton.Click += (_, _) => CopyAllChatHistory();
@@ -785,12 +811,66 @@ public sealed class InGameOverlayDrawerForm : Form
         _chatHistoryList.HorizontalScroll.Visible = false;
         _chatHistoryList.MouseWheel += OnChatHistoryMouseWheel;
 
+        Panel replyPromptBar = CreateReplyPromptBar();
+
         page.Controls.Add(_chatHistoryList);
+        page.Controls.Add(replyPromptBar);
         page.Controls.Add(_replySuggestionsPanel);
         page.Controls.Add(_chatHistoryStatus);
         page.Controls.Add(actionsRow2);
         page.Controls.Add(actionsRow1);
         return page;
+    }
+
+    private Panel CreateReplyPromptBar()
+    {
+        var bar = new Panel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 30,
+            Padding = new Padding(10, 3, 10, 3),
+            BackColor = HeaderSurface,
+        };
+        _replyPromptBox.MouseDown += (_, _) => ActivateReplyPromptInput();
+        _replyPromptBox.Enter += (_, _) => CustomInputFocusChanged?.Invoke(true);
+        _replyPromptBox.Leave += (_, _) => CustomInputFocusChanged?.Invoke(false);
+        _replyPromptBox.TextChanged += (_, _) => UpdateChatHistoryActionButtons();
+        _replyPromptBox.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                TriggerReplySuggestion();
+            }
+            else if (e.KeyCode == Keys.Escape)
+            {
+                e.SuppressKeyPress = true;
+                CancelCustomInput();
+            }
+        };
+        bar.Controls.Add(_replyPromptBox);
+        return bar;
+    }
+
+    private void ActivateReplyPromptInput()
+    {
+        _allowActivation = true;
+        CustomInputFocusChanged?.Invoke(true);
+        Activate();
+        _replyPromptBox.Focus();
+    }
+
+    private void TriggerReplySuggestion()
+    {
+        string instruction = _replyPromptBox.Text.Trim();
+        SetTemporaryActivation(false);
+        CustomInputFocusChanged?.Invoke(false);
+        if (_chatAiBusy || (_chatHistoryEntries.Count == 0 && string.IsNullOrEmpty(instruction)))
+        {
+            return;
+        }
+
+        AiSuggestRepliesRequested?.Invoke(this, (_chatHistoryEntries, instruction));
     }
 
     private void ToggleOnlyPlayerChat()
@@ -850,84 +930,335 @@ public sealed class InGameOverlayDrawerForm : Form
         }
     }
 
+    private static readonly Color LolChatCyan = Color.FromArgb(89, 184, 255);
+    private static readonly Color LolChatRed = Color.FromArgb(232, 76, 76);
+    private static readonly Color LolChatGold = Color.FromArgb(240, 168, 64);
+    private static readonly Color LolChatWhite = Color.FromArgb(242, 245, 249);
+    private static readonly Color LolChatTime = Color.FromArgb(184, 196, 212);
+
     private Control CreateChatEntryControl(ChatHistoryEntry entry, int cardWidth)
     {
         string plain = entry.FormatPlainText();
-        Color cardBack = entry.Masked ? Color.FromArgb(48, 36, 16) : CardSurface;
+        Color normalBack = entry.Masked ? Color.FromArgb(46, 35, 16) : Surface;
+        Color hoverBack = entry.Masked ? Color.FromArgb(58, 44, 20) : CardSurface;
+        List<(string Text, Color Color)> spans = BuildChatSpans(entry);
 
-        if (entry.Kind is ChatMessageKind.Team or ChatMessageKind.All && !string.IsNullOrWhiteSpace(entry.Sender))
+        var row = new InlineChatLineRow(spans, normalBack, hoverBack, _uiFont, cardWidth);
+        row.Click += (_, _) => TryCopyTextToClipboard(plain, "已复制该行到剪贴板。");
+        row.MouseWheel += OnChatHistoryMouseWheel;
+        return row;
+    }
+
+    private List<(string Text, Color Color)> BuildChatSpans(ChatHistoryEntry entry)
+    {
+        var spans = new List<(string Text, Color Color)>(5);
+        if (!string.IsNullOrWhiteSpace(entry.Timestamp))
         {
-            Color senderColor =
-                entry.Kind == ChatMessageKind.All ? Color.FromArgb(255, 138, 122) : Color.FromArgb(124, 203, 255);
-            string tag = entry.Kind == ChatMessageKind.All ? "[所有人]" : "[队伍]";
-            string champ = string.IsNullOrWhiteSpace(entry.Champion) ? string.Empty : $" ({entry.Champion})";
-
-            var card = new FlowLayoutPanel
-            {
-                FlowDirection = FlowDirection.TopDown,
-                WrapContents = false,
-                AutoSize = true,
-                MaximumSize = new Size(cardWidth, 0),
-                MinimumSize = new Size(cardWidth, 24),
-                BackColor = cardBack,
-                Padding = new Padding(6, 4, 6, 4),
-                Margin = new Padding(0, 0, 0, 4),
-                Cursor = Cursors.Hand,
-            };
-            var headerLabel = new Label
-            {
-                AutoSize = true,
-                MaximumSize = new Size(cardWidth - 12, 0),
-                ForeColor = senderColor,
-                BackColor = cardBack,
-                Margin = Padding.Empty,
-                Cursor = Cursors.Hand,
-                Text = $"{tag} {entry.Sender}{champ}",
-            };
-            var bodyLabel = new Label
-            {
-                AutoSize = true,
-                MaximumSize = new Size(cardWidth - 12, 0),
-                ForeColor = entry.Masked ? GoldText : PrimaryText,
-                BackColor = cardBack,
-                Margin = new Padding(0, 2, 0, 0),
-                Cursor = Cursors.Hand,
-                Text = entry.Text,
-            };
-
-            EventHandler copy = (_, _) => TryCopyTextToClipboard(plain, "已复制该行到剪贴板。");
-            card.Click += copy;
-            headerLabel.Click += copy;
-            bodyLabel.Click += copy;
-            card.MouseWheel += OnChatHistoryMouseWheel;
-            headerLabel.MouseWheel += OnChatHistoryMouseWheel;
-            bodyLabel.MouseWheel += OnChatHistoryMouseWheel;
-            card.Controls.Add(headerLabel);
-            card.Controls.Add(bodyLabel);
-            return card;
+            spans.Add(($"{entry.Timestamp} ", LolChatTime));
         }
 
-        Color singleColor = entry.Kind switch
+        if (entry.Kind == ChatMessageKind.System || string.IsNullOrWhiteSpace(entry.Sender))
         {
-            ChatMessageKind.Ping => Color.FromArgb(130, 224, 170),
-            ChatMessageKind.System => Color.FromArgb(232, 193, 106),
-            _ => entry.Masked ? GoldText : PrimaryText,
-        };
-        var label = new Label
+            Color sysColor = entry.Text.StartsWith("未知的命令", StringComparison.Ordinal)
+                ? LolChatWhite
+                : (entry.Masked ? GoldText : LolChatGold);
+            AppendSystemSpans(spans, entry.Text, sysColor);
+            return spans;
+        }
+
+        string tag = entry.Kind switch
         {
-            AutoSize = true,
-            MaximumSize = new Size(cardWidth, 0),
-            MinimumSize = new Size(cardWidth, 20),
-            BackColor = cardBack,
-            ForeColor = entry.Masked ? GoldText : singleColor,
-            Padding = new Padding(6, 4, 6, 4),
-            Margin = new Padding(0, 0, 0, 4),
-            Cursor = Cursors.Hand,
-            Text = plain,
+            ChatMessageKind.Team => "[队伍] ",
+            ChatMessageKind.All => "[所有人] ",
+            _ => string.Empty,
         };
-        label.Click += (_, _) => TryCopyTextToClipboard(plain, "已复制该行到剪贴板。");
-        label.MouseWheel += OnChatHistoryMouseWheel;
-        return label;
+        string champ = string.IsNullOrWhiteSpace(entry.Champion) ? string.Empty : $" ({entry.Champion})";
+        bool enemySender = entry.Kind == ChatMessageKind.All && IsEnemyChampion(entry.Champion);
+        Color prefixColor = enemySender ? LolChatRed : LolChatCyan;
+        spans.Add(($"{tag}{entry.Sender}{champ}: ", prefixColor));
+
+        if (entry.Masked)
+        {
+            spans.Add((entry.Text, GoldText));
+            return spans;
+        }
+
+        if (entry.Kind == ChatMessageKind.Ping)
+        {
+            AppendPingBodySpans(spans, entry.Text, entry.Champion, entry.SubKind);
+            return spans;
+        }
+
+        spans.Add((entry.Text, LolChatWhite));
+        return spans;
+    }
+
+    private void AppendPingBodySpans(
+        List<(string Text, Color Color)> spans,
+        string body,
+        string senderChampion,
+        ChatMessageSubKind subKind
+    )
+    {
+        Color remainderColor = subKind == ChatMessageSubKind.PingSkillOrItem ? LolChatGold : LolChatWhite;
+        string trimmed = body.Trim();
+        string? matchedEnemy = FindLeadingChampion(trimmed, _enemyChampionNames);
+        if (matchedEnemy != null)
+        {
+            spans.Add((matchedEnemy, LolChatRed));
+            AppendPingRemainder(spans, trimmed[matchedEnemy.Length..], remainderColor);
+            return;
+        }
+
+        var allyNames = new List<string>(2);
+        if (!string.IsNullOrWhiteSpace(senderChampion))
+        {
+            allyNames.Add(senderChampion);
+        }
+
+        if (!string.IsNullOrWhiteSpace(_selfChampionName))
+        {
+            allyNames.Add(_selfChampionName);
+        }
+
+        string? matchedAlly = FindLeadingChampion(trimmed, allyNames);
+        if (matchedAlly != null)
+        {
+            spans.Add((matchedAlly, LolChatCyan));
+            AppendPingRemainder(spans, trimmed[matchedAlly.Length..], remainderColor);
+            return;
+        }
+
+        // Universal LoL ping format: "<gold skill/quest name> - <white status/progress>"
+        int dashIdx = trimmed.IndexOf(" - ", StringComparison.Ordinal);
+        if (dashIdx > 0)
+        {
+            spans.Add((trimmed[..dashIdx], LolChatGold));
+            spans.Add((trimmed[dashIdx..], LolChatWhite));
+            return;
+        }
+
+        spans.Add((trimmed, remainderColor));
+    }
+
+    private static void AppendPingRemainder(List<(string Text, Color Color)> spans, string remainder, Color color)
+    {
+        if (string.IsNullOrEmpty(remainder))
+        {
+            return;
+        }
+
+        string normalized = remainder.StartsWith(' ') ? remainder : " " + remainder;
+        spans.Add((normalized, color));
+    }
+
+    private void AppendSystemSpans(List<(string Text, Color Color)> spans, string text, Color defaultColor)
+    {
+        string? enemy = FindLeadingChampion(text, _enemyChampionNames);
+        if (enemy != null)
+        {
+            int split = FindSystemSubjectEnd(text, enemy.Length);
+            spans.Add((text[..split], LolChatRed));
+            if (split < text.Length)
+            {
+                spans.Add((text[split..], defaultColor));
+            }
+
+            return;
+        }
+
+        spans.Add((text, defaultColor));
+    }
+
+    private bool IsEnemyChampion(string champion) =>
+        !string.IsNullOrWhiteSpace(champion) && _enemyChampionNames.Contains(champion.Trim());
+
+    private static string? FindLeadingChampion(string text, IEnumerable<string> candidates)
+    {
+        string? best = null;
+        foreach (string name in candidates)
+        {
+            if (
+                !string.IsNullOrWhiteSpace(name)
+                && text.StartsWith(name, StringComparison.Ordinal)
+                && (best == null || name.Length > best.Length)
+            )
+            {
+                best = name;
+            }
+        }
+
+        return best;
+    }
+
+    private static int FindSystemSubjectEnd(string text, int start)
+    {
+        int i = start;
+        while (i < text.Length)
+        {
+            if (text[i] is '(' or '（')
+            {
+                int close = text.IndexOfAny([')', '）'], i + 1);
+                if (close > i)
+                {
+                    i = close + 1;
+                    continue;
+                }
+            }
+
+            break;
+        }
+
+        return i;
+    }
+
+    private sealed class InlineChatLineRow : Control
+    {
+        private const int PadX = 4;
+        private const int PadY = 2;
+        private const TextFormatFlags MeasureFlags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+
+        private readonly List<(string Text, Color Color, Point Position)> _segments = [];
+        private readonly Color _normalBack;
+        private readonly Color _hoverBack;
+        private bool _hovered;
+
+        public InlineChatLineRow(
+            IReadOnlyList<(string Text, Color Color)> spans,
+            Color normalBack,
+            Color hoverBack,
+            Font font,
+            int width
+        )
+        {
+            _normalBack = normalBack;
+            _hoverBack = hoverBack;
+            Font = font;
+            BackColor = normalBack;
+            Cursor = Cursors.Hand;
+            Margin = new Padding(0, 0, 0, 1);
+            SetStyle(
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint,
+                true
+            );
+
+            int totalHeight = LayoutSegments(spans, font, Math.Max(80, width - PadX * 2));
+            Size = new Size(width, totalHeight);
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            base.OnMouseEnter(e);
+            _hovered = true;
+            BackColor = _hoverBack;
+            Invalidate();
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            _hovered = false;
+            BackColor = _normalBack;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            using var brush = new SolidBrush(_hovered ? _hoverBack : _normalBack);
+            e.Graphics.FillRectangle(brush, ClientRectangle);
+            foreach ((string text, Color color, Point pos) in _segments)
+            {
+                TextRenderer.DrawText(e.Graphics, text, Font, pos, color, MeasureFlags);
+            }
+        }
+
+        private int LayoutSegments(IReadOnlyList<(string Text, Color Color)> spans, Font font, int contentWidth)
+        {
+            int lineHeight = Math.Max(16, TextRenderer.MeasureText("测", font, Size.Empty, MeasureFlags).Height + 1);
+            int x = PadX;
+            int y = PadY;
+
+            foreach ((string text, Color color) in spans)
+            {
+                AppendWrapped(text, color, font, contentWidth, lineHeight, ref x, ref y);
+            }
+
+            return y + lineHeight + PadY;
+        }
+
+        private void AppendWrapped(
+            string text,
+            Color color,
+            Font font,
+            int contentWidth,
+            int lineHeight,
+            ref int x,
+            ref int y
+        )
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return;
+            }
+
+            int index = 0;
+            while (index < text.Length)
+            {
+                int avail = Math.Max(16, PadX + contentWidth - x);
+                int len = FitCharCount(text, index, avail, font);
+                if (len == 0 && x > PadX)
+                {
+                    x = PadX;
+                    y += lineHeight;
+                    continue;
+                }
+
+                len = Math.Max(1, len);
+                string chunk = text.Substring(index, len);
+                _segments.Add((chunk, color, new Point(x, y)));
+                int chunkWidth = TextRenderer.MeasureText(chunk, font, Size.Empty, MeasureFlags).Width;
+                index += len;
+                if (index < text.Length)
+                {
+                    x = PadX;
+                    y += lineHeight;
+                }
+                else
+                {
+                    x += chunkWidth;
+                }
+            }
+        }
+
+        private static int FitCharCount(string text, int start, int maxWidth, Font font)
+        {
+            int remaining = text.Length - start;
+            if (
+                TextRenderer.MeasureText(text.Substring(start, remaining), font, Size.Empty, MeasureFlags).Width
+                <= maxWidth
+            )
+            {
+                return remaining;
+            }
+
+            int lo = 0;
+            int hi = remaining;
+            while (lo < hi)
+            {
+                int mid = (lo + hi + 1) / 2;
+                int w = TextRenderer.MeasureText(text.Substring(start, mid), font, Size.Empty, MeasureFlags).Width;
+                if (w <= maxWidth)
+                {
+                    lo = mid;
+                }
+                else
+                {
+                    hi = mid - 1;
+                }
+            }
+
+            return lo;
+        }
     }
 
     private void CopyAllChatHistory()
@@ -1036,7 +1367,11 @@ public sealed class InGameOverlayDrawerForm : Form
             return;
         }
 
-        _previewTokens = ChatTextDecomposer.Shared.BuildTokens(raw, _decomposeMode, ChatDecomposePreferenceStore.Shared);
+        _previewTokens = ChatTextDecomposer.Shared.BuildTokens(
+            raw,
+            _decomposeMode,
+            ChatDecomposePreferenceStore.Shared
+        );
         _decomposePreviewStrip.SetTokens(_previewTokens);
         _decomposePreviewStrip.Visible = true;
     }
